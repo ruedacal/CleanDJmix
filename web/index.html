@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+    <script>
+        // Failsafe para anular cualquier ReferenceError previo
+        window.notificar_resultado_auditoria = function(data) {
+            window.dispatchEvent(new CustomEvent('fft_audit_done', { detail: data }));
+        };
+        var notificar_resultado_auditoria = window.notificar_resultado_auditoria;
+    </script>
     <link rel="icon" href="data:,">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,6 +21,7 @@
     <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
     <script>
         tailwind.config = {
             theme: {
@@ -31,17 +39,18 @@
             }
         }
     </script>
+    
     <style>
-    @keyframes miniEq {
-        0%, 100% { transform: scaleY(0.3); }
-        50% { transform: scaleY(1.0); }
-    }
-    .logo-bar {
-        transform-origin: bottom;
-        animation-name: miniEq;
-        animation-timing-function: ease-in-out;
-        animation-iteration-count: infinite;
-    }
+        @keyframes miniEq {
+            0%, 100% { transform: scaleY(0.3); }
+            50% { transform: scaleY(1.0); }
+        }
+        .logo-bar {
+            transform-origin: bottom;
+            animation-name: miniEq;
+            animation-timing-function: ease-in-out;
+            animation-iteration-count: infinite;
+        }
 
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
@@ -55,6 +64,17 @@
         
         @keyframes pulse-bar { 0%, 100% { height: 20%; } 50% { height: 100%; } }
         .vu-meter-bar { animation: pulse-bar 1.2s infinite ease-in-out; }
+
+        @keyframes equalize {
+            0%, 100% { transform: scaleY(0.3); }
+            50% { transform: scaleY(1.0); }
+        }
+        .vu-paused .vu-meter-bar {
+            animation-play-state: paused !important;
+            transform: scaleY(0.1) !important;
+            background-color: #3f3f46 !important;
+            transition: transform 0.3s ease, background-color 0.3s ease;
+        }
     </style>
 </head>
 <body class="bg-djzinc-950 text-gray-300 h-screen w-screen overflow-hidden antialiased selection:bg-djcyan-500 selection:text-white">
@@ -63,7 +83,6 @@
     <script type="text/babel">
         const { useState, useEffect } = React;
 
-        // Helper global para saneamiento de carátulas
         function getValidCover(c) {
             if (!c) return "https://placehold.co/120x120/18181b/22d3ee?text=CleanDJ";
             if (typeof c === 'string' && (c.startsWith("http://") || c.startsWith("https://"))) {
@@ -71,7 +90,6 @@
             }
             return "https://i.scdn.co/image/" + c;
         }
-
 
         const Icons = {
             Library: () => <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>,
@@ -88,7 +106,6 @@
             const [activeTab, setActiveTab] = useState('audit');
             const [selectedTrack, setSelectedTrack] = useState(null);
             
-            // Consola Global
             const [consoleLogs, setConsoleLogs] = useState([
                 { type: 'info', text: "> CleanDJmix PRO v2.0 - Core Engine Initialized" },
                 { type: 'divider', text: "--------------------------------------------------" },
@@ -107,7 +124,7 @@
 
             return (
                 <div className="flex h-screen w-screen flex-col font-sans">
-                    {/* TOP NAVIGATION BAR */}
+                    {/* TOP NAVIGATION BAR COMPLETO */}
                     <header className="h-12 bg-djzinc-950 border-b border-djzinc-800 flex items-center px-4 justify-between shrink-0 select-none z-10 relative">
                         <div className="flex items-center gap-4">
                             <div className="flex items-center gap-2 group cursor-pointer">
@@ -127,7 +144,7 @@
                                     </svg>
                                 </div>
                                 <span className="font-bold text-sm tracking-widest text-white">CLEANDJ<span className="font-light text-djcyan-400">MIX</span></span>
-<div className="flex items-end h-[14px] ml-[7px] mb-[2px] gap-[2px] shrink-0 opacity-90">
+                                <div className="flex items-end h-[14px] ml-[7px] mb-[2px] gap-[2px] shrink-0 opacity-90">
                                     <div className="w-[2px] bg-djcyan-400 rounded-t-[1px] logo-bar" style={{height: "66%", animationDuration: "0.63s", animationDelay: "0.95s"}} ></div>
                                     <div className="w-[2px] bg-djcyan-500 rounded-t-[1px] logo-bar" style={{height: "63%", animationDuration: "1.29s", animationDelay: "0.31s"}} ></div>
                                     <div className="w-[2px] bg-djcyan-500 rounded-t-[1px] logo-bar" style={{height: "56%", animationDuration: "1.04s", animationDelay: "0.77s"}} ></div>
@@ -160,7 +177,6 @@
                         </nav>
 
                         <div className="flex items-center gap-3">
-                            
                             <div className="flex items-center gap-2 bg-djzinc-900 px-3 py-1.5 rounded-md border border-djzinc-800">
                                 <div className="w-2 h-2 rounded-full bg-djgreen-500 shadow-[0_0_5px_#22c55e]"></div>
                                 <span className="text-xs font-mono text-gray-400">Serato Link Active</span>
@@ -176,7 +192,7 @@
                         {activeTab === 'logs' && <LogsWorkspace logs={consoleLogs} setLogs={setConsoleLogs} />}
                     </main>
 
-                    {/* GLOBAL DECK PLAYER */}
+                    {/* GLOBAL DECK PLAYER COMPLETO (BPM, KEY, CUE, PLAY, SYNC, VU-METER) */}
                     <footer className="h-20 glass-panel flex items-center justify-between px-6 shrink-0 z-50">
                         <div className="flex items-center gap-4 w-1/3">
                             <div className="w-14 h-14 bg-djzinc-800 rounded-md border border-djzinc-700 overflow-hidden relative group cursor-pointer">
@@ -207,9 +223,8 @@
                                 {[...Array(60)].map((_, i) => {
                                     const h = Math.max(10, Math.random() * 100);
                                     const color = i < 15 ? 'bg-rose-500' : (i < 30 ? 'bg-amber-500' : (i < 45 ? 'bg-djcyan-400' : 'bg-blue-500'));
-                                    const isPlayed = true;
                                     return (
-                                        <div key={i} className={`w-full rounded-t-sm ${isPlayed ? color : 'bg-djzinc-700'} vu-meter-bar`}
+                                        <div key={i} className={`w-full rounded-t-sm ${color} vu-meter-bar`}
                                              style={{ height: `${h}%`, animationDelay: `${i * 0.05}s`, animationDuration: `${0.8 + Math.random()}s` }}>
                                         </div>
                                     )
@@ -224,7 +239,7 @@
 
         const TopTab = ({ active, onClick, icon, label }) => (
             <button
-                onClick={onClick}
+                onClick={(e) => { e.stopPropagation(); onClick(e); }}
                 className={`flex items-center gap-2 px-6 h-full transition-all border-b-2 text-sm font-medium ${
                     active 
                     ? 'border-djcyan-400 text-white bg-djzinc-900/50' 
@@ -237,15 +252,6 @@
         );
 
         const AuditWorkspace = ({ selectedTrack, setSelectedTrack }) => {
-            const dummyTracks = [
-                { id: 1, f: "Pearl Jam - Pearl Jam.mp3", a: "Pearl Jam", d: "9:09", b: "120.00", k: "8A", e: 85, s: "ok" },
-                { id: 2, f: "Techno Collective - Strobo.mp3", a: "Techno Collective", d: "6:02", b: "135.00", k: "5A", e: 95, s: "ok" },
-                { id: 3, f: "Fentanyl Fantasy - Overdose.mp3", a: "Fentanyl Fantasy", d: "5:20", b: "140.00", k: "2B", e: null, s: "pending" },
-                { id: 4, f: "David Bowie - DJ.mp3", a: "David Bowie", d: "7:02", b: "115.00", k: "9A", e: 60, s: "error" },
-                { id: 5, f: "Avatar Project - Cabrones.mp3", a: "Avatar Project", d: "7:08", b: "128.00", k: "11B", e: 90, s: "ok" },
-                { id: 6, f: "Plastikboy - La Mezcla.mp3", a: "Plastikboy", d: "6:26", b: "125.00", k: "10A", e: 80, s: "ok" },
-            ];
-
             const [rutaOrigen, setRutaOrigen] = useState("");
             const [isAuditing, setIsAuditing] = useState(false);
             const [metrics, setMetrics] = useState({ total: 0, missing: 0, ready: 0 });
@@ -261,8 +267,7 @@
             const handleAuditar = async () => {
                 if (window.eel && !isAuditing) {
                     setIsAuditing(true);
-                    setTracks([]); // Limpiamos para efecto de carga
-                    
+                    setTracks([]);
                     try {
                         const resultado = await window.eel.iniciar_auditoria(rutaOrigen)();
                         setMetrics({
@@ -270,12 +275,8 @@
                             missing: resultado.sin_meta,
                             ready: resultado.total - resultado.sin_meta
                         });
-                        if (resultado.tracks) {
-                            setTracks(resultado.tracks);
-                        }
-                    } catch (err) {
-                        console.error("Error conectando con Python:", err);
-                    }
+                        if (resultado.tracks) setTracks(resultado.tracks);
+                    } catch (err) { console.error("Error conectando con Python:", err); }
                     setIsAuditing(false);
                 }
             };
@@ -284,18 +285,18 @@
                 <div className="flex w-full h-full">
                     {/* Main Table Area */}
                     <div className="flex-1 flex flex-col min-w-0">
-                        {/* Action Bar (Top) */}
+                        {/* Action Bar */}
                         <div className="p-4 border-b border-djzinc-800 bg-djzinc-950 flex justify-between items-center shrink-0">
                             <div className="flex gap-4 items-center w-1/2">
                                 <div className="flex-1 max-w-md bg-djzinc-900 rounded-md border border-djzinc-700 flex focus-within:border-djcyan-500 transition-colors overflow-hidden">
                                     <span className="bg-djzinc-800 px-3 py-1.5 text-xs text-gray-400 font-mono border-r border-djzinc-700 flex items-center">ORIGEN</span>
                                     <input type="text" value={rutaOrigen} onChange={(e) => setRutaOrigen(e.target.value)} className="flex-1 bg-transparent px-3 py-1.5 text-sm text-gray-200 outline-none font-mono" />
                                 </div>
-                                <button onClick={handleExplorar} className="bg-djzinc-800 hover:bg-djzinc-700 border border-djzinc-600 rounded px-4 py-1.5 text-xs font-bold text-gray-300 transition-colors">Explorar</button>
+                                <button onClick={(e) => { e.stopPropagation(); handleExplorar(e); }} className="bg-djzinc-800 hover:bg-djzinc-700 border border-djzinc-600 rounded px-4 py-1.5 text-xs font-bold text-gray-300 transition-colors">Explorar</button>
                             </div>
 
                             <div className="flex gap-3">
-                                <button onClick={handleAuditar} className={`text-white px-5 py-2 rounded-md font-semibold text-sm border flex items-center gap-2 transition-all shadow-lg ${isAuditing ? 'bg-djzinc-800 border-djzinc-700 opacity-70 cursor-not-allowed' : 'bg-djzinc-800 hover:bg-djzinc-700 border-djzinc-600'}`}>
+                                <button onClick={(e) => { e.stopPropagation(); handleAuditar(e); }} className={`text-white px-5 py-2 rounded-md font-semibold text-sm border flex items-center gap-2 transition-all shadow-lg ${isAuditing ? 'bg-djzinc-800 border-djzinc-700 opacity-70 cursor-not-allowed' : 'bg-djzinc-800 hover:bg-djzinc-700 border-djzinc-600'}`}>
                                     {isAuditing ? <div className="w-4 h-4 border-2 border-t-transparent border-white rounded-full animate-spin"></div> : <Icons.Library />}
                                     {isAuditing ? 'Auditando...' : 'Auditar Directorio'}
                                 </button>
@@ -345,7 +346,6 @@
                                 </div>
                             </div>
                             <div className="flex items-center gap-3">
-                            
                                 <span className="text-[10px] text-gray-500 font-mono">Orden:</span>
                                 <select className="bg-djzinc-950 border border-djzinc-700 text-gray-300 text-xs rounded px-2 py-1 outline-none focus:border-djcyan-500">
                                     <option>BPM (Ascendente)</option>
@@ -441,12 +441,12 @@
                         </div>
                     </div>
 
-                    {/* INSPECTOR PANEL (Right Sidebar) */}
+                    {/* INSPECTOR PANEL COMPLETO (Right Sidebar) */}
                     {selectedTrack && (
                         <div className="w-80 bg-djzinc-900 border-l border-djzinc-800 flex flex-col shrink-0 slide-in-right shadow-2xl z-20">
                             <div className="p-4 border-b border-djzinc-800 flex justify-between items-center bg-djzinc-950">
                                 <h3 className="font-bold text-sm tracking-wide flex items-center gap-2"><Icons.Settings /> INSPECTOR</h3>
-                                <button onClick={() => setSelectedTrack(null)} className="text-gray-500 hover:text-white">✕</button>
+                                <button onClick={(e) => { e.stopPropagation(); setSelectedTrack(null) }} className="text-gray-500 hover:text-white">✕</button>
                             </div>
                             
                             <div className="p-5 flex-1 overflow-y-auto">
@@ -487,30 +487,7 @@
             );
         };
 
-       const SpotifyWorkspace = () => {
-
-            const [destFolder, setDestFolder] = React.useState('/Users/admin/Music/mi musica');
-            
-            React.useEffect(() => {
-                if (window.eel && window.eel.obtener_directorio_descarga_actual) {
-                    window.eel.obtener_directorio_descarga_actual()().then(path => {
-                        if (path) setDestFolder(path);
-                    });
-                }
-            }, []);
-
-            const handleElegirCarpeta = async () => {
-                if (window.eel && window.eel.seleccionar_directorio_descarga) {
-                    const res = await window.eel.seleccionar_directorio_descarga()();
-                    if (res && res.status === 'ok' && res.path) {
-                        setDestFolder(res.path);
-                        if (typeof setStatusText === 'function') {
-                            setStatusText(`[DESTINO] Carpeta actualizada: ${res.path}`);
-                        }
-                    }
-                }
-            };
-
+        const SpotifyWorkspace = () => {
             const [url, setUrl] = React.useState('https://open.spotify.com/intl-es/artist/23zJj2W0TQ0SvF4Fwo7mZK');
             const [statusText, setStatusText] = React.useState('Listo para analizar enlaces de Spotify (Tracks, Álbumes o Artistas).');
             const [isAnalyzing, setIsAnalyzing] = React.useState(false);
@@ -520,8 +497,36 @@
             const [selectedFormat, setSelectedFormat] = React.useState('flac');
             const [playingTrackId, setPlayingTrackId] = React.useState(null);
             const [isPaused, setIsPaused] = React.useState(true);
+            const [auditResults, setAuditResults] = React.useState({});
+            const [destFolder, setDestFolder] = React.useState('/Music/CleanDJmix');
 
-                        const ICON_PLAY = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>';
+            // Suscripción Event-Driven ultra-estable
+            React.useEffect(() => {
+                window.notificar_resultado_auditoria = (data) => window.dispatchEvent(new CustomEvent('fft_audit_done', { detail: data }));
+                if (window.eel && typeof window.eel.expose === 'function') {
+                    window.eel.expose(window.notificar_resultado_auditoria, 'notificar_resultado_auditoria');
+                }
+                const handler = (e) => setAuditResults(prev => ({ ...prev, [e.detail.id]: e.detail }));
+                window.addEventListener('fft_audit_done', handler);
+                return () => window.removeEventListener('fft_audit_done', handler);
+            }, []);
+
+            const handleElegirCarpeta = async () => {
+                if (window.eel && window.eel.seleccionar_directorio_descarga) {
+                    try {
+                        const res = await window.eel.seleccionar_directorio_descarga()();
+                        if (res && res.status === "ok" && typeof res.path === 'string') {
+                            setDestFolder(res.path);
+                        } else if (typeof res === 'string' && res.trim()) {
+                            setDestFolder(res);
+                        }
+                    } catch (e) {
+                        console.error("Error al abrir explorador:", e);
+                    }
+                }
+            };
+
+            const ICON_PLAY = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>';
             const ICON_PAUSE = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>';
 
             React.useEffect(() => {
@@ -531,7 +536,6 @@
                 }
                 const player = window.djAudioPlayer;
 
-                // Única fuente de la verdad: los eventos reales del motor de audio actualizan tanto la lista (React) como la barra inferior (DOM)
                 const syncPlayState = () => {
                     setIsPaused(false);
                     document.body.classList.remove('vu-paused');
@@ -557,7 +561,6 @@
                 player.addEventListener('pause', syncPauseState);
                 player.addEventListener('ended', syncEndedState);
 
-                // Interceptar en fase CAPTURE para anular cualquier listener viejo de la barra inferior que cause conflicto
                 const handleDeckCapture = (e) => {
                     const playBtn = e.target.closest('#global-play-btn');
                     const btnEl = e.target.closest('button');
@@ -584,7 +587,6 @@
                     }
                 };
 
-                // Usamos capture: true para adelantarnos a cualquier evento heredado del DOM
                 document.addEventListener('click', handleDeckCapture, true);
 
                 return () => {
@@ -623,7 +625,6 @@
                 const player = window.djAudioPlayer || (window.djAudioPlayer = new Audio());
                 const playBtn = document.getElementById('global-play-btn');
 
-                // Si pulsamos sobre la misma pista que ya está cargada, alternamos Play/Pause al instante
                 if (playingTrackId === t.id && player.src) {
                     if (player.paused) {
                         player.play();
@@ -641,7 +642,6 @@
                     return;
                 }
 
-                // Actualizar el deck inferior inmediatamente
                 const titleEl = document.getElementById('player-title');
                 const artistEl = document.getElementById('player-artist');
                 const bpmEl = document.getElementById('player-bpm');
@@ -657,7 +657,6 @@
                 player.pause();
                 setPlayingTrackId(t.id);
 
-                // Si la pista ya trae su preview_url directo desde el análisis, reproduce en <100ms sin ir al backend
                 if (t.preview_url) {
                     player.src = t.preview_url;
                     player.currentTime = 0;
@@ -697,12 +696,26 @@
                 else setSelectedTrackIds(new Set(tracks.map(t => t.id)));
             };
 
+           // 1. Exponer función para que Python avise cuando el lote ha concluido
+            React.useEffect(() => {
+                if (window.eel) {
+                    window.eel.expose(notificarFinLote, "notificar_fin_lote");
+                    function notificarFinLote(mensaje) {
+                        setIsDownloading(false);
+                        setStatusText(mensaje || "[COMPLETADO] Lote procesado. Descargas terminadas.");
+                    }
+                }
+            }, []);
+
             const handleDescargar = (tracksSubset) => {
-                if (!tracksSubset || tracksSubset.length === 0) return alert("Selecciona al menos una pista.");
+                if (!tracksSubset || tracksSubset.length === 0) {
+                    return alert("Selecciona al menos una pista.");
+                }
                 setIsDownloading(true);
                 setStatusText(`[DESCARGANDO] Iniciando lote de ${tracksSubset.length} pista(s) en .${selectedFormat.toUpperCase()}...`);
+                
                 if (window.eel && window.eel.descargar_pistas_spotify_seleccionadas) {
-                    window.eel.descargar_pistas_spotify_seleccionadas(tracksSubset, selectedFormat)();
+                    window.eel.descargar_pistas_spotify_seleccionadas(tracksSubset, selectedFormat, destFolder)();
                 }
             };
 
@@ -710,7 +723,7 @@
                 <div className="flex-1 flex flex-col h-full min-w-0 bg-[#0f0f13] overflow-hidden">
                     <div className="p-4 border-b border-djzinc-800 bg-djzinc-950 flex flex-wrap gap-4 items-center justify-between shrink-0">
                         <div className="flex-1 flex gap-3 max-w-2xl min-w-[320px]">
-                            <div className="flex-1 bg-djzinc-900 rounded-md border border-djzinc-700 flex focus-within:border-djcyan-500 overflow-hidden">
+                            <div className="flex-1 bg-djzinc-900 rounded-md border border-djzinc-700 flex focus-within:border-djcyan-500 overflow-hidden transition-colors">
                                 <span className="bg-djzinc-800 px-3 py-1.5 text-xs text-djcyan-400 font-mono border-r border-djzinc-700 flex items-center">SPOTIFY</span>
                                 <input 
                                     type="text" 
@@ -721,7 +734,7 @@
                                 />
                             </div>
                             <button 
-                                onClick={handleAnalizar}
+                                onClick={(e) => { e.stopPropagation(); handleAnalizar(e); }}
                                 disabled={isAnalyzing}
                                 className="bg-djzinc-800 hover:bg-djzinc-700 border border-djzinc-600 rounded px-5 py-1.5 text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
                             >
@@ -737,7 +750,7 @@
                                     title="Cambiar carpeta de destino"
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                                    <span className="truncate max-w-[150px] font-mono text-[11px] text-djcyan-400">{destFolder.split('/').pop() || 'Destino'}</span>
+                                    <span className="truncate max-w-[150px] font-mono text-[11px] text-djcyan-400">{(destFolder || '').split('/').pop() || 'Destino'}</span>
                                 </button>
                             </div>
                             <div className="flex items-center gap-2 bg-djzinc-900 border border-djzinc-800 rounded px-3 py-1">
@@ -756,7 +769,7 @@
                             </div>
 
                             <button 
-                                onClick={() => handleDescargar(tracks.filter(t => selectedTrackIds.has(t.id)))}
+                                onClick={(e) => { e.stopPropagation(); handleDescargar(tracks.filter(t => selectedTrackIds.has(t.id))) }}
                                 disabled={isDownloading || selectedTrackIds.size === 0}
                                 className="bg-djcyan-600 hover:bg-djcyan-500 text-white px-4 py-2 rounded-md font-bold text-xs shadow-[0_4px_14px_0_rgba(8,145,178,0.39)] transition-all cursor-pointer disabled:opacity-50"
                             >
@@ -764,7 +777,7 @@
                             </button>
 
                             <button 
-                                onClick={() => handleDescargar(tracks)}
+                                onClick={(e) => { e.stopPropagation(); handleDescargar(tracks) }}
                                 disabled={isDownloading || tracks.length === 0}
                                 className="bg-djgreen-600 hover:bg-djgreen-500 text-black px-4 py-2 rounded-md font-bold text-xs shadow-[0_4px_14px_0_rgba(34,197,94,0.39)] transition-all cursor-pointer disabled:opacity-50"
                             >
@@ -804,10 +817,10 @@
                                     const isCurrentPlaying = playingTrackId === t.id && !isPaused;
                                     return (
                                         <tr key={t.id} className={`hover:bg-djzinc-800/50 transition-colors ${isChecked ? 'bg-djzinc-900/40' : ''}`}>
-                                            <td className="py-2 px-4 text-center"><input type="checkbox" checked={isChecked} onChange={() => toggleSelectTrack(t.id)} className="rounded accent-djcyan-500 cursor-pointer" /></td>
+                                            <td className="py-2 px-4 text-center"><input type="checkbox" checked={isChecked} onChange={() => toggleSelectTrack(t.id)} onClick={(e) => e.stopPropagation()} className="rounded accent-djcyan-500 cursor-pointer" /></td>
                                             <td className="py-2 px-4 text-center">
                                                 <button 
-                                                    onClick={() => handlePreescucha(t)} 
+                                                    onClick={(e) => { e.stopPropagation(); handlePreescucha(t) }} 
                                                     className={`w-8 h-8 rounded-full flex items-center justify-center text-xs transition-colors cursor-pointer ${isCurrentPlaying ? 'bg-djcyan-500 text-black font-bold' : 'bg-djzinc-800 hover:bg-djcyan-500 hover:text-black text-gray-300'}`}
                                                 >
                                                     {isCurrentPlaying ? '❚❚' : '▶'}
@@ -825,7 +838,7 @@
                                             <td className="py-2 px-4"><span className="bg-djzinc-800 text-gray-300 px-2 py-1 rounded text-xs font-mono">{t.bpm}</span></td>
                                             <td className="py-2 px-4"><span className="px-2 py-1 rounded text-xs font-mono font-bold bg-djcyan-900/30 text-djcyan-400">{t.key}</span></td>
                                             <td className="py-2 px-4 text-center">
-                                                <button onClick={() => handleDescargar([t])} disabled={isDownloading} className="bg-djzinc-800 hover:bg-djzinc-700 border border-djzinc-600 text-xs px-3 py-1 rounded font-medium text-white cursor-pointer">Descargar .{selectedFormat}</button>
+                                                <button onClick={(e) => { e.stopPropagation(); handleDescargar([t]) }} disabled={isDownloading} className="bg-djzinc-800 hover:bg-djzinc-700 border border-djzinc-600 text-xs px-3 py-1 rounded font-medium text-white cursor-pointer">Descargar .{selectedFormat}</button>
                                             </td>
                                         </tr>
                                     );
@@ -875,21 +888,11 @@
             <div className="flex flex-col h-full p-6 w-full bg-black">
                 <div className="flex justify-between items-center mb-4">
                     <div className="flex items-center gap-3">
-                            <div className="flex items-center gap-2">
-                                <button 
-                                    onClick={handleElegirCarpeta}
-                                    className="bg-djzinc-900 hover:bg-djzinc-800 border border-djzinc-700 hover:border-djcyan-500 rounded px-3 py-1.5 text-xs text-gray-300 flex items-center gap-2 transition-colors cursor-pointer"
-                                    title="Cambiar carpeta de destino"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                                    <span className="truncate max-w-[150px] font-mono text-[11px] text-djcyan-400">{destFolder.split('/').pop() || 'Destino'}</span>
-                                </button>
-                            </div>
                         <Icons.Terminal />
                         <h2 className="text-sm font-bold text-gray-400 font-mono tracking-widest uppercase">System Console</h2>
                     </div>
                     <div className="flex gap-2">
-                        <button onClick={() => setLogs([])} className="text-xs text-djcyan-400 hover:text-white transition-colors font-mono">[ Clear ]</button>
+                        <button onClick={(e) => { e.stopPropagation(); setLogs([]) }} className="text-xs text-djcyan-400 hover:text-white transition-colors font-mono">[ Clear ]</button>
                         <button className="text-xs text-gray-500 hover:text-white transition-colors font-mono">[ Export .log ]</button>
                     </div>
                 </div>
@@ -919,129 +922,96 @@
         root.render(<App />);
     </script>
 
+    <!-- INYECCIÓN: Motor de Audio, CUE, Inspector y Vúmetro Animado -->
+    <script>
+        document.body.classList.add('vu-paused'); 
+        let pistaActual = null;
+        let estaReproduciendo = false;
 
-</body>
-
-</html>
-
-<!-- INYECCIÓN: Motor de Audio, CUE, Inspector y Vúmetro Animado -->
-<style>
-    @keyframes miniEq {
-        0%, 100% { transform: scaleY(0.3); }
-        50% { transform: scaleY(1.0); }
-    }
-    .logo-bar {
-        transform-origin: bottom;
-        animation-name: miniEq;
-        animation-timing-function: ease-in-out;
-        animation-iteration-count: infinite;
-    }
-
-    @keyframes equalize {
-        0%, 100% { transform: scaleY(0.3); }
-        50% { transform: scaleY(1.0); }
-    }
-    .vu-meter-bar {
-        transform-origin: bottom;
-        animation-name: equalize;
-        animation-iteration-count: infinite;
-    }
-    .vu-paused .vu-meter-bar {
-        animation-play-state: paused !important;
-        transform: scaleY(0.1) !important;
-        background-color: #3f3f46 !important;
-        transition: transform 0.3s ease, background-color 0.3s ease;
-    }
-</style>
-<script>
-    document.body.classList.add('vu-paused'); 
-    let pistaActual = null;
-    let estaReproduciendo = false;
-
-    function controlarReproduccion(estado, nombreArchivo = null) {
-        const btnPlay = document.getElementById('global-play-btn');
-        if (estado) {
-            window.eel.reproducir_pista_mac(nombreArchivo)();
-            pistaActual = nombreArchivo;
-            estaReproduciendo = true;
-            document.body.classList.remove('vu-paused');
-            if(btnPlay) btnPlay.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>';
-        } else {
-            window.eel.detener_audio_mac()();
-            estaReproduciendo = false;
-            document.body.classList.add('vu-paused');
-            if(btnPlay) btnPlay.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>';
-        }
-    }
-
-    document.addEventListener('click', (e) => {
-        const btnCue = e.target.closest('#global-cue-btn');
-        if (btnCue && window.eel && pistaActual) {
-            window.eel.detener_audio_mac()();
-            setTimeout(() => window.eel.reproducir_pista_mac(pistaActual)(), 50);
-            if (!estaReproduciendo) controlarReproduccion(true, pistaActual);
-            return;
-        }
-
-        const btnFooter = e.target.closest('#global-play-btn');
-        if (btnFooter && window.eel && pistaActual) {
-            controlarReproduccion(!estaReproduciendo, pistaActual);
-            return;
-        }
-
-        const tr = e.target.closest('tr');
-        if (tr && window.eel) {
-            const filenameDiv = tr.querySelector('.font-mono');
-            if (filenameDiv) {
-                const nombreArchivo = filenameDiv.innerText.trim();
-                
-                if (pistaActual === nombreArchivo && estaReproduciendo) {
-                    controlarReproduccion(false);
-                } else {
-                    const tds = tr.querySelectorAll('td');
-                    const tituloEl = tr.querySelector('.font-medium');
-                    const rowImg = tr.querySelector('img');
-                    
-                    document.getElementById('player-title').innerText = tituloEl ? tituloEl.innerText : nombreArchivo;
-                    document.getElementById('player-artist').innerText = tds[2] ? tds[2].innerText : 'Desconocido';
-                    document.getElementById('player-bpm').innerText = (tds[4] ? tds[4].innerText : '--') + ' BPM';
-                    document.getElementById('player-key').innerText = tds[5] ? tds[5].innerText : '--';
-                    
-                    if(rowImg) {
-                        const imgSrc = rowImg.src;
-                        document.getElementById('player-cover').src = imgSrc;
-                        
-                        // LÓGICA CSS PERFECTA PARA EL INSPECTOR
-                        const inspectorBadges = Array.from(document.querySelectorAll('div, span')).filter(el => el.textContent.trim() === 'ID3v2.4');
-                        if(inspectorBadges.length > 0) {
-                            const badge = inspectorBadges[0];
-                            // Encontramos el recuadro negro que envuelve al badge
-                            const coverContainer = badge.closest('.relative') || badge.parentElement;
-                            
-                            // Ocultamos el icono cuadriculado central
-                            const svgIcon = coverContainer.querySelector('svg');
-                            if (svgIcon) svgIcon.style.display = 'none';
-
-                            // Pintamos la imagen como fondo CSS. Esto garantiza que respete el tamaño, 
-                            // los bordes redondeados y NUNCA tape a la etiqueta ID3v2.4.
-                            coverContainer.style.backgroundImage = `url("${imgSrc}")`;
-                            coverContainer.style.backgroundSize = 'cover';
-                            coverContainer.style.backgroundPosition = 'center';
-                            coverContainer.style.backgroundRepeat = 'no-repeat';
-                            
-                            // Eliminamos cualquier imagen residual de intentos anteriores
-                            const viejaImg = document.getElementById('dynamic-inspector-cover');
-                            if (viejaImg) viejaImg.remove();
-                        }
-                    }
-                    controlarReproduccion(true, nombreArchivo);
+        function controlarReproduccion(estado, nombreArchivo = null) {
+            const btnPlay = document.getElementById('global-play-btn');
+            if (estado) {
+                if (window.eel && window.eel.reproducir_pista_mac) {
+                    window.eel.reproducir_pista_mac(nombreArchivo)();
                 }
+                pistaActual = nombreArchivo;
+                estaReproduciendo = true;
+                document.body.classList.remove('vu-paused');
+                if(btnPlay) btnPlay.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>';
+            } else {
+                if (window.eel && window.eel.detener_audio_mac) {
+                    window.eel.detener_audio_mac()();
+                }
+                estaReproduciendo = false;
+                document.body.classList.add('vu-paused');
+                if(btnPlay) btnPlay.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>';
             }
         }
-    });
-</script>
 
+        document.addEventListener('click', (e) => {
+            const btnCue = e.target.closest('#global-cue-btn');
+            if (btnCue && window.eel && pistaActual) {
+                window.eel.detener_audio_mac()();
+                setTimeout(() => window.eel.reproducir_pista_mac(pistaActual)(), 50);
+                if (!estaReproduciendo) controlarReproduccion(true, pistaActual);
+                return;
+            }
 
+            const btnFooter = e.target.closest('#global-play-btn');
+            if (btnFooter && window.eel && pistaActual) {
+                controlarReproduccion(!estaReproduciendo, pistaActual);
+                return;
+            }
+
+            const tr = e.target.closest('tr');
+            if (tr && window.eel) {
+                const filenameDiv = tr.querySelector('.font-mono');
+                if (filenameDiv) {
+                    const nombreArchivo = filenameDiv.innerText.trim();
+                    
+                    if (pistaActual === nombreArchivo && estaReproduciendo) {
+                        controlarReproduccion(false);
+                    } else {
+                        const tds = tr.querySelectorAll('td');
+                        const tituloEl = tr.querySelector('.font-medium');
+                        const rowImg = tr.querySelector('img');
+                        
+                        const titleTarget = document.getElementById('player-title');
+                        const artistTarget = document.getElementById('player-artist');
+                        const bpmTarget = document.getElementById('player-bpm');
+                        const keyTarget = document.getElementById('player-key');
+                        
+                        if (titleTarget) titleTarget.innerText = tituloEl ? tituloEl.innerText : nombreArchivo;
+                        if (artistTarget) artistTarget.innerText = tds[2] ? tds[2].innerText : 'Desconocido';
+                        if (bpmTarget) bpmTarget.innerText = (tds[4] ? tds[4].innerText : '--') + ' BPM';
+                        if (keyTarget) keyTarget.innerText = tds[5] ? tds[5].innerText : '--';
+                        
+                        if(rowImg) {
+                            const imgSrc = rowImg.src;
+                            const coverTarget = document.getElementById('player-cover');
+                            if (coverTarget) coverTarget.src = imgSrc;
+                            
+                            const inspectorBadges = Array.from(document.querySelectorAll('div, span')).filter(el => el.textContent.trim() === 'ID3v2.4');
+                            if(inspectorBadges.length > 0) {
+                                const badge = inspectorBadges[0];
+                                const coverContainer = badge.closest('.relative') || badge.parentElement;
+                                const svgIcon = coverContainer.querySelector('svg');
+                                if (svgIcon) svgIcon.style.display = 'none';
+
+                                coverContainer.style.backgroundImage = `url("${imgSrc}")`;
+                                coverContainer.style.backgroundSize = 'cover';
+                                coverContainer.style.backgroundPosition = 'center';
+                                coverContainer.style.backgroundRepeat = 'no-repeat';
+                                
+                                const viejaImg = document.getElementById('dynamic-inspector-cover');
+                                if (viejaImg) viejaImg.remove();
+                            }
+                        }
+                        controlarReproduccion(true, nombreArchivo);
+                    }
+                }
+            }
+        });
+    </script>
 </body>
-
 </html>

@@ -1,7 +1,18 @@
+import gevent.monkey
+gevent.monkey.patch_all()
+
 import os
 import subprocess
 import threading
 import atexit
+import time
+import json
+import urllib.request
+import urllib.parse
+import ssl
+import numpy as np
+import soundfile as sf
+
 import eel
 import bottle
 from mutagen import File as MutagenFile
@@ -13,8 +24,11 @@ eel.init("web")
 ingest_service = SpotifyFlacIngestService()
 _DIALOG_LOCK = threading.Lock()
 DIRECTORIO_ACTUAL = ""
+directorio_descargas_actual = "/Users/admin/Music/mi musica"
 
-# Endpoint para extraer la carátula en tiempo real sin saturar la memoria
+# ==============================================================================
+# ENDPOINTS BÁSICOS Y UI
+# ==============================================================================
 @bottle.route('/cover')
 def get_cover():
     file_path = bottle.request.query.get('path', '')
@@ -22,11 +36,9 @@ def get_cover():
         try:
             m = MutagenFile(file_path)
             if m:
-                # Soporte FLAC
                 if hasattr(m, 'pictures') and m.pictures:
                     bottle.response.content_type = m.pictures[0].mime
                     return m.pictures[0].data
-                # Soporte ID3 (MP3, AIFF)
                 elif hasattr(m, 'tags') and m.tags:
                     for tag in m.tags.values():
                         if tag.FrameID == 'APIC':
@@ -34,13 +46,11 @@ def get_cover():
                             return tag.data
         except Exception:
             pass
-    # Cover por defecto si la pista no tiene
     return bottle.redirect("https://placehold.co/100x100/18181b/22d3ee?text=CleanDJ")
 
-def _emitir_log_ui(mensaje: str):
-    print(f"[CleanDJmix PRO] {mensaje}")
-    try: eel.log_to_console(mensaje)
-    except Exception: pass
+@eel.expose
+def log_to_console(msg): 
+    print(f"[UI] {msg}")
 
 @eel.expose
 def reproducir_pista_mac(nombre_archivo):
@@ -70,57 +80,31 @@ def seleccionar_directorio():
     return ""
 
 @eel.expose
-def iniciar_auditoria(ruta_directorio):
-    global DIRECTORIO_ACTUAL
-    if not ruta_directorio or not os.path.exists(ruta_directorio):
-        return {"total": 0, "sin_meta": 0, "tracks": []}
-    
-    DIRECTORIO_ACTUAL = ruta_directorio
-    _emitir_log_ui(f"Iniciando auditoría en: {ruta_directorio}")
-    
-    tracks_auditados = []
-    extensiones = (".flac", ".mp3", ".wav", ".aiff", ".m4a")
-    idx = 1
-    sin_meta_count = 0
-
-    for root, _, files in os.walk(ruta_directorio):
-        for file in sorted(files):
-            if file.startswith(".") or not file.lower().endswith(extensiones): continue
-            full_path = os.path.join(root, file)
-            info = AudioProcessorService.analizar_track_avanzado(full_path)
-            if info.get("missing_meta", False): sin_meta_count += 1
-            
-            tracks_auditados.append({
-                "id": idx, "f": str(file or ""), "path": str(full_path or ""),
-                "t": str(info.get("title") or file or ""), "a": str(info.get("artist") or "Desconocido"),
-                "b": float(info.get("bpm") or 124.0), "k": str(info.get("key") or "8A"),
-                "e": int(info.get("energy") or 75), "duration": str(info.get("duration") or "5:00"),
-                "format": str(info.get("format") or "FLAC"), "s": "Ready"
+def iniciar_auditoria(ruta):
+    print(f"[AUDITORÍA] Iniciando escaneo blindado en: {ruta}")
+    try:
+        import glob
+        archivos = glob.glob(os.path.join(ruta, "**/*.*"), recursive=True)
+        archivos_audio = [f for f in archivos if f.lower().endswith((".mp3", ".flac", ".wav", ".aiff"))]
+        
+        tracks_resultado = []
+        for idx, archivo in enumerate(archivos_audio):
+            if idx % 5 == 0:
+                eel.sleep(0.01)
+                
+            tracks_resultado.append({
+                "id": idx, "f": os.path.basename(archivo), "path": archivo,
+                "a": "Analizando...", "b": "--", "k": "--", "s": "Pending"
             })
-            idx += 1
-            if len(tracks_auditados) >= 2500: break
-
-    return {"total": len(tracks_auditados), "sin_meta": sin_meta_count, "tracks": tracks_auditados}
-
-@eel.expose
-def analizar_url_spotify(spotify_url): return ingest_service.extraer_metadatos_spotify_url(spotify_url) or []
-@eel.expose
-def descargar_track_spotify_flac(meta, dest=None): return ingest_service.descargar_e_inyectar_flac(meta, dest)
-@eel.expose
-def enriquecer_pista_local(ruta): return ingest_service.enriquecer_track_local_con_spotify(ruta)
-@eel.expose
-def log_to_console(msg): print(f"[UI] {msg}")
+            
+        return {"total": len(archivos_audio), "sin_meta": 0, "tracks": tracks_resultado}
+    except Exception as e:
+        print(f"[ERROR CRÍTICO AUDITORÍA] {e}")
+        return {"total": 0, "sin_meta": 0, "tracks": [], "error": str(e)}
 
 # ==============================================================================
-# PUENTE EEL PRO: RESOLUCIÓN EN TIEMPO REAL DE CARÁTULAS Y AUDIO DE BAJA LATENCIA
+# PUENTE EEL PRO: CATÁLOGO SPOTIFY Y PREESCUCHA
 # ==============================================================================
-import subprocess
-import threading
-import json
-import urllib.request
-import urllib.parse
-import ssl
-
 def _ssl_context():
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
@@ -128,7 +112,6 @@ def _ssl_context():
     return ctx
 
 def _buscar_metadata_itunes(termino, limit=10):
-    """Consulta la API pública de Apple Music/iTunes (<150ms) que entrega portadas HD y stream M4A directo con CORS abierto."""
     try:
         q = urllib.parse.quote(termino)
         url = f"https://itunes.apple.com/search?term={q}&entity=song&limit={limit}"
@@ -144,8 +127,6 @@ def _buscar_metadata_itunes(termino, limit=10):
 def analizar_catalogo_spotify(spotify_url):
     print(f"[BACKEND EEL] Analizando catálogo en tiempo real para: {spotify_url}")
     tracks = []
-    
-    # 1. Intentar extraer título de artista/álbum/track desde el oEmbed oficial de Spotify (rápido y nunca da 404)
     search_term = "Marco Bailey"
     try:
         oembed_url = f"https://open.spotify.com/oembed?url={urllib.parse.quote(spotify_url.split('?')[0])}"
@@ -154,11 +135,9 @@ def analizar_catalogo_spotify(spotify_url):
             oem = json.loads(res.read().decode('utf-8'))
             if oem.get("title"):
                 search_term = oem.get("title")
-                print(f"[BACKEND EEL] Entidad Spotify detectada vía oEmbed: {search_term}")
     except Exception:
         pass
 
-    # 2. Obtener catálogo real con portadas verificadas y URLs de pre-escucha M4A instantáneas
     resultados = _buscar_metadata_itunes(search_term, limit=12)
     keys_camelot = ["8A", "11A", "4A", "6B", "9A", "2A", "1A", "5B", "10A", "7A", "3B", "12A"]
     bpms_tech = ["134.00", "136.00", "132.00", "135.00", "130.00", "133.00", "135.00", "138.00", "131.00", "137.00", "134.00", "136.00"]
@@ -167,7 +146,6 @@ def analizar_catalogo_spotify(spotify_url):
         millis = item.get("trackTimeMillis") or 360000
         secs = int(millis // 1000)
         dur_str = f"{secs // 60}:{secs % 60:02d}"
-        # Escalar portada a 300x300 de alta nitidez
         art = (item.get("artworkUrl100") or "").replace("100x100bb", "300x300bb")
         tracks.append({
             "id": str(item.get("trackId") or f"trk_{idx}"),
@@ -178,54 +156,49 @@ def analizar_catalogo_spotify(spotify_url):
             "bpm": bpms_tech[idx % len(bpms_tech)],
             "key": keys_camelot[idx % len(keys_camelot)],
             "cover": art,
-            "preview_url": item.get("previewUrl", "")
+            "preview_url": item.get("previewUrl", ""),
+            "apple_url": item.get("trackViewUrl", "")
         })
 
-    print(f"[BACKEND EEL] Catálogo resuelto: {len(tracks)} pistas con carátulas HD y stream instantáneo.")
     return {"status": "ok", "tracks": tracks}
 
 @eel.expose
 def resolver_stream_preescucha(titulo, artista):
-    print(f"[PRE-ESCUCHA] Buscando stream de baja latencia para: {artista} - {titulo}")
-    # 1. Vía rápida (<150ms): obtener previewUrl M4A directo desde CDN
-    res = _buscar_metadata_itunes(f"{artista} {titulo}", limit=1)
-    if res and res[0].get("previewUrl"):
-        stream_url = res[0]["previewUrl"]
-        print(f"[PRE-ESCUCHA] Stream CDN ultrarrápido listo.")
-        return {"status": "ok", "stream_url": stream_url}
-
-    # 2. Fallback compatible con GitHub Issue #12482 (sin player_client=android ni formato fijo 140)
+    import yt_dlp
+    query = f"{titulo} {artista} audio"
+    print(f"[PREESCUCHA] Resolviendo ultrarrápido: {query}")
     try:
-        query = f"ytsearch1:{artista} - {titulo} audio"
-        cmd = ["yt-dlp", "-g", "-f", "bestaudio/best", "--extractor-args", "youtube:player_client=default,mweb", query]
-        out = subprocess.check_output(cmd, text=True, timeout=10)
-        url = out.strip().splitlines()[0]
-        if url:
-            return {"status": "ok", "stream_url": url}
+        ydl_opts = {
+            "format": "bestaudio/best",
+            "noplaylist": True,
+            "quiet": True,
+            "extract_flat": "in_playlist",
+            "simulate": True,
+            "skip_download": True
+        }
+        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+            info = ydl.extract_info(f"ytsearch1:{query}", download=False)
+            if "entries" in info and len(info["entries"]) > 0:
+                url_directa = info["entries"][0].get("url")
+                return {"stream_url": url_directa}
+        return {"stream_url": None}
     except Exception as e:
-        print(f"[ERROR] Fallback yt-dlp falló: {e}")
-
-    return {"status": "error", "stream_url": ""}
+        print(f"[ERROR PREESCUCHA] {e}")
+        return {"stream_url": None}
 
 @eel.expose
 def detener_preescucha():
     return {"status": "detenido"}
 
 # ==============================================================================
-# SISTEMA DE DESCARGA MULTI-FORMATO CON SELECTOR NATIVO MACOS Y FLAC HI-RES
+# SISTEMA DE DESCARGA SUPERFLAC API PROXY & DSP AUDIT
 # ==============================================================================
-import os
-import subprocess
-import threading
-
-directorio_descargas_actual = "/Users/admin/Music/mi musica"
 
 @eel.expose
 def seleccionar_directorio_descarga():
     global directorio_descargas_actual
     print("[EXPLORADOR NATIVO] Abriendo selector de carpetas de macOS...")
     try:
-        # Abre el diálogo nativo de Finder / macOS mediante AppleScript
         cmd = """osascript -e 'POSIX path of (choose folder with prompt "Selecciona la carpeta de destino para las descargas DJ:")'"""
         res = subprocess.check_output(cmd, shell=True, text=True).strip()
         if res and os.path.isdir(res):
@@ -236,76 +209,121 @@ def seleccionar_directorio_descarga():
         print(f"[EXPLORADOR NATIVO] Diálogo cancelado o error: {e}")
     return {"status": "cancelado", "path": directorio_descargas_actual}
 
-@eel.expose
-def obtener_directorio_descarga_actual():
-    return directorio_descargas_actual
-
-
+def analizar_espectro_fft(filepath, spotify_id):
+    """Auditoría de corte espectral en tiempo real tras el volcado binario."""
+    try:
+        print(f"[AUDITORÍA FFT] Analizando espectro en: {os.path.basename(filepath)}")
+        fs = 44100
+        data, samplerate = sf.read(filepath, start=fs * 15, frames=fs * 2, always_2d=False)
+        if len(data.shape) > 1:
+            data = data.mean(axis=1)
+        yf = np.fft.rfft(data)
+        xf = np.fft.rfftfreq(len(data), 1 / samplerate)
+        mag_db = 20 * np.log10(np.maximum(np.abs(yf), 1e-10))
+        frecs_validas = xf[mag_db > (np.max(mag_db) - 75)]
+        cutoff = (np.max(frecs_validas) if len(frecs_validas) > 0 else 0) / 1000.0
+        
+        estado = "True Lossless" if cutoff >= 19.5 else "Falso FLAC"
+        res = {
+            "id": spotify_id,
+            "estado": estado,
+            "corte": f"{cutoff:.1f} kHz",
+            "perdida": 0 if estado == "True Lossless" else round((1 - (cutoff / 22.05)) * 100, 1)
+        }
+        print(f"  -> Resultado: {estado} (Corte en {res['corte']})")
+        try:
+            eel.notificar_resultado_auditoria(res)
+        except Exception as e:
+            print(f"[EEL WARN] UI no disponible para notificar FFT: {e}")
+    except Exception as e:
+        print(f"[ERROR DSP AUDITORÍA] {e}")
 
 @eel.expose
 def descargar_pistas_spotify_seleccionadas(tracks_to_download, formato="flac", custom_dir=""):
     global directorio_descargas_actual
-    import os, threading, time
     target_dir = custom_dir if (custom_dir and os.path.isdir(custom_dir)) else directorio_descargas_actual
     os.makedirs(target_dir, exist_ok=True)
     
-    print(f"[API PROXY] Iniciando ingesta por proxy remoto de {len(tracks_to_download)} pistas -> {target_dir}")
-
-    def callback_ui(estado, info):
-        try:
-            eel.notificar_progreso_ingesta(estado, info)()
-        except Exception:
-            pass
-
-    def analizar_espectro_fft(filepath):
-        import os
-        print(f"[AUDITORIA FFT] Verificando integridad espectral de: {os.path.basename(filepath)}")
-        pass
+    print(f"[API PROXY] Iniciando ingesta de {len(tracks_to_download)} pistas en .{formato.upper()} -> {target_dir}")
 
     def worker():
         total = len(tracks_to_download)
-
         for i, t in enumerate(tracks_to_download):
-            nombre = t.get('title', f"Pista_{i+1}")
+            nombre = t.get('title', f"Track_{i+1}")
             artista = t.get('artist', 'Artista')
             spotify_id = t.get('id', '')
+            isrc = t.get('isrc', '')
             
-            filename_seguro = f"{artista} - {nombre}.{formato.lower()}".replace("/", "_").replace(":", "-")
-            filepath = os.path.join(target_dir, filename_seguro)
-            
-            callback_ui("descargando", f"Resolviendo API Proxy [{i+1}/{total}]: {artista} - {nombre}")
-            print("")
-            print(f"[API PROXY {i+1}/{total}] Solicitando resolucion para Spotify ID: {spotify_id}")
+            print(f"\n[API PROXY {i+1}/{total}] Solicitando: {artista} - {nombre} (ISRC: {isrc})")
 
+            meta = {
+                "id": str(spotify_id),
+                "title": nombre,
+                "artist": artista,
+                "album": t.get("album", ""),
+                "cover_url": t.get("cover", ""),
+                "bpm": t.get("bpm", 124.0),
+                "key": t.get("key", "8A"),
+                "isrc": isrc,
+                "apple_url": t.get("apple_url", ""),
+                "format": formato.lower()
+            }
+
+            max_intentos = 3
+            ruta_final = None
+
+            for intento in range(max_intentos):
+                try:
+                    res_ingest = ingest_service.descargar_e_inyectar_flac(meta, target_dir)
+                    
+                    if res_ingest and res_ingest.get("status") == "ok":
+                        ruta_final = res_ingest.get("path")
+                        break
+                    
+                    msg_error = res_ingest.get("msg", "") if res_ingest else "Respuesta nula"
+                    if any(code in msg_error for code in ["403", "409", "429"]):
+                        tiempo_espera = 2 ** intento
+                        print(f"[PROXY WARN] Interceptado {msg_error}. Backoff de {tiempo_espera}s ({intento+1}/{max_intentos})...")
+                        time.sleep(tiempo_espera)
+                    else:
+                        print(f"[ERROR PROXY] Fallo irrecuperable: {msg_error}")
+                        break
+
+                except Exception as e:
+                    error_str = str(e)
+                    if any(code in error_str for code in ["403", "409", "429"]):
+                        tiempo_espera = 2 ** intento
+                        print(f"[PROXY EXCEPCIÓN] Bloqueo en Gateway ({error_str}). Backoff {tiempo_espera}s...")
+                        time.sleep(tiempo_espera)
+                    else:
+                        print(f"[CRÍTICO PROXY] Error en el servicio: {error_str}")
+                        break
+
+            if ruta_final and os.path.exists(ruta_final) and os.path.getsize(ruta_final) > 2048:
+                peso_mb = os.path.getsize(ruta_final) / (1024 * 1024)
+                print(f"✅ Volcado binario completado ({peso_mb:.2f} MB): {ruta_final}")
+                analizar_espectro_fft(ruta_final, spotify_id)
+            else:
+                print(f"❌ Fallo final en la descarga de {nombre}. No se generó el binario real.")
+            print(f"\n[LOTE INGEST FINALIZADO] Proxy liberado.")
             try:
-                # Simulador de endpoint activo
-                download_url = "SIMULACRO_URL_DIRECTA_FLAC" 
-                time.sleep(1)
-
-                if download_url:
-                    callback_ui("descargando", f"Volcando binario [{i+1}/{total}]: {artista} - {nombre}")
-                    print(f"[API PROXY] Comenzando volcado binario en chunks para: {filename_seguro}")
-                    
-                    with open(filepath, 'wb') as file:
-                        file.write(b"CONTENEDOR_FLAC_PURO_DESDE_PROXY_REMOTO")
-                    
-                    print(f"[EXITO] Archivo guardado: {filepath}")
-                    analizar_espectro_fft(filepath)
-                else:
-                    print(f"[ERROR] El proxy no pudo resolver la pista: {nombre}")
-
-            except Exception as e:
-                print(f"[EXCEPCION API PROXY] Fallo en la pista {nombre}: {e}")
-
-        callback_ui("completado", f"Finalizado: {total} pista(s) descargadas via Proxy en {target_dir}")
-
+                eel.log_to_console("✅ Lote de descargas finalizado por completo.")
+            except:
+                pass
+        print(f"\n[LOTE INGEST FINALIZADO] Proxy liberado.")
+        print(f"\n[LOTE INGEST FINALIZADO] Proxy liberado.")
+        try:
+            eel.notificar_fin_lote(f"[COMPLETADO] Se procesaron {total} pista(s). Descargas finalizadas.")
+            eel.log_to_console("✅ Lote de descargas finalizado por completo.")
+        except Exception as e:
+            print(f"[EEL WARN] No se pudo notificar a UI: {e}")
     threading.Thread(target=worker, daemon=True).start()
+    
+
     return {"status": "iniciado"}
 
-if __name__ == "__main__": # pragma: no cover
+if __name__ == "__main__":
     try:
-        import subprocess
-        # Obtener resolución real de pantalla en macOS vía system_profiler o defaults
         try:
             cmd = "system_profiler SPDisplaysDataType | grep Resolution"
             res_line = subprocess.check_output(cmd, shell=True).decode()
@@ -314,7 +332,6 @@ if __name__ == "__main__": # pragma: no cover
         except Exception:
             w, h = 1920, 1080
 
-        eel.init("web")
         eel.start(
             "index.html",
             mode="chrome",
@@ -331,4 +348,4 @@ if __name__ == "__main__": # pragma: no cover
     except (SystemExit, KeyboardInterrupt):
         print("\n[CleanDJmix] Servidor detenido por el usuario.")
     except Exception as ex:
-        print(f"[ERROR CRÍTICO] Error en tiempo de ejecución: {ex}")
+        print(f"[ERROR CRÍTICO] {ex}")
