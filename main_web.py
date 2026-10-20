@@ -214,6 +214,7 @@ def detener_preescucha():
 @eel.expose
 def descargar_pistas_spotify_seleccionadas(tracks_to_download, formato="flac"):
     print(f"[BACKEND EEL] Solicitada descarga de {len(tracks_to_download)} pistas en formato {formato.upper()}")
+
     def callback_ui(estado, info):
         try:
             eel.notificar_progreso_ingesta(estado, info)()
@@ -224,15 +225,26 @@ def descargar_pistas_spotify_seleccionadas(tracks_to_download, formato="flac"):
         try:
             from infrastructure.flac_ingest_engine import FlacIngestEngine
             engine = FlacIngestEngine(output_dir="/Users/admin/Music/mi musica")
-        except Exception:
+        except Exception as e:
+            print(f"[BACKEND ERROR] No se pudo inicializar FlacIngestEngine: {e}")
             engine = None
 
+        total = len(tracks_to_download)
         for i, t in enumerate(tracks_to_download):
             nombre = t.get('title', f"Pista_{i+1}")
-            callback_ui("descargando", f"Descargando [{i+1}/{len(tracks_to_download)}]: {nombre} en .{formato}")
+            artista = t.get('artist', '')
+            url_track = t.get('url') or t.get('spotify_url') or t.get('link', '')
+
+            callback_ui("descargando", f"Descargando [{i+1}/{total}]: {artista} - {nombre}")
+
             if engine:
-                engine.descargar_flac_sync(f"{t.get('artist', '')} - {nombre}", f"{nombre}.{formato}")
-        callback_ui("completado", f"Finalizado: {len(tracks_to_download)} pistas guardadas")
+                # Pasar la URL real y el callback ejecutable callback_ui (sin comillas ni strings)
+                engine.descargar_flac_async(url_track or f"{artista} - {nombre}", callback_ui)
+                # Pequeña pausa de cortesía para no saturar los hilos locales
+                import time
+                time.sleep(1)
+
+        callback_ui("completado", f"Finalizado: {total} pistas procesadas")
 
     threading.Thread(target=worker, daemon=True).start()
     return {"status": "iniciado"}
