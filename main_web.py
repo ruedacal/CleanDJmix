@@ -213,8 +213,10 @@ def detener_preescucha():
 
 @eel.expose
 def descargar_pistas_spotify_seleccionadas(tracks_to_download, formato="flac"):
-    print(f"[BACKEND EEL] Solicitada descarga de {len(tracks_to_download)} pistas en formato {formato.upper()}")
+    print(f"\n[BACKEND EEL] Solicitada descarga de {len(tracks_to_download)} pistas en formato {formato.upper()}")
+
     def callback_ui(estado, info):
+        print(f"[WORKER PROGRESS] Estado: {estado} | Detalle: {info}")
         try:
             eel.notificar_progreso_ingesta(estado, info)()
         except Exception:
@@ -224,17 +226,32 @@ def descargar_pistas_spotify_seleccionadas(tracks_to_download, formato="flac"):
         try:
             from infrastructure.flac_ingest_engine import FlacIngestEngine
             engine = FlacIngestEngine(output_dir="/Users/admin/Music/mi musica")
-        except Exception:
-            engine = None
+        except Exception as e:
+            print(f"[ERROR INGEST ENGINE] No se pudo instanciar el motor: {e}")
+            callback_ui("error", str(e))
+            return
 
+        total = len(tracks_to_download)
         for i, t in enumerate(tracks_to_download):
             nombre = t.get('title', f"Pista_{i+1}")
-            callback_ui("descargando", f"Descargando [{i+1}/{len(tracks_to_download)}]: {nombre} en .{formato}")
-            if engine:
-                engine.descargar_flac_sync(f"{t.get('artist', '')} - {nombre}", f"{nombre}.{formato}")
-        callback_ui("completado", f"Finalizado: {len(tracks_to_download)} pistas guardadas")
+            artista = t.get('artist', '')
+            url_track = t.get('url') or t.get('spotify_url') or t.get('link') or ""
+            query_busqueda = url_track if url_track else f"{artista} - {nombre}"
 
-    threading.Thread(target=worker, daemon=True).start()
+            print(f"\n---> [DESCARGANDO {i+1}/{total}] {artista} - {nombre}")
+            callback_ui("descargando", f"[{i+1}/{total}] {artista} - {nombre}")
+
+            try:
+                # Pasar la query/URL y el callback_ui como SEGUNDO parámetro (función ejecutable)
+                engine.descargar_flac_async(query_busqueda, callback_ui)
+            except Exception as e_track:
+                print(f"[ERROR EN PISTA {i+1}] {e_track}")
+
+        print(f"[BACKEND WORKER] Todas las {total} solicitudes enviadas al motor.")
+
+    import threading
+    hilo = threading.Thread(target=worker, daemon=True)
+    hilo.start()
     return {"status": "iniciado"}
 
 if __name__ == "__main__": # pragma: no cover
