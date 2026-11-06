@@ -4030,6 +4030,168 @@ const BitacoraModal = ({ isOpen, onClose, entries = [], onClearEntries }) => {
     ))
   ));
 };
+const CommandPaletteModal = ({
+  isOpen,
+  onClose,
+  onNavigateTab,
+  onOpenCopilot,
+  onOpenManual,
+  onOpenBitacora,
+  onOpenShortcuts,
+  onOpenProfile,
+  onToggleClubMode,
+  tracks = [],
+  onSelectTrack
+}) => {
+  const [search, setSearch] = useState("");
+  const [selectedIndex, setSelectedIndex] = useState(0);
+  const inputRef = useRef(null);
+  useEffect(() => {
+    if (isOpen) {
+      setSearch("");
+      setSelectedIndex(0);
+      setTimeout(() => {
+        if (inputRef.current) inputRef.current.focus();
+      }, 60);
+    }
+  }, [isOpen]);
+  if (!isOpen) return null;
+  const baseCommands = [
+    { id: "tab_audit", title: "Auditor\xEDa de Biblioteca", desc: "Diagn\xF3stico FFT, metadatos ID3 y calidad de audio", category: "Espacios de Trabajo", icon: "\u{1F4CA}", action: () => {
+      onNavigateTab("audit");
+      onClose();
+    } },
+    { id: "tab_cues", title: "Estudio de Hot Cues & Beatgrid", desc: "Editor t\xE1ctico de los 8 pads RGB sincronizados", category: "Espacios de Trabajo", icon: "\u{1F39B}\uFE0F", action: () => {
+      onNavigateTab("hotcues");
+      onClose();
+    } },
+    { id: "tab_sets", title: "Set Builder & Harmonic Flow", desc: "Construcci\xF3n de sesi\xF3n por energ\xEDa y Camelot", category: "Espacios de Trabajo", icon: "\u26A1", action: () => {
+      onNavigateTab("setbuilder");
+      onClose();
+    } },
+    { id: "tab_map", title: "Scatter Map Ac\xFAstico", desc: "Mapa 2D de BPM vs Energ\xEDa y Clusters", category: "Espacios de Trabajo", icon: "\u{1F5FA}\uFE0F", action: () => {
+      onNavigateTab("map");
+      onClose();
+    } },
+    { id: "tab_pool", title: "Record Pool & Cat\xE1logo HD", desc: "B\xFAsqueda, preescucha A/B y descargas", category: "Espacios de Trabajo", icon: "\u{1F4BF}", action: () => {
+      onNavigateTab("spotify");
+      onClose();
+    } },
+    { id: "tab_radar", title: "Radar Ac\xFAstico", desc: "Identificaci\xF3n por micr\xF3fono o archivo", category: "Espacios de Trabajo", icon: "\u{1F4E1}", action: () => {
+      onNavigateTab("shazam");
+      onClose();
+    } },
+    { id: "tab_taxonomy", title: "Taxonom\xEDa de Crates", desc: "Clasificaci\xF3n electr\xF3nica y \xE1rbol de Ishkur", category: "Espacios de Trabajo", icon: "\u{1F3F7}\uFE0F", action: () => {
+      onNavigateTab("taxonomy");
+      onClose();
+    } },
+    { id: "cmd_copilot", title: "BeatWave Live Copilot", desc: "Monitor t\xE1ctico de cabina con Serato Link", category: "Herramientas de Cabina", icon: "\u{1F534}", action: () => {
+      if (onOpenCopilot) onOpenCopilot();
+      onClose();
+    } },
+    { id: "cmd_club", title: "Alternar Modo Cabina Oscura", desc: "Modo OLED negro profundo de alto contraste (L)", category: "Herramientas de Cabina", icon: "\u{1F576}\uFE0F", action: () => {
+      if (onToggleClubMode) onToggleClubMode();
+      onClose();
+    } },
+    { id: "cmd_manual", title: "Manual Maestro Interactivo", desc: "Gu\xEDa completa con explicaciones de audio (F1)", category: "Ayuda & Academia", icon: "\u{1F4D6}", action: () => {
+      if (onOpenManual) onOpenManual();
+      onClose();
+    } },
+    { id: "cmd_bitacora", title: "Cuaderno de Bit\xE1cora", desc: "Historial de cambios y exportaci\xF3n Excel", category: "Ayuda & Academia", icon: "\u{1F4D3}", action: () => {
+      if (onOpenBitacora) onOpenBitacora();
+      onClose();
+    } },
+    { id: "cmd_shortcuts", title: "Atajos de Teclado DJ", desc: "Referencia r\xE1pida de pulsaciones en vivo (?)", category: "Ayuda & Academia", icon: "\u2328\uFE0F", action: () => {
+      if (onOpenShortcuts) onOpenShortcuts();
+      onClose();
+    } },
+    { id: "cmd_profile", title: "Perfil DJ & Ajustes", desc: "Cuenta de usuario y preferencias de software", category: "Sistema", icon: "\u{1F464}", action: () => {
+      if (onOpenProfile) onOpenProfile();
+      onClose();
+    } }
+  ];
+  const q = search.trim().toLowerCase();
+  const filteredCommands = q ? baseCommands.filter((c) => c.title.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q) || c.category.toLowerCase().includes(q)) : baseCommands;
+  const matchedTracks = q.length >= 2 ? (tracks || []).filter(
+    (t) => (t.t || t.title || "").toLowerCase().includes(q) || (t.a || t.artist || "").toLowerCase().includes(q) || (t.genre || "").toLowerCase().includes(q) || (t.bpm || t.b || "").includes(q) || (t.key || t.k || "").toLowerCase().includes(q)
+  ).slice(0, 5).map((t) => ({
+    id: "trk_" + t.id,
+    title: (t.a || t.artist || "Desconocido") + " - " + (t.t || t.title || t.f),
+    desc: "[" + (t.bpm || t.b || "--") + " BPM \u2022 " + (t.key || t.k || "--") + "] " + (t.calidad || t.format || ""),
+    category: "Pistas de Biblioteca",
+    icon: "\u{1F3B5}",
+    action: () => {
+      if (onSelectTrack) onSelectTrack(t);
+      onNavigateTab("audit");
+      onClose();
+    }
+  })) : [];
+  const allItems = [...filteredCommands, ...matchedTracks];
+  const handlePaletteKeyDown = (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setSelectedIndex((prev) => (prev + 1) % Math.max(1, allItems.length));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setSelectedIndex((prev) => (prev - 1 + allItems.length) % Math.max(1, allItems.length));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (allItems[selectedIndex]) {
+        allItems[selectedIndex].action();
+      }
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+    }
+  };
+  return ReactDOM.createPortal(
+    /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: "fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-start justify-center pt-[10vh] p-4 animate-fadeIn",
+        onClick: onClose
+      },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col overflow-hidden text-gray-200",
+          onClick: (e) => e.stopPropagation()
+        },
+        /* @__PURE__ */ React.createElement("div", { className: "p-3.5 border-b border-djzinc-800 bg-gradient-to-r from-[#0e0f1d] to-[#080910] flex items-center gap-3 shrink-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-lg text-djcyan-400" }, "\u{1F50D}"), /* @__PURE__ */ React.createElement(
+          "input",
+          {
+            ref: inputRef,
+            type: "text",
+            value: search,
+            onChange: (e) => {
+              setSearch(e.target.value);
+              setSelectedIndex(0);
+            },
+            onKeyDown: handlePaletteKeyDown,
+            placeholder: "Escribe un comando, pista o salta a un espacio de trabajo...",
+            className: "flex-1 bg-transparent border-none outline-none text-white font-sans text-sm placeholder:text-gray-500"
+          }
+        ), /* @__PURE__ */ React.createElement("kbd", { className: "px-1.5 py-0.5 rounded bg-black/50 border border-djzinc-700 text-[10px] font-mono text-gray-400" }, "ESC")),
+        /* @__PURE__ */ React.createElement("div", { className: "max-h-[60vh] overflow-y-auto p-2 space-y-1" }, allItems.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-gray-500 font-mono text-xs" }, 'No se encontraron comandos ni pistas coincidentes con "', search, '"') : allItems.map((item, idx) => {
+          const isSelected = idx === selectedIndex;
+          return /* @__PURE__ */ React.createElement(
+            "div",
+            {
+              key: item.id,
+              onClick: item.action,
+              onMouseEnter: () => setSelectedIndex(idx),
+              className: `flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-all ${isSelected ? "bg-djcyan-950/80 border border-djcyan-500/60 text-white shadow-md" : "hover:bg-djzinc-850/60 text-gray-300 border border-transparent"}`
+            },
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-base p-1.5 rounded-lg bg-black/40 shrink-0" }, item.icon), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: `text-xs font-mono font-bold truncate ${isSelected ? "text-djcyan-300" : "text-gray-200"}` }, item.title), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-400 truncate font-mono" }, item.desc))),
+            /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase px-2 py-0.5 rounded bg-black/40 text-gray-400 shrink-0" }, item.category)
+          );
+        })),
+        /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 border-t border-djzinc-800 bg-[#06070c] flex items-center justify-between text-[10px] font-mono text-gray-500 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("kbd", { className: "bg-djzinc-900 border border-djzinc-750 px-1 rounded" }, "\u2191\u2193"), " Navegar"), /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("kbd", { className: "bg-djzinc-900 border border-djzinc-750 px-1 rounded" }, "\u21B5"), " Ejecutar"), /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement("kbd", { className: "bg-djzinc-900 border border-djzinc-750 px-1 rounded" }, "ESC"), " Cerrar")), /* @__PURE__ */ React.createElement("span", null, "BeatWave Spotlight"))
+      )
+    ),
+    document.body
+  );
+};
 const DJShortcutsModal = ({ isOpen, onClose, clubMode, onToggleClubMode }) => {
   if (!isOpen) return null;
   const shortcutGroups = [
@@ -5342,7 +5504,7 @@ const AuditWorkspace = ({
   const [batchProgress, setBatchProgress] = useState(0);
   const [batchStatusMsg, setBatchStatusMsg] = useState("");
   const [saveFeedback, setSaveFeedback] = useState("");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen2] = useState(false);
   const [exportDropdownOpen, setExportDropdownOpen] = useState(false);
   const [mobileWorkflowTab, setMobileWorkflowTab] = useState("analizar");
   const [batchConfigured, setBatchConfigured] = useState(false);
@@ -7276,7 +7438,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
   ), /* @__PURE__ */ React.createElement(
     "button",
     {
-      onClick: () => setSidebarOpen((prev) => !prev),
+      onClick: () => setSidebarOpen2((prev) => !prev),
       className: `px-2.5 py-1 rounded-lg font-mono text-xs font-bold border transition-all cursor-pointer flex items-center gap-1 shrink-0 ${sidebarOpen ? "bg-djcyan-950 text-djcyan-400 border-djcyan-700/60 shadow-inner" : "bg-djzinc-900 text-gray-400 border-djzinc-750 hover:text-white"}`,
       title: sidebarOpen ? "Ocultar panel inspector" : "Mostrar panel inspector"
     },
@@ -7897,7 +8059,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         /* @__PURE__ */ React.createElement("span", null, "Cargar Biblioteca o Pistas")
       )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-2 flex-wrap text-[10px] font-mono text-gray-400" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-500" }, "Formatos compatibles:"), ["FLAC 24-bit", "WAV Studio", "AIFF", "MP3 320k", "M4A / AAC", "OGG"].map((fmt) => /* @__PURE__ */ React.createElement("span", { key: fmt, className: "px-2 py-0.5 rounded-md bg-djzinc-900 border border-djzinc-800 text-gray-300" }, fmt))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-3 w-full pt-4 border-t border-djzinc-800/80 text-left" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-djzinc-900/60 border border-djzinc-800 flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono font-bold text-djcyan-400 uppercase" }, "Paso 1 \u2022 Ingesta"), /* @__PURE__ */ React.createElement("strong", { className: "text-xs text-white" }, "Carpetas & Pistas"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans leading-tight" }, "Carga tu biblioteca completa o acumula pistas en la cesta sin sobreescribir.")), /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-djzinc-900/60 border border-djzinc-800 flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono font-bold text-purple-400 uppercase" }, "Paso 2 \u2022 Auditor\xEDa"), /* @__PURE__ */ React.createElement("strong", { className: "text-xs text-white" }, "An\xE1lisis FFT & Cues"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans leading-tight" }, "Zero-Crossing BPM, Camelot Key, 8 Hot Cues y detecci\xF3n de falsificaciones de bitrate.")), /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-djzinc-900/60 border border-djzinc-800 flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono font-bold text-emerald-400 uppercase" }, "Paso 3 \u2022 Cabina"), /* @__PURE__ */ React.createElement("strong", { className: "text-xs text-white" }, "Sincronizaci\xF3n Total"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans leading-tight" }, "Exporta a Rekordbox XML, Serato Crates, Traktor NML, VirtualDJ M3U y Excel multidestino."))))
     )
-  ) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs whitespace-nowrap hidden md:table" }, /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400" }, /* @__PURE__ */ React.createElement("tr", null, visibleColumns.id && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 w-12 text-center", title: "ID secuencial de pista y casilla para selecci\xF3n masiva o acciones en lote" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-1" }, /* @__PURE__ */ React.createElement(
+  ) : /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs whitespace-nowrap hidden md:table" }, /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 z-20 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400" }, /* @__PURE__ */ React.createElement("tr", null, visibleColumns.id && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 w-12 text-center sticky left-0 z-30 bg-[#08080d]", title: "ID secuencial de pista y casilla para selecci\xF3n masiva o acciones en lote" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-1" }, /* @__PURE__ */ React.createElement(
     "input",
     {
       type: "checkbox",
@@ -7906,7 +8068,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       className: "accent-djcyan-500 cursor-pointer w-3.5 h-3.5 rounded",
       title: "Seleccionar / deseleccionar todas las pistas visibles"
     }
-  ), /* @__PURE__ */ React.createElement("span", { onClick: () => handleSortAudit("id"), className: "cursor-pointer hover:text-white text-[9px] font-mono" }, "#"), renderSortArrowAudit("id"))), visibleColumns.waveform && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 w-28 text-center text-djcyan-400", title: "Huella ac\xFAstica corporativa en 4 bandas espectrales (Bajos, Pegada, Vocales, Agudos) con scrubber y reproducci\xF3n interactiva" }, t("th_waveform") || "Waveform"), visibleColumns.title && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("title"), className: "py-2.5 px-3 min-w-[220px] cursor-pointer hover:text-white transition-colors", title: "Nombre del archivo de audio o etiqueta ID3 Title. Doble clic en la fila para abrir inspector" }, t("th_title") || "Archivo / T\xEDtulo", " ", renderSortArrowAudit("title")), visibleColumns.artist && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("artist"), className: "py-2.5 px-2 w-28 cursor-pointer hover:text-white transition-colors", title: "Artista o creador principal del track. Reconoce colaboraciones y remezclas" }, t("th_artist") || "Artista", " ", renderSortArrowAudit("artist")), visibleColumns.genre && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("genre"), className: "py-2.5 px-2 text-center w-24 cursor-pointer hover:text-white transition-colors", title: "Clasificaci\xF3n de g\xE9nero musical primario (House, Techno, Drum & Bass, etc.)" }, t("th_genre") || "G\xE9nero", " ", renderSortArrowAudit("genre")), visibleColumns.subgenre && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("subgenre"), className: "py-2.5 px-2 text-center w-28 cursor-pointer hover:text-white transition-colors", title: "Taxonom\xEDa electr\xF3nica de precisi\xF3n calculada seg\xFAn caracter\xEDsticas t\xEDmbricas y tempo" }, t("th_subgenre") || "Subg\xE9nero", " ", renderSortArrowAudit("subgenre")), visibleColumns.format && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("format"), className: "py-2.5 px-2 text-center w-16 cursor-pointer hover:text-white transition-colors", title: "Contenedor y formato de audio (FLAC, WAV, AIFF, MP3, M4A). Identifica compresi\xF3n con o sin p\xE9rdida" }, t("th_format") || "Formato", " ", renderSortArrowAudit("format")), visibleColumns.sample_rate_khz && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("sample_rate_khz"), className: "py-2.5 px-2 text-center w-16 cursor-pointer hover:text-white transition-colors", title: "Frecuencia de muestreo (44.1 kHz est\xE1ndar CD, 48 kHz / 96 kHz Hi-Res Studio)" }, t("th_khz") || "kHz", " ", renderSortArrowAudit("sample_rate_khz")), visibleColumns.bitrate_kbps && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("bitrate_kbps"), className: "py-2.5 px-2 text-center w-20 cursor-pointer hover:text-white transition-colors", title: "Tasa de bits real calculada en disco (320 kbps para MP3 de alta fidelidad, 800-1411 kbps para Lossless)" }, t("th_kbps") || "kbps", " ", renderSortArrowAudit("bitrate_kbps")), visibleColumns.calidad && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("calidad"), className: "py-2.5 px-2 text-center w-24 cursor-pointer hover:text-white transition-colors", title: "Certificaci\xF3n ac\xFAstica de pureza sonora del Master Engine (Master Studio, Alta Calidad, Compresi\xF3n Fuerte o Fake detectado)" }, t("th_quality") || "Calidad", " ", renderSortArrowAudit("calidad")), visibleColumns.perdida_pct && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("perdida_pct"), className: "py-2.5 px-3 text-center min-w-[170px] cursor-pointer hover:text-white transition-colors", title: "P\xE9rdida de espectro respecto a una fuente anal\xF3gica/m\xE1ster pura sin compresi\xF3n" }, t("th_loss") || "P\xE9rdida / Compresi\xF3n", " ", renderSortArrowAudit("perdida_pct")), visibleColumns.cutoff_khz && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("cutoff_khz"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Frecuencia m\xE1xima de corte FFT en agudos. Esencial para cazar fakes: si un FLAC corta a 16 kHz, fue inflado desde un MP3 de 128 kbps" }, t("th_fft") || "Cert. FFT", " ", renderSortArrowAudit("cutoff_khz")), visibleColumns.lufs && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("lufs"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Sonoridad integrada en LUFS (EBU R128) y True Peak en dBFS. Rango ideal para mezclar en club: -8 a -6 LUFS" }, t("th_lufs_peak") || "LUFS / Peak", " ", renderSortArrowAudit("lufs")), visibleColumns.duration && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("duration"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Duraci\xF3n total de la canci\xF3n en minutos y segundos (MM:SS)" }, t("th_duration") || "Time", " ", renderSortArrowAudit("duration")), visibleColumns.bpm && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("bpm"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Tempo exacto en pulsos por minuto con c\xE1lculo de Zero-Crossing y Beatgrid para mezcla sincronizada" }, "BPM ", renderSortArrowAudit("bpm")), visibleColumns.key && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("key"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Tonalidad arm\xF3nica seg\xFAn la rueda Camelot (ej. 8A = La menor). Facilita mezclas en armon\xEDa sin choques tonales" }, "Key ", renderSortArrowAudit("key")), visibleColumns.cues && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-1.5 text-center", title: "8 Hot Cues fijados autom\xE1ticamente en Beat 1.0.0, Drops, Breakdowns y Outro listos para Rekordbox, Serato y Traktor" }, t("th_cues") || "8 Hot Cues"), visibleColumns.e && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("e"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "\xCDndice de energ\xEDa ac\xFAstica percibida (0% a 100%) seg\xFAn densidad de graves y transitorios r\xEDtmicos" }, "\u26A1 ", t("th_energy") || "Energ\xEDa", " ", renderSortArrowAudit("e")), visibleColumns.dance && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("dance"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "\xCDndice de regularidad r\xEDtmica y cadencia bailable para la pista de baile" }, "\u{1F57A} ", t("th_dance") || "Dance", " ", renderSortArrowAudit("dance")), visibleColumns.fase_badge && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("fase_badge"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "Fase de la sesi\xF3n DJ (Warm-Up, Build-Up, Ca\xF1a / Cl\xEDmax, Cierre, Calma)" }, t("th_phase") || "Fase DJ", " ", renderSortArrowAudit("fase_badge")), visibleColumns.acoustic_role && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("acoustic_role"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors text-djcyan-400", title: "Rol espectral en la mezcla (Bass Driver, Vocal/Lead, Percussive Tool, Balanced) y compatibilidad Anti-Muddy" }, t("th_acoustic_role") || "Rol Ac\xFAstico & Anti-Muddy", " ", renderSortArrowAudit("acoustic_role")), visibleColumns.comment && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("comment"), className: "py-2.5 px-2 text-left cursor-pointer hover:text-white transition-colors", title: "Tag de comentario inteligente formateado para mostrar m\xE9tricas clave en la pantalla del reproductor DJ (CDJ/XDJ)" }, t("th_comment_pro") || "Comentario Pro DJ", " ", renderSortArrowAudit("comment")), visibleColumns.status && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("status"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "Veredicto de auditor\xEDa global: Lossless verificado, MP3 de cabina, o FLAC Fake que requiere reemplazo" }, t("th_status") || "Estado", " ", renderSortArrowAudit("status")), visibleColumns.actions && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center w-14 text-red-400/80 font-mono", title: "Quitar pista del an\xE1lisis global" }, t("th_remove") || "Quitar")), /* @__PURE__ */ React.createElement("tr", { className: "bg-djzinc-950/90 border-b border-djzinc-800 text-[10px] lowercase font-sans" }, visibleColumns.id && /* @__PURE__ */ React.createElement("th", { className: "p-1 text-center font-mono text-[9px] text-gray-500" }, hasActiveHeaderFilters ? /* @__PURE__ */ React.createElement(
+  ), /* @__PURE__ */ React.createElement("span", { onClick: () => handleSortAudit("id"), className: "cursor-pointer hover:text-white text-[9px] font-mono" }, "#"), renderSortArrowAudit("id"))), visibleColumns.waveform && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 w-28 text-center text-djcyan-400 sticky left-12 z-30 bg-[#08080d]", title: "Huella ac\xFAstica corporativa en 4 bandas espectrales (Bajos, Pegada, Vocales, Agudos) con scrubber y reproducci\xF3n interactiva" }, t("th_waveform") || "Waveform"), visibleColumns.title && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("title"), className: "py-2.5 px-3 min-w-[220px] cursor-pointer hover:text-white transition-colors sticky left-[160px] z-30 bg-[#08080d] shadow-[3px_0_10px_rgba(0,0,0,0.6)]", title: "Nombre del archivo de audio o etiqueta ID3 Title. Doble clic en la fila para abrir inspector" }, t("th_title") || "Archivo / T\xEDtulo", " ", renderSortArrowAudit("title")), visibleColumns.artist && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("artist"), className: "py-2.5 px-2 w-28 cursor-pointer hover:text-white transition-colors", title: "Artista o creador principal del track. Reconoce colaboraciones y remezclas" }, t("th_artist") || "Artista", " ", renderSortArrowAudit("artist")), visibleColumns.genre && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("genre"), className: "py-2.5 px-2 text-center w-24 cursor-pointer hover:text-white transition-colors", title: "Clasificaci\xF3n de g\xE9nero musical primario (House, Techno, Drum & Bass, etc.)" }, t("th_genre") || "G\xE9nero", " ", renderSortArrowAudit("genre")), visibleColumns.subgenre && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("subgenre"), className: "py-2.5 px-2 text-center w-28 cursor-pointer hover:text-white transition-colors", title: "Taxonom\xEDa electr\xF3nica de precisi\xF3n calculada seg\xFAn caracter\xEDsticas t\xEDmbricas y tempo" }, t("th_subgenre") || "Subg\xE9nero", " ", renderSortArrowAudit("subgenre")), visibleColumns.format && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("format"), className: "py-2.5 px-2 text-center w-16 cursor-pointer hover:text-white transition-colors", title: "Contenedor y formato de audio (FLAC, WAV, AIFF, MP3, M4A). Identifica compresi\xF3n con o sin p\xE9rdida" }, t("th_format") || "Formato", " ", renderSortArrowAudit("format")), visibleColumns.sample_rate_khz && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("sample_rate_khz"), className: "py-2.5 px-2 text-center w-16 cursor-pointer hover:text-white transition-colors", title: "Frecuencia de muestreo (44.1 kHz est\xE1ndar CD, 48 kHz / 96 kHz Hi-Res Studio)" }, t("th_khz") || "kHz", " ", renderSortArrowAudit("sample_rate_khz")), visibleColumns.bitrate_kbps && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("bitrate_kbps"), className: "py-2.5 px-2 text-center w-20 cursor-pointer hover:text-white transition-colors", title: "Tasa de bits real calculada en disco (320 kbps para MP3 de alta fidelidad, 800-1411 kbps para Lossless)" }, t("th_kbps") || "kbps", " ", renderSortArrowAudit("bitrate_kbps")), visibleColumns.calidad && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("calidad"), className: "py-2.5 px-2 text-center w-24 cursor-pointer hover:text-white transition-colors", title: "Certificaci\xF3n ac\xFAstica de pureza sonora del Master Engine (Master Studio, Alta Calidad, Compresi\xF3n Fuerte o Fake detectado)" }, t("th_quality") || "Calidad", " ", renderSortArrowAudit("calidad")), visibleColumns.perdida_pct && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("perdida_pct"), className: "py-2.5 px-3 text-center min-w-[170px] cursor-pointer hover:text-white transition-colors", title: "P\xE9rdida de espectro respecto a una fuente anal\xF3gica/m\xE1ster pura sin compresi\xF3n" }, t("th_loss") || "P\xE9rdida / Compresi\xF3n", " ", renderSortArrowAudit("perdida_pct")), visibleColumns.cutoff_khz && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("cutoff_khz"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Frecuencia m\xE1xima de corte FFT en agudos. Esencial para cazar fakes: si un FLAC corta a 16 kHz, fue inflado desde un MP3 de 128 kbps" }, t("th_fft") || "Cert. FFT", " ", renderSortArrowAudit("cutoff_khz")), visibleColumns.lufs && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("lufs"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Sonoridad integrada en LUFS (EBU R128) y True Peak en dBFS. Rango ideal para mezclar en club: -8 a -6 LUFS" }, t("th_lufs_peak") || "LUFS / Peak", " ", renderSortArrowAudit("lufs")), visibleColumns.duration && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("duration"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Duraci\xF3n total de la canci\xF3n en minutos y segundos (MM:SS)" }, t("th_duration") || "Time", " ", renderSortArrowAudit("duration")), visibleColumns.bpm && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("bpm"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Tempo exacto en pulsos por minuto con c\xE1lculo de Zero-Crossing y Beatgrid para mezcla sincronizada" }, "BPM ", renderSortArrowAudit("bpm")), visibleColumns.key && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("key"), className: "py-2.5 px-1.5 text-center cursor-pointer hover:text-white transition-colors", title: "Tonalidad arm\xF3nica seg\xFAn la rueda Camelot (ej. 8A = La menor). Facilita mezclas en armon\xEDa sin choques tonales" }, "Key ", renderSortArrowAudit("key")), visibleColumns.cues && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-1.5 text-center", title: "8 Hot Cues fijados autom\xE1ticamente en Beat 1.0.0, Drops, Breakdowns y Outro listos para Rekordbox, Serato y Traktor" }, t("th_cues") || "8 Hot Cues"), visibleColumns.e && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("e"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "\xCDndice de energ\xEDa ac\xFAstica percibida (0% a 100%) seg\xFAn densidad de graves y transitorios r\xEDtmicos" }, "\u26A1 ", t("th_energy") || "Energ\xEDa", " ", renderSortArrowAudit("e")), visibleColumns.dance && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("dance"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "\xCDndice de regularidad r\xEDtmica y cadencia bailable para la pista de baile" }, "\u{1F57A} ", t("th_dance") || "Dance", " ", renderSortArrowAudit("dance")), visibleColumns.fase_badge && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("fase_badge"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "Fase de la sesi\xF3n DJ (Warm-Up, Build-Up, Ca\xF1a / Cl\xEDmax, Cierre, Calma)" }, t("th_phase") || "Fase DJ", " ", renderSortArrowAudit("fase_badge")), visibleColumns.acoustic_role && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("acoustic_role"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors text-djcyan-400", title: "Rol espectral en la mezcla (Bass Driver, Vocal/Lead, Percussive Tool, Balanced) y compatibilidad Anti-Muddy" }, t("th_acoustic_role") || "Rol Ac\xFAstico & Anti-Muddy", " ", renderSortArrowAudit("acoustic_role")), visibleColumns.comment && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("comment"), className: "py-2.5 px-2 text-left cursor-pointer hover:text-white transition-colors", title: "Tag de comentario inteligente formateado para mostrar m\xE9tricas clave en la pantalla del reproductor DJ (CDJ/XDJ)" }, t("th_comment_pro") || "Comentario Pro DJ", " ", renderSortArrowAudit("comment")), visibleColumns.status && /* @__PURE__ */ React.createElement("th", { onClick: () => handleSortAudit("status"), className: "py-2.5 px-2 text-center cursor-pointer hover:text-white transition-colors", title: "Veredicto de auditor\xEDa global: Lossless verificado, MP3 de cabina, o FLAC Fake que requiere reemplazo" }, t("th_status") || "Estado", " ", renderSortArrowAudit("status")), visibleColumns.actions && /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center w-14 text-red-400/80 font-mono", title: "Quitar pista del an\xE1lisis global" }, t("th_remove") || "Quitar")), /* @__PURE__ */ React.createElement("tr", { className: "bg-djzinc-950/90 border-b border-djzinc-800 text-[10px] lowercase font-sans" }, visibleColumns.id && /* @__PURE__ */ React.createElement("th", { className: "p-1 text-center font-mono text-[9px] text-gray-500 sticky left-0 z-30 bg-[#0a0a10]" }, hasActiveHeaderFilters ? /* @__PURE__ */ React.createElement(
     "button",
     {
       onClick: handleResetAllHeaderFilters,
@@ -7914,7 +8076,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       className: "text-amber-400 hover:text-white cursor-pointer font-bold px-1 py-0.5 rounded bg-amber-950/60 border border-amber-600/40"
     },
     "\u2715"
-  ) : lang === "en" ? "filtro" : "filtro"), visibleColumns.waveform && /* @__PURE__ */ React.createElement("th", { className: "p-1" }), visibleColumns.title && /* @__PURE__ */ React.createElement("th", { className: "p-1" }, /* @__PURE__ */ React.createElement(
+  ) : lang === "en" ? "filtro" : "filtro"), visibleColumns.waveform && /* @__PURE__ */ React.createElement("th", { className: "p-1 sticky left-12 z-30 bg-[#0a0a10]" }), visibleColumns.title && /* @__PURE__ */ React.createElement("th", { className: "p-1 sticky left-[160px] z-30 bg-[#0a0a10] shadow-[3px_0_10px_rgba(0,0,0,0.6)]" }, /* @__PURE__ */ React.createElement(
     "input",
     {
       type: "text",
@@ -8146,9 +8308,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     const isFake = Boolean(row.es_fake || row.format === "FLAC" && String(row.status || "").includes("Fake"));
     return /* @__PURE__ */ React.createElement("tr", { key: row.id, onClick: () => {
       setSelectedTrack(row.id);
-      setSidebarOpen(true);
+      setSidebarOpen2(true);
       if (onPlayTrack) onPlayTrack(row, 0, false);
-    }, className: `cursor-pointer select-none transition-colors ${selectedTrack === row.id ? "bg-djcyan-950/40 border-l-2 border-djcyan-400" : "hover:bg-djzinc-850/40"}` }, visibleColumns.id && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-1.5" }, /* @__PURE__ */ React.createElement(
+    }, className: `cursor-pointer select-none transition-colors ${selectedTrack === row.id ? "bg-djcyan-950/40 border-l-2 border-djcyan-400" : "hover:bg-djzinc-850/40"}` }, visibleColumns.id && /* @__PURE__ */ React.createElement("td", { className: `py-2 px-2 text-center sticky left-0 z-10 ${selectedTrack === row.id ? "bg-[#0f1b26]" : "bg-[#08080d]"}`, onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-1.5" }, /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "checkbox",
@@ -8156,7 +8318,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         onChange: (e) => handleToggleSelectRow(row.id, e),
         className: "accent-djcyan-500 cursor-pointer w-3.5 h-3.5 rounded"
       }
-    ), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-500 font-mono text-[10px] w-4 text-right" }, row.id))), visibleColumns.waveform && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-500 font-mono text-[10px] w-4 text-right" }, row.id))), visibleColumns.waveform && /* @__PURE__ */ React.createElement("td", { className: `py-2 px-2 text-center sticky left-12 z-10 ${selectedTrack === row.id ? "bg-[#0f1b26]" : "bg-[#08080d]"}` }, /* @__PURE__ */ React.createElement(
       TableHarmonicWaveform,
       {
         track: row,
@@ -8166,7 +8328,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         isCurrentPlaying: isRowPlaying,
         playProgress: isRowPlaying ? playProgress : 0
       }
-    )), visibleColumns.title && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
+    )), visibleColumns.title && /* @__PURE__ */ React.createElement("td", { className: `py-2 px-3 sticky left-[160px] z-10 shadow-[3px_0_10px_rgba(0,0,0,0.6)] ${selectedTrack === row.id ? "bg-[#0f1b26]" : "bg-[#08080d]"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
       "img",
       {
         src: coverUrl,
@@ -8301,7 +8463,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         key: `mob_trk_${row.id}`,
         onClick: () => {
           setSelectedTrack(row.id);
-          setSidebarOpen(true);
+          setSidebarOpen2(true);
           if (onPlayTrack) onPlayTrack(row, 0, false);
         },
         className: `p-3 rounded-xl border transition-all cursor-pointer ${isSelected ? "bg-gradient-to-r from-djcyan-950/70 to-djzinc-900 border-djcyan-400 shadow-[0_0_15px_rgba(6,182,212,0.25)]" : "bg-djzinc-900/90 border-djzinc-800 hover:border-djzinc-700"}`
@@ -8402,7 +8564,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
   }))))), sidebarOpen && currentTrack && (currentTrack.id || currentTrack.id === 0) && /* @__PURE__ */ React.createElement("aside", { key: currentTrack ? currentTrack.id : "none", className: "w-full sm:w-96 fixed sm:relative inset-y-0 right-0 bg-djzinc-900 border-l border-djzinc-800 flex flex-col shrink-0 slide-in-right z-50 sm:z-20 overflow-hidden shadow-2xl" }, /* @__PURE__ */ React.createElement("div", { className: "p-3 border-b border-djzinc-800 bg-djzinc-950 flex justify-between items-center" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Icons.Gear, null), /* @__PURE__ */ React.createElement("span", { className: "font-bold text-xs uppercase tracking-wider text-gray-200" }, "Inspector DJ Granular")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono bg-djzinc-800 text-gray-400 px-2 py-0.5 rounded" }, "Track #", currentTrack.id || "--"), /* @__PURE__ */ React.createElement(
     "button",
     {
-      onClick: () => setSidebarOpen(false),
+      onClick: () => setSidebarOpen2(false),
       className: "w-6 h-6 rounded-full bg-djzinc-850 hover:bg-djzinc-750 text-gray-400 hover:text-white flex items-center justify-center font-bold text-xs cursor-pointer border border-djzinc-700 transition-colors",
       title: t("btn_close_panel") || "Cerrar Panel"
     },
@@ -8689,7 +8851,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       onClick: (e) => {
         if (currentTrack && (currentTrack.id || currentTrack.id === 0)) {
           handleRemoveSingleTrack(currentTrack.id, e);
-          setSidebarOpen(false);
+          setSidebarOpen2(false);
         }
       },
       className: "w-full py-1.5 bg-red-950/50 hover:bg-red-900/80 text-red-300 hover:text-white rounded border border-red-800/60 font-mono text-xs font-semibold cursor-pointer transition-colors flex items-center justify-center gap-1.5",
@@ -8983,7 +9145,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       onPlayTrack,
       onSelectTrack: (id) => {
         setSelectedTrack(id);
-        setSidebarOpen(true);
+        setSidebarOpen2(true);
       }
     }
   ), deleteModalState.open && /* @__PURE__ */ React.createElement(
@@ -9094,7 +9256,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: "fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fadeIn",
+        className: "fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn",
         onClick: () => {
           setColumnSelectorOpen(false);
           setColumnSearchText("");
@@ -9103,10 +9265,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: "bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden text-gray-200",
+          className: "bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] my-auto flex flex-col overflow-hidden text-gray-200 shrink-0",
           onClick: (e) => e.stopPropagation()
         },
-        /* @__PURE__ */ React.createElement("div", { className: "px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xl p-2 rounded-xl bg-djcyan-950/80 text-djcyan-400 border border-djcyan-700/50 shadow-inner" }, "\u2699\uFE0F"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-base sm:text-lg text-white uppercase tracking-wider" }, "Centro de Columnas & Vistas"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-djcyan-950 border border-djcyan-600/60 text-djcyan-300 font-mono text-[11px] font-black" }, Object.values(visibleColumns).filter(Boolean).length, " de 24 activas")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans mt-0.5" }, "Personaliza las columnas visibles en la tabla principal seg\xFAn tu flujo de trabajo de an\xE1lisis o preparaci\xF3n de cabina DJ."))), /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("div", { className: "px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0 sticky top-0 z-10" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xl p-2 rounded-xl bg-djcyan-950/80 text-djcyan-400 border border-djcyan-700/50 shadow-inner" }, "\u2699\uFE0F"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-base sm:text-lg text-white uppercase tracking-wider" }, "Centro de Columnas & Vistas"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-djcyan-950 border border-djcyan-600/60 text-djcyan-300 font-mono text-[11px] font-black" }, Object.values(visibleColumns).filter(Boolean).length, " de 24 activas")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans mt-0.5" }, "Personaliza las columnas visibles en la tabla principal seg\xFAn tu flujo de trabajo de an\xE1lisis o preparaci\xF3n de cabina DJ."))), /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -9114,7 +9276,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
               setColumnSelectorOpen(false);
               setColumnSearchText("");
             },
-            className: "w-9 h-9 rounded-xl bg-djzinc-900 hover:bg-djzinc-800 text-gray-400 hover:text-white border border-djzinc-750 flex items-center justify-center cursor-pointer transition-colors text-sm font-bold shadow-sm",
+            className: "w-10 h-10 rounded-xl bg-djzinc-900 hover:bg-rose-950/80 hover:text-rose-300 hover:border-rose-600/60 text-gray-300 border border-djzinc-700 flex items-center justify-center cursor-pointer transition-colors text-base font-bold shadow-md shrink-0",
             title: "Cerrar modal (Esc)"
           },
           "\u2715"
@@ -12525,7 +12687,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: "fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fadeIn",
+        className: "fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn",
         onClick: () => {
           setPoolColumnSelectorOpen(false);
           setPoolColumnSearchText("");
@@ -12534,10 +12696,10 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: "bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden text-gray-200",
+          className: "bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] my-auto flex flex-col overflow-hidden text-gray-200 shrink-0",
           onClick: (e) => e.stopPropagation()
         },
-        /* @__PURE__ */ React.createElement("div", { className: "px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xl p-2 rounded-xl bg-djcyan-950/80 text-djcyan-400 border border-djcyan-700/50 shadow-inner" }, "\u2699\uFE0F"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-base sm:text-lg text-white uppercase tracking-wider" }, "Columnas de Record Pool & Cat\xE1logo"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-djcyan-950 border border-djcyan-600/60 text-djcyan-300 font-mono text-[11px] font-black" }, Object.values(poolVisibleColumns).filter(Boolean).length, " de 20 activas")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans mt-0.5" }, "Personaliza las columnas visibles en la tabla del Record Pool seg\xFAn tu flujo de b\xFAsqueda, pre-auditor\xEDa o descarga DJ."))), /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("div", { className: "px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0 sticky top-0 z-10" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xl p-2 rounded-xl bg-djcyan-950/80 text-djcyan-400 border border-djcyan-700/50 shadow-inner" }, "\u2699\uFE0F"), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-base sm:text-lg text-white uppercase tracking-wider" }, "Columnas de Record Pool & Cat\xE1logo"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-djcyan-950 border border-djcyan-600/60 text-djcyan-300 font-mono text-[11px] font-black" }, Object.values(poolVisibleColumns).filter(Boolean).length, " de 20 activas")), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans mt-0.5" }, "Personaliza las columnas visibles en la tabla del Record Pool seg\xFAn tu flujo de b\xFAsqueda, pre-auditor\xEDa o descarga DJ."))), /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -12545,7 +12707,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
               setPoolColumnSelectorOpen(false);
               setPoolColumnSearchText("");
             },
-            className: "w-9 h-9 rounded-xl bg-djzinc-900 hover:bg-djzinc-800 text-gray-400 hover:text-white border border-djzinc-750 flex items-center justify-center cursor-pointer transition-colors text-sm font-bold shadow-sm",
+            className: "w-10 h-10 rounded-xl bg-djzinc-900 hover:bg-rose-950/80 hover:text-rose-300 hover:border-rose-600/60 text-gray-300 border border-djzinc-700 flex items-center justify-center cursor-pointer transition-colors text-base font-bold shadow-md shrink-0",
             title: "Cerrar modal (Esc)"
           },
           "\u2715"
@@ -20377,6 +20539,7 @@ const App = () => {
     });
   };
   const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [speakerLogoMode, setSpeakerLogoMode] = useState(() => {
     try {
       return localStorage.getItem("cleandjmix_speaker_logo_mode") || "neon";
@@ -20735,11 +20898,21 @@ const App = () => {
           setManualModalOpen(false);
           return;
         }
+        if (commandPaletteOpen) {
+          e.preventDefault();
+          setCommandPaletteOpen(false);
+          return;
+        }
         if (shortcutsModalOpen) {
           e.preventDefault();
           setShortcutsModalOpen(false);
           return;
         }
+      }
+      if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) {
+        e.preventDefault();
+        setCommandPaletteOpen((prev) => !prev);
+        return;
       }
       if (e.key === "F1") {
         e.preventDefault();
@@ -20812,7 +20985,7 @@ const App = () => {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [nowPlayingTrack, currentTrack, auditTracks, selectedTrack, shortcutsModalOpen, manualModalOpen, activeTab, togglePlayPause, handlePlayTrack, handleCue, handleFooterSeek, toggleClubMode]);
+  }, [nowPlayingTrack, currentTrack, auditTracks, selectedTrack, commandPaletteOpen, shortcutsModalOpen, manualModalOpen, activeTab, togglePlayPause, handlePlayTrack, handleCue, handleFooterSeek, toggleClubMode]);
   const handleRemoveTrackGlobal = (trackId) => {
     if (!trackId && trackId !== 0) return;
     setAuditTracks((prev) => prev.filter((t2) => String(t2.id) !== String(trackId) && t2.path !== trackId));
@@ -20989,6 +21162,17 @@ const App = () => {
     },
     /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse shrink-0" }),
     /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs font-black uppercase tracking-wider text-red-200 group-hover:text-white whitespace-nowrap" }, "COPILOT")
+  ), /* @__PURE__ */ React.createElement(
+    "button",
+    {
+      type: "button",
+      onClick: () => setCommandPaletteOpen(true),
+      className: "flex items-center gap-2 px-3 py-1.5 rounded-xl bg-djzinc-900/90 hover:bg-djzinc-850 border border-djzinc-750 hover:border-djcyan-500/50 text-gray-400 hover:text-white transition-all text-xs font-mono group cursor-pointer shadow-inner shrink-0",
+      title: "Buscar pistas, navegar pesta\xF1as y ejecutar acciones (\u2318K / Ctrl+K)"
+    },
+    /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 group-hover:scale-110 transition-transform" }, "\u{1F50D}"),
+    /* @__PURE__ */ React.createElement("span", { className: "hidden 2xl:inline text-gray-400 group-hover:text-gray-200 text-[11px]" }, "Buscar o Comando..."),
+    /* @__PURE__ */ React.createElement("kbd", { className: "inline-block px-1.5 py-0.5 text-[9px] font-mono font-bold bg-[#06070c] text-gray-400 border border-djzinc-700 rounded shadow-xs" }, "\u2318K")
   ), /* @__PURE__ */ React.createElement("nav", { className: "flex items-center p-1 rounded-2xl bg-[#080811]/95 border border-djzinc-800/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.8),0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-md shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-0.5" }, /* @__PURE__ */ React.createElement(
     "button",
     {
@@ -21546,6 +21730,24 @@ const App = () => {
       onSelectEmbedded: () => {
         setActiveTab("copilot");
         setCopilotModalOpen(false);
+      }
+    }
+  ), /* @__PURE__ */ React.createElement(
+    CommandPaletteModal,
+    {
+      isOpen: commandPaletteOpen,
+      onClose: () => setCommandPaletteOpen(false),
+      onNavigateTab: setActiveTab,
+      onOpenCopilot: () => setCopilotModalOpen(true),
+      onOpenManual: handleOpenManual,
+      onOpenBitacora: () => setBitacoraModalOpen(true),
+      onOpenShortcuts: () => setShortcutsModalOpen(true),
+      onOpenProfile: () => setUserModalOpen(true),
+      onToggleClubMode: toggleClubMode,
+      tracks: auditTracks,
+      onSelectTrack: (t2) => {
+        setSelectedTrack(t2.id);
+        setSidebarOpen(true);
       }
     }
   ), /* @__PURE__ */ React.createElement(

@@ -5210,6 +5210,178 @@ const BitacoraModal = ({ isOpen, onClose, entries = [], onClearEntries }) => {
     );
 };
 
+// ─── UX CABINA: Paleta de Comandos Universal & Spotlight (⌘K / Ctrl+K) ─────
+const CommandPaletteModal = ({
+    isOpen,
+    onClose,
+    onNavigateTab,
+    onOpenCopilot,
+    onOpenManual,
+    onOpenBitacora,
+    onOpenShortcuts,
+    onOpenProfile,
+    onToggleClubMode,
+    tracks = [],
+    onSelectTrack
+}) => {
+    const [search, setSearch] = useState('');
+    const [selectedIndex, setSelectedIndex] = useState(0);
+    const inputRef = useRef(null);
+
+    useEffect(() => {
+        if (isOpen) {
+            setSearch('');
+            setSelectedIndex(0);
+            setTimeout(() => {
+                if (inputRef.current) inputRef.current.focus();
+            }, 60);
+        }
+    }, [isOpen]);
+
+    if (!isOpen) return null;
+
+    const baseCommands = [
+        { id: 'tab_audit', title: 'Auditoría de Biblioteca', desc: 'Diagnóstico FFT, metadatos ID3 y calidad de audio', category: 'Espacios de Trabajo', icon: '📊', action: () => { onNavigateTab('audit'); onClose(); } },
+        { id: 'tab_cues', title: 'Estudio de Hot Cues & Beatgrid', desc: 'Editor táctico de los 8 pads RGB sincronizados', category: 'Espacios de Trabajo', icon: '🎛️', action: () => { onNavigateTab('hotcues'); onClose(); } },
+        { id: 'tab_sets', title: 'Set Builder & Harmonic Flow', desc: 'Construcción de sesión por energía y Camelot', category: 'Espacios de Trabajo', icon: '⚡', action: () => { onNavigateTab('setbuilder'); onClose(); } },
+        { id: 'tab_map', title: 'Scatter Map Acústico', desc: 'Mapa 2D de BPM vs Energía y Clusters', category: 'Espacios de Trabajo', icon: '🗺️', action: () => { onNavigateTab('map'); onClose(); } },
+        { id: 'tab_pool', title: 'Record Pool & Catálogo HD', desc: 'Búsqueda, preescucha A/B y descargas', category: 'Espacios de Trabajo', icon: '💿', action: () => { onNavigateTab('spotify'); onClose(); } },
+        { id: 'tab_radar', title: 'Radar Acústico', desc: 'Identificación por micrófono o archivo', category: 'Espacios de Trabajo', icon: '📡', action: () => { onNavigateTab('shazam'); onClose(); } },
+        { id: 'tab_taxonomy', title: 'Taxonomía de Crates', desc: 'Clasificación electrónica y árbol de Ishkur', category: 'Espacios de Trabajo', icon: '🏷️', action: () => { onNavigateTab('taxonomy'); onClose(); } },
+        { id: 'cmd_copilot', title: 'BeatWave Live Copilot', desc: 'Monitor táctico de cabina con Serato Link', category: 'Herramientas de Cabina', icon: '🔴', action: () => { if (onOpenCopilot) onOpenCopilot(); onClose(); } },
+        { id: 'cmd_club', title: 'Alternar Modo Cabina Oscura', desc: 'Modo OLED negro profundo de alto contraste (L)', category: 'Herramientas de Cabina', icon: '🕶️', action: () => { if (onToggleClubMode) onToggleClubMode(); onClose(); } },
+        { id: 'cmd_manual', title: 'Manual Maestro Interactivo', desc: 'Guía completa con explicaciones de audio (F1)', category: 'Ayuda & Academia', icon: '📖', action: () => { if (onOpenManual) onOpenManual(); onClose(); } },
+        { id: 'cmd_bitacora', title: 'Cuaderno de Bitácora', desc: 'Historial de cambios y exportación Excel', category: 'Ayuda & Academia', icon: '📓', action: () => { if (onOpenBitacora) onOpenBitacora(); onClose(); } },
+        { id: 'cmd_shortcuts', title: 'Atajos de Teclado DJ', desc: 'Referencia rápida de pulsaciones en vivo (?)', category: 'Ayuda & Academia', icon: '⌨️', action: () => { if (onOpenShortcuts) onOpenShortcuts(); onClose(); } },
+        { id: 'cmd_profile', title: 'Perfil DJ & Ajustes', desc: 'Cuenta de usuario y preferencias de software', category: 'Sistema', icon: '👤', action: () => { if (onOpenProfile) onOpenProfile(); onClose(); } },
+    ];
+
+    const q = search.trim().toLowerCase();
+
+    const filteredCommands = q 
+        ? baseCommands.filter(c => c.title.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q) || c.category.toLowerCase().includes(q))
+        : baseCommands;
+
+    const matchedTracks = q.length >= 2
+        ? (tracks || []).filter(t => 
+            (t.t || t.title || '').toLowerCase().includes(q) ||
+            (t.a || t.artist || '').toLowerCase().includes(q) ||
+            (t.genre || '').toLowerCase().includes(q) ||
+            (t.bpm || t.b || '').includes(q) ||
+            (t.key || t.k || '').toLowerCase().includes(q)
+          ).slice(0, 5).map(t => ({
+            id: 'trk_' + t.id,
+            title: (t.a || t.artist || 'Desconocido') + ' - ' + (t.t || t.title || t.f),
+            desc: '[' + (t.bpm || t.b || '--') + ' BPM • ' + (t.key || t.k || '--') + '] ' + (t.calidad || t.format || ''),
+            category: 'Pistas de Biblioteca',
+            icon: '🎵',
+            action: () => {
+                if (onSelectTrack) onSelectTrack(t);
+                onNavigateTab('audit');
+                onClose();
+            }
+          }))
+        : [];
+
+    const allItems = [...filteredCommands, ...matchedTracks];
+
+    const handlePaletteKeyDown = (e) => {
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setSelectedIndex(prev => (prev + 1) % Math.max(1, allItems.length));
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setSelectedIndex(prev => (prev - 1 + allItems.length) % Math.max(1, allItems.length));
+        } else if (e.key === 'Enter') {
+            e.preventDefault();
+            if (allItems[selectedIndex]) {
+                allItems[selectedIndex].action();
+            }
+        } else if (e.key === 'Escape') {
+            e.preventDefault();
+            onClose();
+        }
+    };
+
+    return ReactDOM.createPortal(
+        <div 
+            className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-start justify-center pt-[10vh] p-4 animate-fadeIn"
+            onClick={onClose}
+        >
+            <div 
+                className="bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col overflow-hidden text-gray-200"
+                onClick={(e) => e.stopPropagation()}
+            >
+                {/* Input de Búsqueda */}
+                <div className="p-3.5 border-b border-djzinc-800 bg-gradient-to-r from-[#0e0f1d] to-[#080910] flex items-center gap-3 shrink-0">
+                    <span className="text-lg text-djcyan-400">🔍</span>
+                    <input 
+                        ref={inputRef}
+                        type="text"
+                        value={search}
+                        onChange={(e) => { setSearch(e.target.value); setSelectedIndex(0); }}
+                        onKeyDown={handlePaletteKeyDown}
+                        placeholder="Escribe un comando, pista o salta a un espacio de trabajo..."
+                        className="flex-1 bg-transparent border-none outline-none text-white font-sans text-sm placeholder:text-gray-500"
+                    />
+                    <kbd className="px-1.5 py-0.5 rounded bg-black/50 border border-djzinc-700 text-[10px] font-mono text-gray-400">ESC</kbd>
+                </div>
+
+                {/* Lista de Resultados */}
+                <div className="max-h-[60vh] overflow-y-auto p-2 space-y-1">
+                    {allItems.length === 0 ? (
+                        <div className="py-12 text-center text-gray-500 font-mono text-xs">
+                            No se encontraron comandos ni pistas coincidentes con "{search}"
+                        </div>
+                    ) : (
+                        allItems.map((item, idx) => {
+                            const isSelected = idx === selectedIndex;
+                            return (
+                                <div
+                                    key={item.id}
+                                    onClick={item.action}
+                                    onMouseEnter={() => setSelectedIndex(idx)}
+                                    className={`flex items-center justify-between p-2.5 rounded-xl cursor-pointer transition-all ${
+                                        isSelected 
+                                            ? 'bg-djcyan-950/80 border border-djcyan-500/60 text-white shadow-md' 
+                                            : 'hover:bg-djzinc-850/60 text-gray-300 border border-transparent'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className="text-base p-1.5 rounded-lg bg-black/40 shrink-0">{item.icon}</span>
+                                        <div className="flex flex-col min-w-0">
+                                            <span className={`text-xs font-mono font-bold truncate ${isSelected ? 'text-djcyan-300' : 'text-gray-200'}`}>
+                                                {item.title}
+                                            </span>
+                                            <span className="text-[10px] text-gray-400 truncate font-mono">
+                                                {item.desc}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <span className="text-[9px] font-mono uppercase px-2 py-0.5 rounded bg-black/40 text-gray-400 shrink-0">
+                                        {item.category}
+                                    </span>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+
+                {/* Footer del Command Palette */}
+                <div className="px-4 py-2 border-t border-djzinc-800 bg-[#06070c] flex items-center justify-between text-[10px] font-mono text-gray-500 shrink-0">
+                    <div className="flex items-center gap-3">
+                        <span><kbd className="bg-djzinc-900 border border-djzinc-750 px-1 rounded">↑↓</kbd> Navegar</span>
+                        <span><kbd className="bg-djzinc-900 border border-djzinc-750 px-1 rounded">↵</kbd> Ejecutar</span>
+                        <span><kbd className="bg-djzinc-900 border border-djzinc-750 px-1 rounded">ESC</kbd> Cerrar</span>
+                    </div>
+                    <span>BeatWave Spotlight</span>
+                </div>
+            </div>
+        </div>,
+        document.body
+    );
+};
+
 // ─── UX CABINA: Modal de Atajos de Teclado Profesionales (DJ Cheatsheet) ─────
 const DJShortcutsModal = ({ isOpen, onClose, clubMode, onToggleClubMode }) => {
     if (!isOpen) return null;
@@ -10312,10 +10484,10 @@ const AuditWorkspace = ({
                     ) : (
                         <>
                     <table className="w-full text-left border-collapse text-xs whitespace-nowrap hidden md:table">
-                        <thead className="sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400">
+                        <thead className="sticky top-0 z-20 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400">
                             <tr>
                                 {visibleColumns.id && (
-                                    <th className="py-2.5 px-2 w-12 text-center" title="ID secuencial de pista y casilla para selección masiva o acciones en lote">
+                                    <th className="py-2.5 px-2 w-12 text-center sticky left-0 z-30 bg-[#08080d]" title="ID secuencial de pista y casilla para selección masiva o acciones en lote">
                                         <div className="flex items-center justify-center gap-1">
                                             <input 
                                                 type="checkbox" 
@@ -10330,12 +10502,12 @@ const AuditWorkspace = ({
                                     </th>
                                 )}
                                 {visibleColumns.waveform && (
-                                    <th className="py-2.5 px-2 w-28 text-center text-djcyan-400" title="Huella acústica corporativa en 4 bandas espectrales (Bajos, Pegada, Vocales, Agudos) con scrubber y reproducción interactiva">
+                                    <th className="py-2.5 px-2 w-28 text-center text-djcyan-400 sticky left-12 z-30 bg-[#08080d]" title="Huella acústica corporativa en 4 bandas espectrales (Bajos, Pegada, Vocales, Agudos) con scrubber y reproducción interactiva">
                                         {t('th_waveform') || 'Waveform'}
                                     </th>
                                 )}
                                 {visibleColumns.title && (
-                                    <th onClick={() => handleSortAudit('title')} className="py-2.5 px-3 min-w-[220px] cursor-pointer hover:text-white transition-colors" title="Nombre del archivo de audio o etiqueta ID3 Title. Doble clic en la fila para abrir inspector">
+                                    <th onClick={() => handleSortAudit('title')} className="py-2.5 px-3 min-w-[220px] cursor-pointer hover:text-white transition-colors sticky left-[160px] z-30 bg-[#08080d] shadow-[3px_0_10px_rgba(0,0,0,0.6)]" title="Nombre del archivo de audio o etiqueta ID3 Title. Doble clic en la fila para abrir inspector">
                                         {t('th_title') || 'Archivo / Título'} {renderSortArrowAudit('title')}
                                     </th>
                                 )}
@@ -10447,7 +10619,7 @@ const AuditWorkspace = ({
                             </tr>
                             <tr className="bg-djzinc-950/90 border-b border-djzinc-800 text-[10px] lowercase font-sans">
                                 {visibleColumns.id && (
-                                    <th className="p-1 text-center font-mono text-[9px] text-gray-500">
+                                    <th className="p-1 text-center font-mono text-[9px] text-gray-500 sticky left-0 z-30 bg-[#0a0a10]">
                                         {hasActiveHeaderFilters ? (
                                             <button 
                                                 onClick={handleResetAllHeaderFilters}
@@ -10458,10 +10630,10 @@ const AuditWorkspace = ({
                                     </th>
                                 )}
                                 {visibleColumns.waveform && (
-                                    <th className="p-1"></th>
+                                    <th className="p-1 sticky left-12 z-30 bg-[#0a0a10]"></th>
                                 )}
                                 {visibleColumns.title && (
-                                    <th className="p-1">
+                                    <th className="p-1 sticky left-[160px] z-30 bg-[#0a0a10] shadow-[3px_0_10px_rgba(0,0,0,0.6)]">
                                         <input 
                                             type="text" 
                                             value={filterHeaderSearch} 
@@ -10768,7 +10940,7 @@ const AuditWorkspace = ({
                                 return (
                                     <tr key={row.id} onClick={() => { setSelectedTrack(row.id); setSidebarOpen(true); if (onPlayTrack) onPlayTrack(row, 0, false); }} className={`cursor-pointer select-none transition-colors ${selectedTrack === row.id ? 'bg-djcyan-950/40 border-l-2 border-djcyan-400' : 'hover:bg-djzinc-850/40'}`}>
                                         {visibleColumns.id && (
-                                            <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                                            <td className={`py-2 px-2 text-center sticky left-0 z-10 ${selectedTrack === row.id ? 'bg-[#0f1b26]' : 'bg-[#08080d]'}`} onClick={(e) => e.stopPropagation()}>
                                                 <div className="flex items-center justify-center gap-1.5">
                                                     <input 
                                                         type="checkbox" 
@@ -10781,7 +10953,7 @@ const AuditWorkspace = ({
                                             </td>
                                         )}
                                         {visibleColumns.waveform && (
-                                            <td className="py-2 px-2 text-center">
+                                            <td className={`py-2 px-2 text-center sticky left-12 z-10 ${selectedTrack === row.id ? 'bg-[#0f1b26]' : 'bg-[#08080d]'}`}>
                                                 <TableHarmonicWaveform 
                                                     track={row} 
                                                     duration={row.duration || '05:00'} 
@@ -10793,7 +10965,7 @@ const AuditWorkspace = ({
                                             </td>
                                         )}
                                         {visibleColumns.title && (
-                                            <td className="py-2 px-3">
+                                            <td className={`py-2 px-3 sticky left-[160px] z-10 shadow-[3px_0_10px_rgba(0,0,0,0.6)] ${selectedTrack === row.id ? 'bg-[#0f1b26]' : 'bg-[#08080d]'}`}>
                                                 <div className="flex items-center gap-3">
                                                     <img 
                                                         src={coverUrl} 
@@ -12597,15 +12769,15 @@ const AuditWorkspace = ({
             {/* Modal Pro Desacoplado con Portal: Centro de Columnas & Vistas */}
             {columnSelectorOpen && ReactDOM.createPortal(
                 <div 
-                    className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fadeIn"
+                    className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn"
                     onClick={() => { setColumnSelectorOpen(false); setColumnSearchText(''); }}
                 >
                     <div 
-                        className="bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden text-gray-200"
+                        className="bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] my-auto flex flex-col overflow-hidden text-gray-200 shrink-0"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Cabecera */}
-                        <div className="px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0">
+                        <div className="px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0 sticky top-0 z-10">
                             <div className="flex items-center gap-3">
                                 <span className="text-xl p-2 rounded-xl bg-djcyan-950/80 text-djcyan-400 border border-djcyan-700/50 shadow-inner">⚙️</span>
                                 <div>
@@ -12625,7 +12797,7 @@ const AuditWorkspace = ({
                             <button 
                                 type="button" 
                                 onClick={() => { setColumnSelectorOpen(false); setColumnSearchText(''); }}
-                                className="w-9 h-9 rounded-xl bg-djzinc-900 hover:bg-djzinc-800 text-gray-400 hover:text-white border border-djzinc-750 flex items-center justify-center cursor-pointer transition-colors text-sm font-bold shadow-sm"
+                                className="w-10 h-10 rounded-xl bg-djzinc-900 hover:bg-rose-950/80 hover:text-rose-300 hover:border-rose-600/60 text-gray-300 border border-djzinc-700 flex items-center justify-center cursor-pointer transition-colors text-base font-bold shadow-md shrink-0"
                                 title="Cerrar modal (Esc)"
                             >
                                 ✕
@@ -17775,15 +17947,15 @@ const SpotifyWorkspace = ({
             {/* Modal Pro Desacoplado con Portal: Centro de Columnas & Vistas de Record Pool */}
             {poolColumnSelectorOpen && ReactDOM.createPortal(
                 <div 
-                    className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fadeIn"
+                    className="fixed inset-0 z-[99999] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-fadeIn"
                     onClick={() => { setPoolColumnSelectorOpen(false); setPoolColumnSearchText(''); }}
                 >
                     <div 
-                        className="bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] flex flex-col overflow-hidden text-gray-200"
+                        className="bg-[#0b0c14] border border-djzinc-700/80 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[88vh] my-auto flex flex-col overflow-hidden text-gray-200 shrink-0"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Cabecera */}
-                        <div className="px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0">
+                        <div className="px-5 py-4 border-b border-djzinc-800 flex items-center justify-between bg-gradient-to-r from-[#0e0f1d] to-[#080910] shrink-0 sticky top-0 z-10">
                             <div className="flex items-center gap-3">
                                 <span className="text-xl p-2 rounded-xl bg-djcyan-950/80 text-djcyan-400 border border-djcyan-700/50 shadow-inner">⚙️</span>
                                 <div>
@@ -17803,7 +17975,7 @@ const SpotifyWorkspace = ({
                             <button 
                                 type="button" 
                                 onClick={() => { setPoolColumnSelectorOpen(false); setPoolColumnSearchText(''); }}
-                                className="w-9 h-9 rounded-xl bg-djzinc-900 hover:bg-djzinc-800 text-gray-400 hover:text-white border border-djzinc-750 flex items-center justify-center cursor-pointer transition-colors text-sm font-bold shadow-sm"
+                                className="w-10 h-10 rounded-xl bg-djzinc-900 hover:bg-rose-950/80 hover:text-rose-300 hover:border-rose-600/60 text-gray-300 border border-djzinc-700 flex items-center justify-center cursor-pointer transition-colors text-base font-bold shadow-md shrink-0"
                                 title="Cerrar modal (Esc)"
                             >
                                 ✕
@@ -29758,6 +29930,7 @@ const App = () => {
     };
 
     const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+    const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
     // Modo del Altavoz: 'neon' (nuevo con borde azul corporativo y efecto neón) | 'original' (preservado para recuperación)
     const [speakerLogoMode, setSpeakerLogoMode] = useState(() => {
@@ -30152,11 +30325,23 @@ const App = () => {
                     setManualModalOpen(false);
                     return;
                 }
+                if (commandPaletteOpen) {
+                    e.preventDefault();
+                    setCommandPaletteOpen(false);
+                    return;
+                }
                 if (shortcutsModalOpen) {
                     e.preventDefault();
                     setShortcutsModalOpen(false);
                     return;
                 }
+            }
+
+            // 0. Cmd+K / Ctrl+K: Paleta de Comandos Universal & Spotlight
+            if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+                e.preventDefault();
+                setCommandPaletteOpen(prev => !prev);
+                return;
             }
 
             // F1: Abrir / cerrar Manual Maestro Interactivo
@@ -30246,7 +30431,7 @@ const App = () => {
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [nowPlayingTrack, currentTrack, auditTracks, selectedTrack, shortcutsModalOpen, manualModalOpen, activeTab, togglePlayPause, handlePlayTrack, handleCue, handleFooterSeek, toggleClubMode]);
+    }, [nowPlayingTrack, currentTrack, auditTracks, selectedTrack, commandPaletteOpen, shortcutsModalOpen, manualModalOpen, activeTab, togglePlayPause, handlePlayTrack, handleCue, handleFooterSeek, toggleClubMode]);
 
     // Gestión Global de Eliminación de Pistas del Análisis
     const handleRemoveTrackGlobal = (trackId) => {
@@ -30431,7 +30616,7 @@ const App = () => {
                     </div>
                 </div>
 
-                {/* CENTRO: BARRA TÁCTICA DE CABINA (LIVE COPILOT + CAPSULE DOCK) */}
+                {/* CENTRO: BARRA TÁCTICA DE CABINA (LIVE COPILOT + SPOTLIGHT + CAPSULE DOCK) */}
                 <div className="hidden xl:flex items-center justify-center gap-2 flex-1 min-w-0 px-1">
                     {/* BOTÓN LIVE COPILOT PRO DJ */}
                     <button
@@ -30448,6 +30633,20 @@ const App = () => {
                         <span className="font-mono text-xs font-black uppercase tracking-wider text-red-200 group-hover:text-white whitespace-nowrap">
                             COPILOT
                         </span>
+                    </button>
+
+                    {/* SPOTLIGHT UNIVERSAL ⌘K */}
+                    <button
+                        type="button"
+                        onClick={() => setCommandPaletteOpen(true)}
+                        className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-djzinc-900/90 hover:bg-djzinc-850 border border-djzinc-750 hover:border-djcyan-500/50 text-gray-400 hover:text-white transition-all text-xs font-mono group cursor-pointer shadow-inner shrink-0"
+                        title="Buscar pistas, navegar pestañas y ejecutar acciones (⌘K / Ctrl+K)"
+                    >
+                        <span className="text-djcyan-400 group-hover:scale-110 transition-transform">🔍</span>
+                        <span className="hidden 2xl:inline text-gray-400 group-hover:text-gray-200 text-[11px]">Buscar o Comando...</span>
+                        <kbd className="inline-block px-1.5 py-0.5 text-[9px] font-mono font-bold bg-[#06070c] text-gray-400 border border-djzinc-700 rounded shadow-xs">
+                            ⌘K
+                        </kbd>
                     </button>
 
                     {/* CAPSULE DOCK DE PESTAÑAS: SEGMENTACIÓN FÍSICA HARDWARE (CABINA DJ PRO vs. STUDIO LAB & ACADEMIA) */}
@@ -31227,6 +31426,24 @@ const App = () => {
                 onSelectEmbedded={() => {
                     setActiveTab('copilot');
                     setCopilotModalOpen(false);
+                }}
+            />
+
+            {/* PALETA DE COMANDOS UNIVERSAL & SPOTLIGHT (⌘K) */}
+            <CommandPaletteModal
+                isOpen={commandPaletteOpen}
+                onClose={() => setCommandPaletteOpen(false)}
+                onNavigateTab={setActiveTab}
+                onOpenCopilot={() => setCopilotModalOpen(true)}
+                onOpenManual={handleOpenManual}
+                onOpenBitacora={() => setBitacoraModalOpen(true)}
+                onOpenShortcuts={() => setShortcutsModalOpen(true)}
+                onOpenProfile={() => setUserModalOpen(true)}
+                onToggleClubMode={toggleClubMode}
+                tracks={auditTracks}
+                onSelectTrack={(t) => {
+                    setSelectedTrack(t.id);
+                    setSidebarOpen(true);
                 }}
             />
 
