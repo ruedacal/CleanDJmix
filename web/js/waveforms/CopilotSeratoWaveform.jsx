@@ -56,16 +56,56 @@ function sample3BandHD(bands, totalCols, fStart, fEnd) {
 
 // =======================================================
 export const CopilotSeratoWaveform = ({
-    deck = {},
+    deck: rawDeck = null,
     side = "1",
     antiMuddy = null,
     partnerDeck = null,
-    isCompact = false
+    isCompact = false,
+    track = null,
+    cues: externalCues = null,
+    duration = null,
+    playProgress = null,
+    isCurrentPlaying = null,
+    onSeekTrack = null,
+    onSelectCue = null,
+    zoom: externalZoom = null,
 }) => {
+    // Adaptador unificado: mantiene 100% compatibilidad con Copilot (deck) y Workspaces (track + cues)
+    const deck = useMemo(() => {
+        if (rawDeck && Object.keys(rawDeck).length > 0) return rawDeck;
+        if (!track) return {};
+        let durSec = parseFloat(track.duration_sec || track.durationSec || 0) || 0;
+        if (!durSec) {
+            const durStr = String(duration || track.duration || "05:00");
+            const parts = durStr.split(":").map(Number);
+            if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+                durSec = parts[0] * 60 + parts[1];
+            } else {
+                durSec = 300;
+            }
+        }
+        const resolvedCues = Array.isArray(externalCues) ? externalCues : (Array.isArray(track.cues) ? track.cues : []);
+        return {
+            title: track.title || track.t || track.filename || "Track",
+            artist: track.artist || track.a || "",
+            bpm: parseFloat(track.bpm || track.b) || 128.0,
+            duration_sec: durSec,
+            filepath: track.path || track.filepath || track.file_path || track.f || "",
+            file_path: track.path || track.filepath || track.file_path || track.f || "",
+            play_progress: typeof playProgress === "number" && !isNaN(playProgress) ? playProgress : 0,
+            is_playing: Boolean(isCurrentPlaying),
+            first_downbeat_ms: parseFloat(track.first_downbeat_ms) || 0,
+            cues: resolvedCues,
+            hot_cues: resolvedCues,
+            milestones: resolvedCues,
+            status: isCurrentPlaying ? "PLAYING" : "LOADED",
+        };
+    }, [rawDeck, track, externalCues, duration, playProgress, isCurrentPlaying]);
     const canvasRef = useRef(null);
     const minimapRef = useRef(null);
     const minimapCacheRef = useRef(null);
-    const [zoom, setZoom] = useState(4); // 2x (32s), 4x (16s), 8x (8s), 16x (4s)
+    const [zoom, setZoom] = useState(4);
+    useEffect(() => { if (typeof externalZoom === 'number' && externalZoom > 0) setZoom(externalZoom); }, [externalZoom]); // 2x (32s), 4x (16s), 8x (8s), 16x (4s)
     const [showTacticalAids, setShowTacticalAids] = useState(true);
     const [hoveredMilestone, setHoveredMilestone] = useState(null);
     const [hdWave, setHdWave] = useState(null);
