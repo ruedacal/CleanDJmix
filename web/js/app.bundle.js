@@ -155,6 +155,58 @@
     return /* @__PURE__ */ React.createElement(Comp, { size, className });
   };
 
+  // web/js/services/apiClient.js
+  var DEFAULT_TIMEOUT_MS = 3e4;
+  async function request(url, { method = "GET", body = void 0, timeoutMs = DEFAULT_TIMEOUT_MS, signal = void 0 } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onAbort = () => controller.abort();
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+      const headers = { Accept: "application/json" };
+      if (body !== void 0 && !isFormData) {
+        headers["Content-Type"] = "application/json";
+      }
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: body === void 0 ? void 0 : isFormData ? body : JSON.stringify(body),
+        signal: controller.signal
+      });
+      const contentType = res.headers.get("content-type") || "";
+      const payload = contentType.includes("application/json") ? await res.json() : await res.text();
+      if (!res.ok) {
+        const msg = payload && (payload.detail || payload.error || payload.message) || `HTTP ${res.status}`;
+        throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+      }
+      return payload;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+    }
+  }
+  var apiClient = {
+    registerCallback: (name, fn) => {
+      if (!name || typeof fn !== "function") return;
+      if (typeof window !== "undefined") {
+        window[name] = fn;
+        if (window.__beatwave_transport_bridge && window.__beatwave_transport_bridge.callbacks) {
+          window.__beatwave_transport_bridge.callbacks[name] = fn;
+        }
+      }
+    },
+    get: (url, opts = {}) => request(url, { ...opts, method: "GET" }),
+    post: (url, body, opts = {}) => request(url, { ...opts, method: "POST", body }),
+    rpc: async (methodName, ...args) => {
+      const data = await request(`/api/rpc/${encodeURIComponent(methodName)}`, {
+        method: "POST",
+        body: { args }
+      });
+      return data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
+    }
+  };
+
   // web/js/shell/navigation.js
   var NAV_GROUPS = [
     {
@@ -4326,49 +4378,6 @@
       },
       /* @__PURE__ */ React.createElement(WorkspaceActiveContext.Provider, { value: isActive }, /* @__PURE__ */ React.createElement(FrozenWorkspace, { isActive }, children))
     );
-  };
-
-  // web/js/services/apiClient.js
-  var DEFAULT_TIMEOUT_MS = 3e4;
-  async function request(url, { method = "GET", body = void 0, timeoutMs = DEFAULT_TIMEOUT_MS, signal = void 0 } = {}) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const onAbort = () => controller.abort();
-    if (signal) signal.addEventListener("abort", onAbort, { once: true });
-    try {
-      const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
-      const headers = { Accept: "application/json" };
-      if (body !== void 0 && !isFormData) {
-        headers["Content-Type"] = "application/json";
-      }
-      const res = await fetch(url, {
-        method,
-        headers,
-        body: body === void 0 ? void 0 : isFormData ? body : JSON.stringify(body),
-        signal: controller.signal
-      });
-      const contentType = res.headers.get("content-type") || "";
-      const payload = contentType.includes("application/json") ? await res.json() : await res.text();
-      if (!res.ok) {
-        const msg = payload && (payload.detail || payload.error || payload.message) || `HTTP ${res.status}`;
-        throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
-      }
-      return payload;
-    } finally {
-      clearTimeout(timer);
-      if (signal) signal.removeEventListener("abort", onAbort);
-    }
-  }
-  var apiClient = {
-    get: (url, opts = {}) => request(url, { ...opts, method: "GET" }),
-    post: (url, body, opts = {}) => request(url, { ...opts, method: "POST", body }),
-    rpc: async (methodName, ...args) => {
-      const data = await request(`/api/rpc/${encodeURIComponent(methodName)}`, {
-        method: "POST",
-        body: { args }
-      });
-      return data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
-    }
   };
 
   // web/js/waveforms/waveformUtils.js
@@ -11139,12 +11148,12 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         setBatchStatusMsg(msg);
       };
       window.addEventListener("bw:audit_progress", handleAuditEvt);
-      if (window.eel && typeof window.eel.expose === "function") {
+      if (true) {
         window.actualizar_progreso_batch = (pct, msg) => {
           window.dispatchEvent(new CustomEvent("bw:audit_progress", { detail: { pct, msg } }));
         };
         try {
-          window.eel.expose(window.actualizar_progreso_batch, "actualizar_progreso_batch");
+          apiClient.registerCallback("actualizar_progreso_batch", window.actualizar_progreso_batch);
         } catch (err) {
         }
       }
@@ -11322,8 +11331,8 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       if (modo === "trash" || modo === "permanent") {
         const permanente = modo === "permanent";
         try {
-          if (window.eel && window.eel.eliminar_pistas_disco) {
-            await window.eel.eliminar_pistas_disco(pathsToRemove, permanente)();
+          if (true) {
+            await apiClient.rpc("eliminar_pistas_disco", pathsToRemove, permanente);
           } else {
             await fetch("/api/eliminar_pistas_disco", {
               method: "POST",
@@ -11528,9 +11537,9 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       setBatchStatusMsg(`Buscando reemplazos oficiales en Cat\xE1logo HD para ${targetTracks.length} pista(s)...`);
       try {
         let rawRes = null;
-        if (window.eel && window.eel.buscar_reemplazos_spotify_batch) {
+        if (true) {
           try {
-            rawRes = await window.eel.buscar_reemplazos_spotify_batch(targetTracks)();
+            rawRes = await apiClient.rpc("buscar_reemplazos_spotify_batch", targetTracks);
           } catch (eelErr) {
             console.warn("[REEMPLAZOS] Fallo llamada Eel, recurriendo a HTTP:", eelErr);
           }
@@ -11703,8 +11712,8 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       setBatchProgress(25);
       setBatchStatusMsg(`Calculando Zero-Crossing y Beat 1.0.0 en ${currentTrack.t || currentTrack.title || currentTrack.f}...`);
       try {
-        if (window.eel && window.eel.calcular_trim_downbeat_track) {
-          const res = await window.eel.calcular_trim_downbeat_track(targetPath, currentTrack.id)();
+        if (true) {
+          const res = await apiClient.rpc("calcular_trim_downbeat_track", targetPath, currentTrack.id);
           if (res && res.status === "ok") {
             updateCurrentTrackField("trim_start_ms", res.trim_start_ms);
             updateCurrentTrackField("first_downbeat_ms", res.first_downbeat_ms);
@@ -11735,8 +11744,8 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       setBatchProgress(40);
       setBatchStatusMsg(`Calculando 8 Hot Cues por frases musicales (16/32b) para ${currentTrack.t || currentTrack.title || currentTrack.f}...`);
       try {
-        if (window.eel && window.eel.calcular_hot_cues_fraseo) {
-          const res = await window.eel.calcular_hot_cues_fraseo(durMs, bpm, downbeatMs)();
+        if (true) {
+          const res = await apiClient.rpc("calcular_hot_cues_fraseo", durMs, bpm, downbeatMs);
           if (res && Array.isArray(res) && res.length > 0) {
             updateCurrentTrackField("cues", res);
             setBatchProgress(100);
@@ -11764,12 +11773,13 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       setBatchProgress(40);
       setBatchStatusMsg(`Enrutando ${currentTrack.t || currentTrack.title} a crate /${gen}/${subg}...`);
       try {
-        if (window.eel && window.eel.organizar_pista_en_crate) {
-          const res = await window.eel.organizar_pista_en_crate(
+        if (true) {
+          const res = await apiClient.rpc(
+            "organizar_pista_en_crate",
             { ...currentTrack, genre: gen, subgenre: subg },
             destinoDescarga || "/Users/admin/Music/mi musica",
             "copy"
-          )();
+          );
           if (res && res.status === "ok") {
             setBatchProgress(100);
             setBatchStatusMsg(`\u2713 Archivo enrutado con \xE9xito a /${gen}/${subg}`);
@@ -11811,9 +11821,9 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       } catch (e) {
         console.warn("HTTP listar_subcarpetas fall\xF3, intentando alternativa:", e);
       }
-      if (window.eel && window.eel.listar_subcarpetas_sistema) {
+      if (true) {
         try {
-          const eelPromise = window.eel.listar_subcarpetas_sistema(path)();
+          const eelPromise = apiClient.rpc("listar_subcarpetas_sistema", path);
           const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error("Eel timeout")), 1500));
           const res = await Promise.race([eelPromise, timeoutPromise]);
           if (res && (res.folders || res.files || res.current)) return res;
@@ -11842,9 +11852,9 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const handleAbrirDialogoNativo = async () => {
       try {
         let target = null;
-        if (window.eel && window.eel.seleccionar_directorio) {
+        if (true) {
           try {
-            target = await window.eel.seleccionar_directorio()();
+            target = await apiClient.rpc("seleccionar_directorio");
           } catch (e) {
           }
         }
@@ -12017,14 +12027,14 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       if (!isAppend) {
         resetAuditWorkspace(true);
       }
-      if (window.eel && window.eel.cargar_metadatos_directorio) {
+      if (true) {
         setIsLoadingDir(true);
         setBatchProgress(0);
         startProgressPolling();
         const targetDesc = Array.isArray(target) ? `${target.length} pistas seleccionadas` : `archivos en ${target}`;
         setBatchStatusMsg(isAppend ? `A\xF1adiendo metadatos de ${targetDesc}...` : `Leyendo metadatos de ${targetDesc}...`);
         try {
-          const res = await window.eel.cargar_metadatos_directorio(target)();
+          const res = await apiClient.rpc("cargar_metadatos_directorio", target);
           if (res && Array.isArray(res.tracks)) {
             if (isAppend) {
               const existingPaths = new Set((tracks || []).map((t2) => String(t2.path || t2.f || t2.id)));
@@ -12089,14 +12099,14 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         alert("Por favor selecciona una carpeta o carga pistas sueltas primero.");
         return;
       }
-      if (window.eel && window.eel.iniciar_auditoria && !isAuditing) {
+      if (!isAuditing) {
         setIsAuditing(true);
         setBatchProgress(0);
         startProgressPolling();
         const targetDesc = Array.isArray(target) ? `${target.length} pistas seleccionadas` : target;
         setBatchStatusMsg(`Iniciando auditor\xEDa ac\xFAstica avanzada en ${targetDesc}...`);
         try {
-          const res = await window.eel.iniciar_auditoria(target)();
+          const res = await apiClient.rpc("iniciar_auditoria", target);
           if (res && Array.isArray(res.tracks)) {
             setTracks(res.tracks);
             if (res.tracks.length > 0) {
@@ -12169,8 +12179,8 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
       const targetDesc = Array.isArray(target) ? `${target.length} pistas seleccionadas` : target;
       setBatchStatusMsg(`Ejecutando auditor\xEDa avanzada con ajustes seleccionados en ${targetDesc}...`);
       try {
-        if (window.eel && window.eel.ejecutar_auditoria_lote) {
-          const res = await window.eel.ejecutar_auditoria_lote(target, opts)();
+        if (true) {
+          const res = await apiClient.rpc("ejecutar_auditoria_lote", target, opts);
           if (res && res.tracks) {
             setTracks(res.tracks);
             const badDetected = res.tracks.filter((t2) => isBadQualityTrack(t2));
@@ -12189,15 +12199,15 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
             });
             if (opts.injectCovers && window.eel.inyectar_caratulas_lote) {
               setBatchStatusMsg("Inyectando car\xE1tulas 1:1 en archivos f\xEDsicos...");
-              await window.eel.inyectar_caratulas_lote(res.tracks)();
+              await apiClient.rpc("inyectar_caratulas_lote", res.tracks);
             }
             if (opts.tacticalComments && window.eel.inyectar_lote_metadatos) {
               setBatchStatusMsg("Inyectando comentarios t\xE1cticos y tags en archivos f\xEDsicos...");
-              await window.eel.inyectar_lote_metadatos(res.tracks)();
+              await apiClient.rpc("inyectar_lote_metadatos", res.tracks);
             }
             if (opts.normalizeNames && window.eel.sanitizar_metadatos_pistas) {
               setBatchStatusMsg("Normalizando nombres de archivo y t\xEDtulos...");
-              await window.eel.sanitizar_metadatos_pistas(res.tracks, false)();
+              await apiClient.rpc("sanitizar_metadatos_pistas", res.tracks, false);
             }
             setBatchProgress(100);
             setSaveFeedback(`\u2713 An\xE1lisis completado con \xE9xito (${res.tracks.length} pistas)`);
@@ -12241,12 +12251,12 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       }
       const destino = await solicitarCarpetaDestino("Selecciona la carpeta donde guardar el Informe Excel (.xlsx):");
       if (!destino) return;
-      if (window.eel && window.eel.exportar_auditoria_xls) {
+      if (true) {
         setIsExporting(true);
         setBatchProgress(25);
         setBatchStatusMsg("Generando reporte de auditor\xEDa en formato Excel (XLSX)...");
         try {
-          const res = await window.eel.exportar_auditoria_xls(tracks, destino)();
+          const res = await apiClient.rpc("exportar_auditoria_xls", tracks, destino);
           setBatchProgress(100);
           if (res && res.status === "ok") {
             const nombreArchivo = res.path ? res.path.split("/").pop() : "CleanDJmix_Audit_Respaldo.xlsx";
@@ -12279,8 +12289,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchProgress(15);
       setBatchStatusMsg("Inyectando configuraci\xF3n y metadatos nativos para Serato DJ Pro en los archivos...");
       try {
-        if (window.eel && window.eel.inyectar_lote_metadatos) {
-          const res = await window.eel.inyectar_lote_metadatos(tracks)();
+        if (true) {
+          const res = await apiClient.rpc("inyectar_lote_metadatos", tracks);
           setBatchProgress(100);
           if (res && res.status === "ok") {
             const total = res.total_inyectadas || tracks.length;
@@ -12310,12 +12320,12 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       }
       const destino = await solicitarCarpetaDestino("Selecciona la carpeta donde guardar colecci\xF3n Traktor (.nml):");
       if (!destino) return;
-      if (window.eel && window.eel.exportar_traktor_nml) {
+      if (true) {
         setIsExporting(true);
         setBatchProgress(40);
         setBatchStatusMsg("Generando colecci\xF3n Traktor Pro (.nml)...");
         try {
-          const res = await window.eel.exportar_traktor_nml(tracks, destino)();
+          const res = await apiClient.rpc("exportar_traktor_nml", tracks, destino);
           setBatchProgress(100);
           if (res && res.status === "ok") {
             setBatchStatusMsg(`\u2713 Traktor NML generado en ${res.path}`);
@@ -12346,8 +12356,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchProgress(40);
       setBatchStatusMsg("Generando lista y metadatos para VirtualDJ...");
       try {
-        if (window.eel && window.eel.exportar_set_m3u) {
-          const res = await window.eel.exportar_set_m3u(tracks, "VirtualDJ_Coleccion", destino)();
+        if (true) {
+          const res = await apiClient.rpc("exportar_set_m3u", tracks, "VirtualDJ_Coleccion", destino);
           setBatchProgress(100);
           if (res && res.status === "ok") {
             setSaveFeedback(`\u2713 Colecci\xF3n VirtualDJ guardada en ${destino}`);
@@ -12374,12 +12384,12 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       }
       const destino = await solicitarCarpetaDestino("Selecciona la carpeta donde guardar rekordbox.xml:");
       if (!destino) return;
-      if (window.eel && window.eel.exportar_rekordbox_xml) {
+      if (true) {
         setIsExporting(true);
         setBatchProgress(40);
         setBatchStatusMsg("Generando archivo rekordbox.xml est\xE1ndar Pioneer DJ...");
         try {
-          const res = await window.eel.exportar_rekordbox_xml(tracks, destino, "rekordbox.xml")();
+          const res = await apiClient.rpc("exportar_rekordbox_xml", tracks, destino, "rekordbox.xml");
           setBatchProgress(100);
           if (res && res.status === "ok") {
             setBatchStatusMsg(`\u2713 rekordbox.xml generado exitosamente (${res.total_tracks} pistas, ${res.playlists} playlists)`);
@@ -12413,8 +12423,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchStatusMsg("Ejecutando Pasaporte Universal: Serato, Rekordbox, Traktor y VirtualDJ...");
       try {
         let res = null;
-        if (window.eel && window.eel.sincronizar_pasaporte_universal) {
-          res = await window.eel.sincronizar_pasaporte_universal(tracks, destino)();
+        if (true) {
+          res = await apiClient.rpc("sincronizar_pasaporte_universal", tracks, destino);
         } else {
           const resp = await fetch("/api/export/universal_sync", {
             method: "POST",
@@ -12452,9 +12462,9 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setFftModalOpen(true);
       setIsAnalyzingFft(true);
       setFftAnalysisData(null);
-      if (window.eel && window.eel.analizar_espectro_fft) {
+      if (true) {
         try {
-          const res = await window.eel.analizar_espectro_fft(targetPath, trk.id)();
+          const res = await apiClient.rpc("analizar_espectro_fft", targetPath, trk.id);
           setFftAnalysisData(res);
           if (res && res.cutoff_khz !== void 0) {
             updateCurrentTrackField("cutoff_khz", res.cutoff_khz);
@@ -12477,8 +12487,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchProgress(30);
       setBatchStatusMsg(`Inyectando tags ID3v2.4 y marcas Serato en ${currentTrack.t || currentTrack.title || currentTrack.f}...`);
       try {
-        if (window.eel && window.eel.guardar_cambios_track) {
-          const res = await window.eel.guardar_cambios_track(currentTrack)();
+        if (true) {
+          const res = await apiClient.rpc("guardar_cambios_track", currentTrack);
           if (res && res.status === "ok") {
             setBatchProgress(100);
             setBatchStatusMsg("\u2713 Inyecci\xF3n completada y guardada en disco.");
@@ -12508,8 +12518,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchProgress(5);
       setBatchStatusMsg(`Buscando e inyectando car\xE1tulas 1:1 en ${tracks.length} pistas...`);
       try {
-        if (window.eel && window.eel.inyectar_caratulas_lote) {
-          const res = await window.eel.inyectar_caratulas_lote(tracks)();
+        if (true) {
+          const res = await apiClient.rpc("inyectar_caratulas_lote", tracks);
           setBatchProgress(100);
           if (res && res.status === "ok") {
             setBatchStatusMsg(`\u2713 Car\xE1tulas actualizadas: ${res.actualizadas} pistas con artwork.`);
@@ -12540,8 +12550,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchStatusMsg(`Higienizando metadatos, eliminando spam promocional y normalizando feats en ${tracks.length} pistas...`);
       try {
         let res = null;
-        if (window.eel && window.eel.sanitizar_metadatos_pistas) {
-          res = await window.eel.sanitizar_metadatos_pistas(tracks, false)();
+        if (true) {
+          res = await apiClient.rpc("sanitizar_metadatos_pistas", tracks, false);
         } else {
           const resp = await fetch("/api/sanitizar_metadatos", {
             method: "POST",
@@ -12692,9 +12702,9 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         });
         if (window.eel) {
           if (nextState && window.eel.pausar_auditoria) {
-            await window.eel.pausar_auditoria()();
+            await apiClient.rpc("pausar_auditoria");
           } else if (!nextState && window.eel.reanudar_auditoria) {
-            await window.eel.reanudar_auditoria()();
+            await apiClient.rpc("reanudar_auditoria");
           }
         }
       } catch (e) {
@@ -12726,9 +12736,9 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         });
       } catch (e) {
       }
-      if (window.eel && window.eel.cancelar_procesos_activos) {
+      if (true) {
         try {
-          window.eel.cancelar_procesos_activos()();
+          apiClient.rpc("cancelar_procesos_activos");
         } catch (e) {
         }
       }
@@ -13098,8 +13108,8 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       setBatchProgress(20);
       setBatchStatusMsg(`Copiando biblioteca estructurada en disco...`);
       try {
-        if (window.eel && window.eel.crear_biblioteca_en_disco) {
-          const res = await window.eel.crear_biblioteca_en_disco("Coleccion_Organizada", estructura, destino)();
+        if (true) {
+          const res = await apiClient.rpc("crear_biblioteca_en_disco", "Coleccion_Organizada", estructura, destino);
           setBatchProgress(100);
           if (res && res.status === "ok") {
             setBatchStatusMsg(`\u2713 Creada en: ${res.base_dir}`);
@@ -15860,8 +15870,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       try {
         const trackPath = currentTrack.path || currentTrack.f || "";
         let res = null;
-        if (window.eel && window.eel.calcular_comparativa_hot_cues) {
-          res = await window.eel.calcular_comparativa_hot_cues(trackPath, currentTrack.id)();
+        if (true) {
+          res = await apiClient.rpc("calcular_comparativa_hot_cues", trackPath, currentTrack.id);
         } else {
           const r = await fetch("/api/rpc/calcular_comparativa_hot_cues", {
             method: "POST",
@@ -15901,8 +15911,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         const trackPath = currentTrack.path || currentTrack.f || "";
         const cuesToSave = modo === "acustico" ? cuesAcustico || activeCues : cuesEstandar || activeCues;
         let res = null;
-        if (window.eel && window.eel.guardar_modo_hot_cues) {
-          res = await window.eel.guardar_modo_hot_cues(trackPath, modo, cuesToSave, currentTrack)();
+        if (true) {
+          res = await apiClient.rpc("guardar_modo_hot_cues", trackPath, modo, cuesToSave, currentTrack);
         } else {
           const r = await fetch("/api/rpc/guardar_modo_hot_cues", {
             method: "POST",
@@ -16306,9 +16316,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       if (!currentTrack) return;
       try {
         let calculated = null;
-        if (window.eel && window.eel.calcular_hot_cues_fraseo) {
+        if (true) {
           try {
-            calculated = await window.eel.calcular_hot_cues_fraseo(durMs, bpm, Math.round(downbeatMs))();
+            calculated = await apiClient.rpc("calcular_hot_cues_fraseo", durMs, bpm, Math.round(downbeatMs));
           } catch (_) {
           }
         }
@@ -16353,8 +16363,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           bpm
         };
         let res = null;
-        if (window.eel && window.eel.guardar_cambios_track) {
-          res = await window.eel.guardar_cambios_track(trackToSave)();
+        if (true) {
+          res = await apiClient.rpc("guardar_cambios_track", trackToSave);
         } else {
           const r = await fetch("/api/rpc/guardar_cambios_track", {
             method: "POST",
@@ -16431,8 +16441,8 @@ Inyecci\xF3n: GEOB:Serato BeatGrid, GEOB:Serato Markers2, ID3v2.4 / Vorbis Comme
           modo_rapido: true
         }));
         let res = null;
-        if (window.eel && window.eel.inyectar_lote_metadatos) {
-          res = await window.eel.inyectar_lote_metadatos(sanitizedTracks)();
+        if (true) {
+          res = await apiClient.rpc("inyectar_lote_metadatos", sanitizedTracks);
         } else {
           const response = await fetch("/api/metadata/save_batch", {
             method: "POST",
@@ -16474,8 +16484,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       if (!currentTrack) return;
       setIsRegeneratingMood(true);
       try {
-        if (window.eel && window.eel.regenerar_mood_y_comentario) {
-          const res = await window.eel.regenerar_mood_y_comentario(currentTrack, lang)();
+        if (true) {
+          const res = await apiClient.rpc("regenerar_mood_y_comentario", currentTrack, lang);
           if (res && res.status === "ok") {
             updateCurrentTrackField("mood", res.mood);
             updateCurrentTrackField("mood_subtag", res.mood_subtag);
@@ -16535,8 +16545,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       if (setSelectedTrack) setSelectedTrack(null);
       setIsLoadingDir(true);
       try {
-        if (window.eel && window.eel.cargar_metadatos_directorio) {
-          const res = await window.eel.cargar_metadatos_directorio(nuevaRuta)();
+        if (true) {
+          const res = await apiClient.rpc("cargar_metadatos_directorio", nuevaRuta);
           if (res && Array.isArray(res.tracks)) {
             if (setTracks) setTracks(res.tracks);
             if (res.tracks.length > 0 && setSelectedTrack) {
@@ -17562,8 +17572,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
           bpm: candidateModal.targetTrack.bpm
         } : null;
         let res = null;
-        if (window.eel && window.eel.buscar_candidatos_manuales_spotify) {
-          res = await window.eel.buscar_candidatos_manuales_spotify(query, pistaOrigen)();
+        if (true) {
+          res = await apiClient.rpc("buscar_candidatos_manuales_spotify", query, pistaOrigen);
         } else {
           const resp = await fetch("/api/buscar_candidatos_manuales_spotify", {
             method: "POST",
@@ -17627,7 +17637,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     const [fsFolders, setFsFolders] = useState21([]);
     const [fsLoading, setFsLoading] = useState21(false);
     useEffect21(() => {
-      if (window.eel && typeof window.eel.expose === "function") {
+      if (true) {
         const updateDownload = (pct, msg) => {
           if (!msg || msg.includes("detenid") || msg.includes("cancelad") || msg.includes("CANCELAD")) {
             setDownloadProgress(0);
@@ -17787,15 +17797,15 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         window.notificar_fallo_descarga = notifyDownloadFailure;
         window.notificar_fin_lote = finishBatch;
         window.notificar_archivo_original_eliminado = notifyOriginalPurged;
-        window.eel.expose(window.actualizar_estado_descarga, "actualizar_estado_descarga");
-        window.eel.expose(window.actualizar_progreso_descarga, "actualizar_progreso_descarga");
-        window.eel.expose(window.actualizar_estado_fft, "actualizar_estado_fft");
-        window.eel.expose(window.notificar_resultado_auditoria, "notificar_resultado_auditoria");
-        window.eel.expose(window.notificar_resultado_auditoria_post_descarga, "notificar_resultado_auditoria_post_descarga");
-        window.eel.expose(window.notificar_fin_auditoria_post_descarga, "notificar_fin_auditoria_post_descarga");
-        window.eel.expose(window.notificar_fallo_descarga, "notificar_fallo_descarga");
-        window.eel.expose(window.notificar_fin_lote, "notificar_fin_lote");
-        window.eel.expose(window.notificar_archivo_original_eliminado, "notificar_archivo_original_eliminado");
+        apiClient.registerCallback("actualizar_estado_descarga", window.actualizar_estado_descarga);
+        apiClient.registerCallback("actualizar_progreso_descarga", window.actualizar_progreso_descarga);
+        apiClient.registerCallback("actualizar_estado_fft", window.actualizar_estado_fft);
+        apiClient.registerCallback("notificar_resultado_auditoria", window.notificar_resultado_auditoria);
+        apiClient.registerCallback("notificar_resultado_auditoria_post_descarga", window.notificar_resultado_auditoria_post_descarga);
+        apiClient.registerCallback("notificar_fin_auditoria_post_descarga", window.notificar_fin_auditoria_post_descarga);
+        apiClient.registerCallback("notificar_fallo_descarga", window.notificar_fallo_descarga);
+        apiClient.registerCallback("notificar_fin_lote", window.notificar_fin_lote);
+        apiClient.registerCallback("notificar_archivo_original_eliminado", window.notificar_archivo_original_eliminado);
       }
     }, []);
     const handleCancelarDescargas = async () => {
@@ -17804,9 +17814,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         });
       } catch (e) {
       }
-      if (window.eel && window.eel.cancelar_procesos_activos) {
+      if (true) {
         try {
-          await window.eel.cancelar_procesos_activos()();
+          await apiClient.rpc("cancelar_procesos_activos");
         } catch (e) {
           console.error("Error al cancelar procesos:", e);
         }
@@ -17827,8 +17837,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       setIsExportingXls(true);
       try {
         let res = null;
-        if (window.eel && window.eel.exportar_reporte_descargas_xls) {
-          res = await window.eel.exportar_reporte_descargas_xls(downloadSession, destDir)();
+        if (true) {
+          res = await apiClient.rpc("exportar_reporte_descargas_xls", downloadSession, destDir);
         } else {
           const resp = await fetch("/api/descargar_reporte_xls", {
             method: "POST",
@@ -17878,9 +17888,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         if (resp.ok) res = await resp.json();
       } catch (httpErr) {
       }
-      if (!res && window.eel && window.eel.listar_subcarpetas_sistema) {
+      if (!res && true) {
         try {
-          res = await window.eel.listar_subcarpetas_sistema(startPath)();
+          res = await apiClient.rpc("listar_subcarpetas_sistema", startPath);
         } catch (err) {
           console.warn("[EXPLORADOR] Fallo llamada Eel, recurriendo a HTTP:", err);
         }
@@ -17909,9 +17919,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         if (resp.ok) res = await resp.json();
       } catch (httpErr) {
       }
-      if (!res && window.eel && window.eel.listar_subcarpetas_sistema) {
+      if (!res && true) {
         try {
-          res = await window.eel.listar_subcarpetas_sistema(targetPath)();
+          res = await apiClient.rpc("listar_subcarpetas_sistema", targetPath);
         } catch (err) {
           console.warn("[EXPLORADOR] Fallo llamada Eel al navegar:", err);
         }
@@ -18234,9 +18244,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       let coverHd = track.cover;
       if (!streamUrl) {
         setDownloadingMsg(`[PRE-ESCUCHA] Resolviendo stream para: ${track.artist} - ${track.title}...`);
-        if (window.eel && window.eel.resolver_stream_preescucha) {
+        if (true) {
           try {
-            const res = await window.eel.resolver_stream_preescucha(track.title, track.artist)();
+            const res = await apiClient.rpc("resolver_stream_preescucha", track.title, track.artist);
             if (res && res.stream_url) {
               streamUrl = res.stream_url;
               if (res.cover) coverHd = res.cover;
@@ -18338,8 +18348,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       if (!streamUrl) {
         setCandidateModal((prev) => ({ ...prev, searchMsg: `Resolviendo audio de preescucha para: ${cand.title}...` }));
         try {
-          if (window.eel && window.eel.resolver_stream_preescucha) {
-            const res = await window.eel.resolver_stream_preescucha(cand.title, cand.artist)();
+          if (true) {
+            const res = await apiClient.rpc("resolver_stream_preescucha", cand.title, cand.artist);
             if (res && res.stream_url) {
               streamUrl = res.stream_url;
               if (res.cover) coverHd = res.cover;
@@ -18399,9 +18409,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       try {
         setDownloadProgress(45);
         let res = null;
-        if (window.eel && window.eel.analizar_catalogo_spotify) {
+        if (true) {
           try {
-            const eelCall = window.eel.analizar_catalogo_spotify(queryToSearch)();
+            const eelCall = apiClient.rpc("analizar_catalogo_spotify", queryToSearch);
             const timeoutPromise = new Promise(
               (_, reject) => setTimeout(() => reject(new Error("Eel timeout")), 8e3)
             );
@@ -18478,9 +18488,9 @@ Se detectaron ${dudosas.length} pista(s) con posible variaci\xF3n de versi\xF3n,
       const purgeTag = deleteOriginalsOnUpgrade ? " (\u{1F5D1}\uFE0F Con purga de baja calidad)" : "";
       setDownloadingMsg(`[DESCARGANDO] Iniciando lote de ${pistasADescargar.length} pista(s) en formato .${fmt.toUpperCase()}${purgeTag}...`);
       let descargadoV\u00EDaEel = false;
-      if (window.eel && window.eel.descargar_pistas_spotify_seleccionadas) {
+      if (true) {
         try {
-          await window.eel.descargar_pistas_spotify_seleccionadas(pistasADescargar, fmt, destDir, deleteOriginalsOnUpgrade)();
+          await apiClient.rpc("descargar_pistas_spotify_seleccionadas", pistasADescargar, fmt, destDir, deleteOriginalsOnUpgrade);
           descargadoV\u00EDaEel = true;
         } catch (e) {
           console.warn("[SPOTIFY] Error en llamada Eel de descarga, recurriendo a HTTP:", e);
@@ -18525,9 +18535,9 @@ Se detectaron ${dudosas.length} pista(s) con posible variaci\xF3n de versi\xF3n,
       setFftProgress(5);
       setFftMsg(`[AUDITOR\xCDA FFT] Iniciando certificaci\xF3n espectral de ${targetList.length} pista(s)...`);
       let auditadoV\u00EDaEel = false;
-      if (window.eel && window.eel.auditar_descargas_fft) {
+      if (true) {
         try {
-          await window.eel.auditar_descargas_fft(targetList)();
+          await apiClient.rpc("auditar_descargas_fft", targetList);
           auditadoV\u00EDaEel = true;
         } catch (e) {
           console.warn("[SPOTIFY] Error en llamada Eel de auditor\xEDa, recurriendo a HTTP:", e);
@@ -19858,8 +19868,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       const scopeLabel = searchScope === "local" ? "Biblioteca Local" : searchScope === "online" ? "Record Pool Online" : "Local y Pool Online";
       setFeedbackMsg2(`Buscando ${q ? `"${q}"` : "cat\xE1logo"} en ${scopeLabel}...`);
       try {
-        if (window.eel && window.eel.buscar_temas_taxonomia) {
-          const res = await window.eel.buscar_temas_taxonomia(q, searchScope, rutaBase, 40)();
+        if (true) {
+          const res = await apiClient.rpc("buscar_temas_taxonomia", q, searchScope, rutaBase, 40);
           if (res && res.status === "ok") {
             const onlineItems = (res.online || []).map((item) => ({
               ...item,
@@ -20150,10 +20160,10 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       }
       let streamUrl = trk.preview_url || trk.previewUrl || (trk.path && (trk.path.startsWith("http://") || trk.path.startsWith("https://")) ? trk.path : "");
       let coverHd = trk.displayCover || trk.cover;
-      if (!streamUrl && !trk.path && !trk.f && window.eel && window.eel.resolver_stream_preescucha) {
+      if (!streamUrl && !trk.path && !trk.f && true) {
         try {
           setFeedbackMsg2(`[PRE-ESCUCHA] Resolviendo audio para: ${trk.displayArtist || trk.artist} - ${trk.displayTitle || trk.title}...`);
-          const res = await window.eel.resolver_stream_preescucha(trk.displayTitle || trk.title, trk.displayArtist || trk.artist)();
+          const res = await apiClient.rpc("resolver_stream_preescucha", trk.displayTitle || trk.title, trk.displayArtist || trk.artist);
           if (res && res.stream_url) {
             streamUrl = res.stream_url;
             if (res.cover) coverHd = res.cover;
@@ -20224,8 +20234,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     const handleAsignarACrateIndividual = async (trk) => {
       if (!trk) return;
       try {
-        if (window.eel && window.eel.organizar_pista_en_crate) {
-          const res = await window.eel.organizar_pista_en_crate(trk, rutaBase, modo)();
+        if (true) {
+          const res = await apiClient.rpc("organizar_pista_en_crate", trk, rutaBase, modo);
           if (res && res.status === "ok") {
             setFeedbackMsg2(`\u2713 Pista enrutada a Crate /${trk.displayGenre}/${trk.displaySubgenre}/`);
           } else {
@@ -20239,8 +20249,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     };
     const handleSeleccionarDestino = async () => {
       try {
-        if (window.eel && window.eel.seleccionar_directorio) {
-          const dir = await window.eel.seleccionar_directorio()();
+        if (true) {
+          const dir = await apiClient.rpc("seleccionar_directorio");
           if (dir) {
             setRutaBase(dir);
           }
@@ -20256,8 +20266,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       setRouteStatusMsg(`Iniciando ruteo de ${tracks.length} pistas a ${rutaBase}...`);
       setResultSummary(null);
       try {
-        if (window.eel && window.eel.organizar_lote_en_crates) {
-          const res = await window.eel.organizar_lote_en_crates(tracks, rutaBase, modo)();
+        if (true) {
+          const res = await apiClient.rpc("organizar_lote_en_crates", tracks, rutaBase, modo);
           if (res && res.status === "ok") {
             setResultSummary(res);
             setRouteProgress(100);
@@ -20282,8 +20292,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       setRouteProgress(50);
       setRouteStatusMsg("Generando archivos binarios .crate para Serato DJ Pro...");
       try {
-        if (window.eel && window.eel.exportar_serato_crates) {
-          const res = await window.eel.exportar_serato_crates(tracks)();
+        if (true) {
+          const res = await apiClient.rpc("exportar_serato_crates", tracks);
           setRouteProgress(100);
           if (res && res.status === "ok") {
             setResultSummary({
@@ -20310,8 +20320,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       setRouteProgress(50);
       setRouteStatusMsg("Generando archivo rekordbox.xml est\xE1ndar Pioneer DJ...");
       try {
-        if (window.eel && window.eel.exportar_rekordbox_xml) {
-          const res = await window.eel.exportar_rekordbox_xml(tracks, rutaBase, "rekordbox.xml")();
+        if (true) {
+          const res = await apiClient.rpc("exportar_rekordbox_xml", tracks, rutaBase, "rekordbox.xml");
           setRouteProgress(100);
           if (res && res.status === "ok") {
             setResultSummary({
@@ -23530,9 +23540,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
           }
         } catch (e) {
         }
-        if ((!rawTracks || rawTracks.length === 0) && window.eel && window.eel.cargar_metadatos_directorio) {
+        if ((!rawTracks || rawTracks.length === 0) && true) {
           try {
-            const resEel = await window.eel.cargar_metadatos_directorio(targets)();
+            const resEel = await apiClient.rpc("cargar_metadatos_directorio", targets);
             if (resEel && Array.isArray(resEel.tracks)) rawTracks = resEel.tracks;
           } catch (e) {
           }
@@ -23583,8 +23593,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       if (!setTracks || setTracks.length === 0) return;
       setIsLoadingGraph(true);
       try {
-        if (window.eel && window.eel.generar_grafo_playlist) {
-          const res = await window.eel.generar_grafo_playlist(setTracks, auditTracks)();
+        if (true) {
+          const res = await apiClient.rpc("generar_grafo_playlist", setTracks, auditTracks);
           if (res) setGraphData(res);
         } else {
           const resp = await fetch("/api/session/graph", {
@@ -23610,8 +23620,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       setIsLoadingAiAudit(true);
       try {
-        if (window.eel && window.eel.auditar_calidad_sesion_ai) {
-          const res = await window.eel.auditar_calidad_sesion_ai(setTracks, auditTracks)();
+        if (true) {
+          const res = await apiClient.rpc("auditar_calidad_sesion_ai", setTracks, auditTracks);
           if (res) setAiAuditResult(res);
         } else {
           const resp = await fetch("/api/session/audit_ai", {
@@ -23802,8 +23812,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setAuditSetProgress(15);
       setExportStatus({ type: "loading", msg: `Iniciando auditor\xEDa ac\xFAstica DSP de ${paths.length} pistas del set...` });
       try {
-        if (window.eel && window.eel.iniciar_auditoria) {
-          const res = await window.eel.iniciar_auditoria(paths)();
+        if (true) {
+          const res = await apiClient.rpc("iniciar_auditoria", paths);
           if (res && res.tracks) {
             const mapRes = {};
             res.tracks.forEach((tr) => {
@@ -23849,8 +23859,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       setExportStatus({ type: "loading", msg: `Auditando "${track.title || track.t || "pista"}"...` });
       try {
-        if (window.eel && window.eel.iniciar_auditoria) {
-          const res = await window.eel.iniciar_auditoria([pth])();
+        if (true) {
+          const res = await apiClient.rpc("iniciar_auditoria", [pth]);
           if (res && res.tracks && res.tracks.length > 0) {
             const audited = res.tracks[0];
             setSetTracks((prev) => prev.map((t) => t.id === track.id || t.path === pth ? { ...t, ...audited } : t));
@@ -23875,8 +23885,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setExportStatus({ type: "loading", msg: "Generando archivo M3U8..." });
       try {
         let res = null;
-        if (window.eel && window.eel.exportar_set_m3u) {
-          res = await window.eel.exportar_set_m3u(setTracks, setName, "/Users/admin/Music/mi musica")();
+        if (true) {
+          res = await apiClient.rpc("exportar_set_m3u", setTracks, setName, "/Users/admin/Music/mi musica");
         } else {
           const resp = await fetch("/api/setbuilder/export_m3u", {
             method: "POST",
@@ -24603,10 +24613,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
       {
         type: "button",
         onClick: async () => {
-          if (window.eel && window.eel.cargar_metadatos_directorio) {
+          if (true) {
             setExportStatus({ type: "loading", msg: 'Cargando pistas de "mi musica"...' });
             try {
-              const res = await window.eel.cargar_metadatos_directorio("/Users/admin/Music/mi musica")();
+              const res = await apiClient.rpc("cargar_metadatos_directorio", "/Users/admin/Music/mi musica");
               if (res && res.tracks && setAuditTracks) {
                 setAuditTracks(res.tracks);
                 setExportStatus({ type: "success", msg: `\u2713 ${res.tracks.length} pistas cargadas desde "mi musica".` });
@@ -29393,9 +29403,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       window.actualizar_progreso_batch = (pct, msg) => {
         window.dispatchEvent(new CustomEvent("bw:audit_progress", { detail: { pct, msg } }));
       };
-      if (window.eel && typeof window.eel.expose === "function") {
+      if (true) {
         try {
-          window.eel.expose(window.actualizar_progreso_batch, "actualizar_progreso_batch");
+          apiClient.registerCallback("actualizar_progreso_batch", window.actualizar_progreso_batch);
         } catch (err) {
         }
       }
@@ -29526,16 +29536,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
         alert("Crea al menos una carpeta y asigna pistas para materializar en disco.");
         return;
       }
-      if (window.eel && window.eel.seleccionar_directorio) {
+      if (true) {
         try {
-          const destino = await window.eel.seleccionar_directorio(`Selecciona la carpeta base donde crear la biblioteca "${lib.name}":`)();
+          const destino = await apiClient.rpc("seleccionar_directorio", `Selecciona la carpeta base donde crear la biblioteca "${lib.name}":`);
           if (!destino) return;
           const estructura = lib.folders.map((f) => ({
             folder_name: f.name,
             track_paths: (f.tracks || []).map((t2) => t2.file_path || t2.path || t2.filepath).filter(Boolean)
           }));
           if (window.eel.exportar_biblioteca_a_disco) {
-            const res = await window.eel.exportar_biblioteca_a_disco(destino, lib.name, estructura)();
+            const res = await apiClient.rpc("exportar_biblioteca_a_disco", destino, lib.name, estructura);
             if (res && res.success) {
               alert(`\u2713 Biblioteca "${lib.name}" creada con \xE9xito en:
 ${res.path}`);
@@ -29918,11 +29928,11 @@ ${res.path}`);
         }
       };
       audioRef.current = audio;
-      if (window.eel && typeof window.eel.expose === "function") {
+      if (true) {
         window.log_to_console = (msg) => {
           setLogs((prev) => [...prev, { type: "info", text: `[${(/* @__PURE__ */ new Date()).toLocaleTimeString()}] ${msg}` }]);
         };
-        window.eel.expose(window.log_to_console, "log_to_console");
+        apiClient.registerCallback("log_to_console", window.log_to_console);
         window.notificar_archivo_original_eliminado_global = (info) => {
           if (info && info.original_path) {
             const normPath = info.original_path.toLowerCase();
@@ -29932,7 +29942,7 @@ ${res.path}`);
             }));
           }
         };
-        window.eel.expose(window.notificar_archivo_original_eliminado_global, "notificar_archivo_original_eliminado_global");
+        apiClient.registerCallback("notificar_archivo_original_eliminado_global", window.notificar_archivo_original_eliminado_global);
       }
       return () => {
         stopSynthPreview();
@@ -30037,8 +30047,8 @@ ${res.path}`);
               }
             }
           } else if (track.path || track.f) {
-            if (window.eel && window.eel.reproducir_pista_mac) {
-              window.eel.reproducir_pista_mac(track.path || track.f)();
+            if (true) {
+              apiClient.rpc("reproducir_pista_mac", track.path || track.f);
               setIsPlaying(true);
             }
           } else {
@@ -30068,8 +30078,8 @@ ${res.path}`);
         }
         stopSynthPreview();
         setIsPlaying(false);
-        if (window.eel && window.eel.detener_audio_mac) {
-          window.eel.detener_audio_mac()();
+        if (true) {
+          apiClient.rpc("detener_audio_mac");
         }
       } else {
         if (audio && audio.src && audio.src !== window.location.href && !audio.src.endsWith("/") && !audio.ended && nowPlayingTrack) {
@@ -30096,9 +30106,9 @@ ${res.path}`);
       }
       setIsPlaying(false);
       setPlayProgress(0);
-      if (window.eel && window.eel.cue_audio_mac) {
+      if (true) {
         const trk = window.__bwCurrentTrack || nowPlayingTrack || {};
-        window.eel.cue_audio_mac(trk.path || trk.f || "")();
+        apiClient.rpc("cue_audio_mac", trk.path || trk.f || "");
       }
     };
     useEffect30(() => {
@@ -30325,9 +30335,9 @@ ${res.path}`);
       try {
         let target = pathOverride;
         if (!target) {
-          if (window.eel && window.eel.seleccionar_directorio) {
+          if (true) {
             try {
-              target = await window.eel.seleccionar_directorio()();
+              target = await apiClient.rpc("seleccionar_directorio");
             } catch (e) {
             }
           }
@@ -30351,9 +30361,9 @@ ${res.path}`);
         setSelectedTrack(null);
         setGlobalAuditInfo({ isAuditing: false, isLoadingDir: true, progress: 3, statusMsg: "Iniciando lectura de archivos en carpeta..." });
         let res = null;
-        if (window.eel && window.eel.cargar_metadatos_directorio) {
+        if (true) {
           try {
-            res = await window.eel.cargar_metadatos_directorio(target)();
+            res = await apiClient.rpc("cargar_metadatos_directorio", target);
           } catch (e) {
           }
         }
