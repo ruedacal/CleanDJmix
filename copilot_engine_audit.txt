@@ -1,0 +1,88 @@
+=== GIT LOG engine.py ===
+536c0b2 feat(copilot): integrar mesa central slim con HUD regresivo, banner de mezcla limpia y animacion de cabina
+6d32849 fix(copilot): reparar Pop-Out, añadir continuidad Autoplay y soporte SHIFT+Jog 14-bit en NV II
+144bf42 feat(copilot): añadir decodificador MIDI 14-bit NV II, Mixer Espejo y auditoría Anti-Muddy en tiempo real
+20cc0fd feat(copilot): integrar waveform Rekordbox 3Band HD (400Hz OLA-FFT) in-place preservando layout original
+99a0a37 fix(audit): resolver guardado de metadatos en disco, cancelacion reactiva y docs radar
+41e1ee7 fix(copilot-transport): sincronizacion total en tiempo real para Decks 1 y 2 con Serato y Numark NV II
+037819b fix(copilot-transport): alinear CUE milimétrico con Serato, eliminar botones manuales play/cue, y optimizar guardado y cancelación en auditoría
+efcb34a fix(copilot-transport): sincronización bidireccional hardware MIDI y Serato live independiente para Decks 1 y 2
+
+=== LINEAS SHIFT / SEEK / AUTOPLAY / SERATO ===
+22:from services.copilot.models import ClashAlert, DeckState, LiveSessionState
+51:        {"id": "serato", "name": "Serato DJ Pro", "icon": "⚡", "color": "#8b5cf6", "badge": "SERATO"},
+60:        normalized_abs = "/" + raw_path.lstrip("/")
+76:        cleaned = re.sub(rb"[^A-Za-z0-9+/=]", b"", trimmed).rstrip(b"=")
+83:    def _parse_serato_markers2_tlv(payload: bytes) -> List[Dict[str, Any]]:
+84:        """Parsea secuencialmente registros TLV binarios de Serato Markers2."""
+113:                name = cdata[12:].split(b"\x00", 1)[0].decode("utf-8", errors="ignore").strip()
+129:    def _extract_serato_markers_cues(cls, fpath: str) -> List[Dict[str, Any]]:
+150:                    if key.startswith("GEOB:") and getattr(frame, "desc", "") == "Serato Markers2":
+155:                m_key = "----:com.serato.dj:markersv2"
+163:                        if key.lower() in ("serato_markers_v2", "serato markers2"):
+175:            marker_sig = b"Serato Markers2\x00"
+193:            return cls._parse_serato_markers2_tlv(payload)
+332:        self.state = LiveSessionState()
+335:        self.platform_mode = "serato"
+336:        self.state.platform = "serato"
+337:        self.state.platform_name = "Serato DJ Pro"
+338:        self.serato_db_path = os.path.expanduser("~/Music/_Serato_")
+343:        self._shift_held: Dict[int, bool] = {1: False, 2: False}
+344:        self._jog_lsb: Dict[int, int] = {1: 0, 2: 0}
+345:        self._jog_msb: Dict[int, int] = {1: 0, 2: 0}
+346:        self._jog_last_raw: Dict[int, Optional[int]] = {1: None, 2: None}
+395:            self._sync_serato_live_state()
+447:                "serato": ("Serato DJ Pro", ["Serato DJ Pro", "SeratoDJ", "Serato DJ"]),
+490:        if rutas.get("serato_dir"):
+491:            return "serato"
+500:        """Carga pistas reales extraídas de Rekordbox, Serato o Traktor en los decks."""
+590:            elif platform_id == "serato":
+591:                tracks = LibraryReader.leer_serato_tracks(rutas.get("serato_dir"))
+593:                self._sync_serato_live_state()
+633:                # Combo Serato: pulsar Play manteniendo CUE o un Pad Hot Cue bloquea reproducción continua
+657:        """Detiene y posiciona el deck en el punto Cue de Serato (exactamente como Serato DJ Pro)."""
+692:        """Gestiona pulsación de Pad Hot Cue 1..8 con paridad exacta respecto a Serato DJ Pro."""
+805:    def _sync_serato_live_state(self) -> bool:
+806:        """Sincroniza en tiempo real los decks con la sesión activa de Serato DJ Pro en macOS/Windows."""
+807:        serato_db = os.path.expanduser("~/Library/Application Support/Serato/Library/master.sqlite")
+808:        if not os.path.exists(serato_db):
+814:            conn = sqlite3.connect(f"file:{serato_db}?mode=ro", uri=True, timeout=0.5)
+817:            cur.execute("SELECT id FROM history_session WHERE end_time = -1 ORDER BY id DESC LIMIT 1;")
+823:            active_session_id = s_row[0]
+829:                WHERE session_id = ? AND end_time = -1
+831:            """, (active_session_id,))
+867:                            or getattr(d, "_serato_entry_id", None) != t["id"]
+877:                            _is_autoplay_handoff = _was_playing_near_end or _ended_naturally_recently
+887:                            d._serato_entry_id = t["id"]
+888:                            d._last_serato_played = t["played"]
+894:                            d._serato_comments = t["comments"]
+897:                            d._filepath = resolved_path or ("/" + t["portable_id"].lstrip("/"))
+900:                            d.hot_cues = self._extract_serato_markers_cues(resolved_path) if resolved_path else []
+907:                            if _is_autoplay_handoff:
+915:                                d.status = "REPRODUCIENDO (AUTOPLAY)"
+926:                            d._last_serato_played = t["played"]
+943:                        d._serato_entry_id = None
+944:                        d._last_serato_played = 0
+953:                        d._serato_comments = ""
+988:                                "filepath": "/" + (ar[6] or "").lstrip("/")
+1033:                "tactical_comment": "Deck vacío • Sin pista cargada en Serato ni en la mesa",
+1066:        serato_comments = getattr(deck, "_serato_comments", "") or ""
+1068:            serato_comments
+1069:            if serato_comments
+1150:                    "message": "Deck 2 sin pista cargada. Cero riesgo de cancelación acústica. Carga la siguiente pista en Serato o la mesa.",
+1192:            is_serato_running = dj_app.get("is_open") and dj_app.get("app_id") == "serato"
+1194:            active_plat = self.platform_mode or ("serato" if is_serato_running else "simulation")
+1195:            active_name = self.state.platform_name or ("Serato DJ Pro" if is_serato_running else "Simulación")
+1199:                "source": "SERATO_LIVE" if (active_plat == "serato" and is_serato_running) else ("DJLINK_LIVE" if dj_app.get("is_open") else "DJLINK_STANDBY"),
+1203:                "platform_icon": "⚡" if active_plat == "serato" else ("🎛️" if active_plat == "prodjlink" else "🎧"),
+1204:                "platform_color": "#00d1e8" if active_plat == "serato" else "#3b82f6",
+1275:                    if dj_app.get("is_open") and dj_app.get("app_id") == "serato":
+1276:                        self._sync_serato_live_state()
+1369:                        self._jog_lsb[target_deck_cc] = cc_val
+1371:                        self._jog_msb[target_deck_cc] = cc_val
+1372:                        raw = (self._jog_msb[target_deck_cc] << 7) | self._jog_lsb[target_deck_cc]
+1373:                        prev = self._jog_last_raw.get(target_deck_cc)
+1374:                        self._jog_last_raw[target_deck_cc] = raw
+1375:                        if prev is not None and self._shift_held.get(target_deck_cc, False):
+1380:                                sec_per_tick = float(os.environ.get("NV2_SHIFT_JOG_SEC_PER_TICK", "0.025"))
+1416:                    self._shift_held[target_deck] = is_press
