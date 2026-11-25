@@ -4306,7 +4306,9 @@
   ];
 
   // web/js/shell/WorkspaceSlot.jsx
-  var { useRef: useRef6, memo } = React;
+  var { useRef: useRef6, memo, createContext, useContext } = React;
+  var WorkspaceActiveContext = createContext(true);
+  var useWorkspaceActive = () => useContext(WorkspaceActiveContext);
   var FrozenWorkspace = memo(
     ({ children }) => children,
     (prev, next) => !prev.isActive && !next.isActive
@@ -4322,7 +4324,7 @@
         className,
         "aria-hidden": !isActive
       },
-      /* @__PURE__ */ React.createElement(FrozenWorkspace, { isActive }, children)
+      /* @__PURE__ */ React.createElement(WorkspaceActiveContext.Provider, { value: isActive }, /* @__PURE__ */ React.createElement(FrozenWorkspace, { isActive }, children))
     );
   };
 
@@ -24760,6 +24762,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     activeCustomLibId = null,
     onSaveCustomLibraries = null
   }) => {
+    const isWorkspaceActive = useWorkspaceActive();
     const [useDemo, setUseDemo] = useState27(false);
     const activeTracks = rawTracks && rawTracks.length > 0 ? rawTracks : useDemo ? DEMO_MAP_TRACKS2 : [];
     const [fsBrowserOpen, setFsBrowserOpen] = useState27(false);
@@ -25150,6 +25153,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       nodesRef.current = updatedNodes;
     }, [activeTracks, projectionMode]);
     useEffect26(() => {
+      if (!isWorkspaceActive) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
       const ctx = canvas.getContext("2d");
@@ -25570,7 +25574,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         isRunning = false;
         if (animRef.current) cancelAnimationFrame(animRef.current);
       };
-    }, [projectionMode, colorMode, toolMode, hoveredTrack, selectedTrack, nowPlayingTrack, showHarmonicPaths, searchQuery, selectedKeyFilter, selectedMapTracks, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
+    }, [isWorkspaceActive, projectionMode, colorMode, toolMode, hoveredTrack, selectedTrack, nowPlayingTrack, showHarmonicPaths, searchQuery, selectedKeyFilter, selectedMapTracks, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
     const isPointInPoly = (px, py, poly) => {
       let inside = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -26870,18 +26874,20 @@ Respuesta: ${qa.a}`).join("\n\n"),
     showInlineHud = true
     // HUD integrado en la mesa central slim
   }) => {
+    const isWorkspaceActive = useWorkspaceActive();
     const [d1ActiveHito, setD1ActiveHito] = useState29(0);
     const [d2ActiveHito, setD2ActiveHito] = useState29(2);
     const [pflState, setPflState] = useState29({ ch1: false, ch2: true });
     const [currentBeat, setCurrentBeat] = useState29(1);
     useEffect28(() => {
+      if (!isWorkspaceActive) return;
       const bpm = Number((deck1 == null ? void 0 : deck1.bpm) || (deck2 == null ? void 0 : deck2.bpm) || 136);
       const beatMs = Math.round(60 / bpm * 1e3);
       const interval = setInterval(() => {
         setCurrentBeat((b) => b % 4 + 1);
       }, beatMs);
       return () => clearInterval(interval);
-    }, [deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
+    }, [isWorkspaceActive, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
     const hitosD1 = useMemo14(() => {
       if ((deck1 == null ? void 0 : deck1.cues) && deck1.cues.length >= 4) {
         return deck1.cues.map((c, i) => {
@@ -26933,7 +26939,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     }, [deck2 == null ? void 0 : deck2.play_progress, d2Duration]);
     useEffect28(() => {
-      if (!isAppOpen) return;
+      if (!isAppOpen || !isWorkspaceActive) return;
       const interval = setInterval(() => {
         if (deck1 == null ? void 0 : deck1.is_playing) {
           setD1PlayPos((p) => p + 1 > d1Duration ? 0 : p + 1);
@@ -26943,7 +26949,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       }, 1e3);
       return () => clearInterval(interval);
-    }, [isAppOpen, deck1 == null ? void 0 : deck1.is_playing, deck2 == null ? void 0 : deck2.is_playing, d1Duration, d2Duration]);
+    }, [isWorkspaceActive, isAppOpen, deck1 == null ? void 0 : deck1.is_playing, deck2 == null ? void 0 : deck2.is_playing, d1Duration, d2Duration]);
     const d1Bpm = Number(deck1 == null ? void 0 : deck1.bpm) || 136;
     const d2Bpm = Number(deck2 == null ? void 0 : deck2.bpm) || 136;
     const d1BarSec = 60 / d1Bpm * 4;
@@ -27726,6 +27732,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     })(), /* @__PURE__ */ React.createElement("div", { className: "mt-2 p-2 rounded-xl bg-black/50 border border-zinc-800/80 flex items-start gap-2" }, /* @__PURE__ */ React.createElement(Icons.MessageSquare, { size: 13, className: "inline-block text-emerald-400 shrink-0 mt-0.5" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "text-[8px] font-mono uppercase text-zinc-500 tracking-wider" }, "Comentario T\xE1ctico DJ (Tag ID3)"), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-[11px] text-zinc-200 whitespace-normal break-words leading-snug", title: deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b` }, deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b`))));
   };
   var CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
+    const isWorkspaceActive = useWorkspaceActive();
     const [state, setState] = useState30(DEFAULT_COPILOT_STATE);
     const [clock, setClock] = useState30("");
     const [latency, setLatency] = useState30(2);
@@ -27827,12 +27834,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     }, []);
     useEffect29(() => {
+      if (!isWorkspaceActive) return;
       const timer = setInterval(() => {
         const now = /* @__PURE__ */ new Date();
         setClock(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       }, 1e3);
       return () => clearInterval(timer);
-    }, []);
+    }, [isWorkspaceActive]);
     useEffect29(() => {
       let isMounted = true;
       let ws = null;
@@ -29149,8 +29157,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/app.jsx
-  var { useState: useState31, useEffect: useEffect30, useRef: useRef26, useMemo: useMemo16, useCallback: useCallback14, createContext, useContext } = React;
-  var PlayerContext = createContext({
+  var { useState: useState31, useEffect: useEffect30, useRef: useRef26, useMemo: useMemo16, useCallback: useCallback14, createContext: createContext2, useContext: useContext2 } = React;
+  var PlayerContext = createContext2({
     playProgressRef: { current: 0 },
     isPlaying: false,
     nowPlayingTrack: null
