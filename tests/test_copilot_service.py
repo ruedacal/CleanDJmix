@@ -193,13 +193,13 @@ def test_copilot_transport_and_midi_controls():
     engine._active_midi_port_name = "Numark NV II Control"
     class NumarkPlayMsg:
         type = "note_on"
-        channel = 0  # Deck 1
+        channel = 1  # Deck 1
         note = 4
         velocity = 127
 
     class NumarkCueMsg:
         type = "note_on"
-        channel = 0  # Deck 1
+        channel = 1  # Deck 1
         note = 1
         velocity = 127
 

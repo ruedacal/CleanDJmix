@@ -115,7 +115,7 @@ export const CopilotCenterMixer = memo(({
             return deck1.cues.map((c, i) => ({
                 id: c.id || (i + 1),
                 key: DEFAULT_HITOS_D1[i]?.key || 'intro',
-                label: c.name || DEFAULT_HITOS_D1[i]?.label || `CUE ${i + 1}`,
+                label: DEFAULT_HITOS_D1[i]?.label || c.name || `CUE ${i + 1}`,
                 time: c.time || DEFAULT_HITOS_D1[i]?.time || '00:00',
                 pos_sec: c.pos_sec !== undefined ? c.pos_sec : (DEFAULT_HITOS_D1[i]?.pos_sec || 0)
             }));
@@ -128,7 +128,7 @@ export const CopilotCenterMixer = memo(({
             return deck2.cues.map((c, i) => ({
                 id: c.id || (i + 1),
                 key: DEFAULT_HITOS_D2[i]?.key || 'intro',
-                label: c.name || DEFAULT_HITOS_D2[i]?.label || `CUE ${i + 1}`,
+                label: DEFAULT_HITOS_D2[i]?.label || c.name || `CUE ${i + 1}`,
                 time: c.time || DEFAULT_HITOS_D2[i]?.time || '00:00',
                 pos_sec: c.pos_sec !== undefined ? c.pos_sec : (DEFAULT_HITOS_D2[i]?.pos_sec || 0)
             }));
@@ -211,29 +211,31 @@ export const CopilotCenterMixer = memo(({
 
     const isCriticalAlert = d1IsAlert || d2IsAlert;
 
-    // Extracción de valores de EQ y faders desde state.mixer
-    const ch1Mix = mixer?.ch1 || {};
-    const ch2Mix = mixer?.ch2 || {};
+    // Extracción de valores reales de EQ y faders desde state.mixer (contrato deck_1 / deck_2)
+    const ch1Mix = mixer?.deck_1 || mixer?.ch1 || {};
+    const ch2Mix = mixer?.deck_2 || mixer?.ch2 || {};
 
-    const ch1Gain = ch1Mix.gain !== undefined ? ch1Mix.gain : 0.5;
-    const ch2Gain = ch2Mix.gain !== undefined ? ch2Mix.gain : 0.52;
+    const ch1Gain = ch1Mix.gain ?? 0.5;
+    const ch2Gain = ch2Mix.gain ?? 0.5;
 
-    const ch1Hi = ch1Mix.eq_high !== undefined ? ch1Mix.eq_high : 0.5;
-    const ch2Hi = ch2Mix.eq_high !== undefined ? ch2Mix.eq_high : 0.45;
+    const ch1Hi = ch1Mix.high ?? ch1Mix.eq_high ?? 0.5;
+    const ch2Hi = ch2Mix.high ?? ch2Mix.eq_high ?? 0.5;
 
-    const ch1Mid = ch1Mix.eq_mid !== undefined ? ch1Mix.eq_mid : 0.53;
-    const ch2Mid = ch2Mix.eq_mid !== undefined ? ch2Mix.eq_mid : 0.40;
+    const ch1Mid = ch1Mix.mid ?? ch1Mix.eq_mid ?? 0.5;
+    const ch2Mid = ch2Mix.mid ?? ch2Mix.eq_mid ?? 0.5;
 
-    const ch1Low = ch1Mix.eq_low !== undefined ? ch1Mix.eq_low : 0.5;
-    const ch2Low = ch2Mix.eq_low !== undefined ? ch2Mix.eq_low : (isCriticalAlert ? 0.20 : 0.38);
+    const ch1Low = ch1Mix.low ?? ch1Mix.eq_low ?? 0.5;
+    const ch2Low = ch2Mix.low ?? ch2Mix.eq_low ?? 0.5;
 
-    const ch1Fltr = ch1Mix.filter !== undefined ? ch1Mix.filter : 0.5;
-    const ch2Fltr = ch2Mix.filter !== undefined ? ch2Mix.filter : 0.58;
+    const ch1Fltr = ch1Mix.filter ?? 0.5;
+    const ch2Fltr = ch2Mix.filter ?? 0.5;
 
-    const ch1Fader = ch1Mix.fader !== undefined ? ch1Mix.fader : 0.88;
-    const ch2Fader = ch2Mix.fader !== undefined ? ch2Mix.fader : 0.42;
+    const ch1Fader = ch1Mix.volume ?? ch1Mix.fader ?? 1.0;
+    const ch2Fader = ch2Mix.volume ?? ch2Mix.fader ?? 1.0;
 
-    const crossfader = mixer?.crossfader !== undefined ? mixer.crossfader : 0.22;
+    const crossfader = mixer?.crossfader ?? 0.5;
+    const ch1VuLeds = Math.round(Math.min(1, Math.max(0, ch1Gain * (0.65 + 0.35 * ch1Fader))) * 10);
+    const ch2VuLeds = Math.round(Math.min(1, Math.max(0, ch2Gain * (0.65 + 0.35 * ch2Fader))) * 10);
     const auditScore = audit?.score_pct !== undefined ? audit.score_pct : 100;
 
     return (
@@ -268,94 +270,114 @@ export const CopilotCenterMixer = memo(({
             {showInlineHud && (
                 <div className="bw-dual-huds">
                     {/* HUD DECK 1 */}
-                    <div 
-                        className={`cue-hud bw-cue-hud d1-hud select-none ${d1IsAlert ? 'is-impact' : ''}`}
-                        role="status"
-                        aria-live="assertive"
-                    >
-                        <div className="cue-hud-ico bw-cue-hud-ico">
-                            {d1IsAlert ? (
-                                <svg viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21h14"/><path d="M12 2v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
-                            ) : (
-                                <svg viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
-                            )}
-                        </div>
-                        <div className="cue-hud-body bw-cue-hud-body">
-                            <div className="cue-hud-kicker bw-cue-hud-kicker">
-                                <span className="cue-hud-dot bw-cue-hud-dot" style={{ backgroundColor: '#00F0FF', boxShadow: '0 0 7px #00F0FF' }}></span>
-                                <span className="text-[#00F0FF] font-black mr-1">DK 1</span>
-                                <span>
-                                    {d1IsAlert 
-                                        ? (d1RemainingSec === 0 ? '¡IMPACTO AHORA! SOLTAR PISTA' : '¡ATENCIÓN! QUEDAN < 5 SEGUNDOS') 
-                                        : (d1IsPlaying ? `EN PLAY · PROXIMO: ${d1NextHito?.label || 'HITO'}` : 'EN CUE (PREPARADO)')}
-                                </span>
+                    {(() => {
+                        const d1HasTrack = Boolean(deck1?.title && String(deck1.title).trim());
+                        const d1AlertActive = d1HasTrack && d1IsAlert;
+                        return (
+                            <div 
+                                className={`cue-hud bw-cue-hud d1-hud select-none ${d1AlertActive ? 'is-impact' : ''} ${!d1HasTrack ? 'opacity-45 grayscale' : ''}`}
+                                role="status"
+                                aria-live="assertive"
+                            >
+                                <div className="cue-hud-ico bw-cue-hud-ico">
+                                    {d1AlertActive ? (
+                                        <svg viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21h14"/><path d="M12 2v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+                                    ) : (
+                                        <svg viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                                    )}
+                                </div>
+                                <div className="cue-hud-body bw-cue-hud-body">
+                                    <div className="cue-hud-kicker bw-cue-hud-kicker">
+                                        <span className="cue-hud-dot bw-cue-hud-dot" style={{ backgroundColor: d1HasTrack ? '#00F0FF' : '#52525b', boxShadow: d1HasTrack ? '0 0 7px #00F0FF' : 'none' }}></span>
+                                        <span className="text-[#00F0FF] font-black mr-1">DK 1</span>
+                                        <span>
+                                            {!d1HasTrack
+                                                ? 'VACÍO'
+                                                : d1AlertActive 
+                                                ? (d1RemainingSec === 0 ? '¡IMPACTO AHORA! SOLTAR PISTA' : '¡ATENCIÓN! QUEDAN < 5 SEGUNDOS') 
+                                                : (d1IsPlaying ? `EN PLAY · PROXIMO: ${d1NextHito?.label || 'HITO'}` : 'EN CUE (PREPARADO)')}
+                                        </span>
+                                    </div>
+                                    <div className="cue-hud-text bw-cue-hud-text truncate">
+                                        {!d1HasTrack
+                                            ? 'Sin pista cargada'
+                                            : d1AlertActive 
+                                            ? `PRIMER GOLPE (${d1NextHito?.label || 'INTRO'})` 
+                                            : (d1IsPlaying ? `Transición a ${d1NextHito?.label || 'Hito'} en ${d1RemainingBars} compases` : 'Listo para soltar en primer bombo')}
+                                    </div>
+                                    <div className="cue-hud-progress bw-cue-hud-progress">
+                                        <div 
+                                            className="cue-hud-progress-fill bw-cue-hud-progress-fill" 
+                                            style={{ width: `${d1HasTrack ? d1ProgressPct : 0}%` }}
+                                        ></div>
+                                    </div>
+                                </div>
+                                <div className="cue-hud-right bw-cue-hud-right">
+                                    <span className="cue-hud-timer bw-cue-hud-timer">
+                                        {d1HasTrack ? formatSec(d1RemainingSec) : '--:--'}
+                                    </span>
+                                    <span className="cue-hud-bar-pill bw-cue-hud-bar-pill">
+                                        {d1HasTrack ? `BAR ${d1RemainingBars}` : 'STANDBY'}
+                                    </span>
+                                </div>
                             </div>
-                            <div className="cue-hud-text bw-cue-hud-text truncate">
-                                {d1IsAlert 
-                                    ? `PRIMER GOLPE (${d1NextHito?.label || 'INTRO'})` 
-                                    : (d1IsPlaying ? `Transición a ${d1NextHito?.label || 'Hito'} en ${d1RemainingBars} compases` : 'Listo para soltar en primer bombo')}
-                            </div>
-                            <div className="cue-hud-progress bw-cue-hud-progress">
-                                <div 
-                                    className="cue-hud-progress-fill bw-cue-hud-progress-fill" 
-                                    style={{ width: `${d1ProgressPct}%` }}
-                                ></div>
-                            </div>
-                        </div>
-                        <div className="cue-hud-right bw-cue-hud-right">
-                            <span className="cue-hud-timer bw-cue-hud-timer">
-                                {formatSec(d1RemainingSec)}
-                            </span>
-                            <span className="cue-hud-bar-pill bw-cue-hud-bar-pill">
-                                BAR {d1RemainingBars}
-                            </span>
-                        </div>
-                    </div>
+                        );
+                    })()}
 
                     {/* HUD DECK 2 */}
-                    <div 
-                        className={`cue-hud bw-cue-hud d2-hud select-none ${d2IsAlert ? 'is-impact' : ''}`}
-                        role="status"
-                        aria-live="assertive"
-                    >
-                        <div className="cue-hud-ico bw-cue-hud-ico">
-                            {d2IsAlert ? (
-                                <svg viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21h14"/><path d="M12 2v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
-                            ) : (
-                                <svg viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
-                            )}
-                        </div>
-                        <div className="cue-hud-body bw-cue-hud-body">
-                            <div className="cue-hud-kicker bw-cue-hud-kicker">
-                                <span className="cue-hud-dot bw-cue-hud-dot" style={{ backgroundColor: '#818CF8', boxShadow: '0 0 7px #818CF8' }}></span>
-                                <span className="text-[#38BDF8] font-black mr-1">DK 2</span>
-                                <span>
-                                    {d2IsAlert 
-                                        ? (d2RemainingSec === 0 ? '¡IMPACTO AHORA! SOLTAR PISTA' : '¡ATENCIÓN! QUEDAN < 5 SEGUNDOS') 
-                                        : (d2IsPlaying ? `EN PLAY · PROXIMO: ${d2NextHito?.label || 'HITO'}` : 'EN CUE (PREPARADO)')}
-                                </span>
+                    {(() => {
+                        const d2HasTrack = Boolean(deck2?.title && String(deck2.title).trim());
+                        const d2AlertActive = d2HasTrack && d2IsAlert;
+                        return (
+                            <div 
+                                className={`cue-hud bw-cue-hud d2-hud select-none ${d2AlertActive ? 'is-impact' : ''} ${!d2HasTrack ? 'opacity-45 grayscale' : ''}`}
+                                role="status"
+                                aria-live="assertive"
+                            >
+                                <div className="cue-hud-ico bw-cue-hud-ico">
+                                    {d2AlertActive ? (
+                                        <svg viewBox="0 0 24 24"><path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21h14"/><path d="M12 2v2"/><path d="M4.93 4.93l1.41 1.41"/><path d="M19.07 4.93l-1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/></svg>
+                                    ) : (
+                                        <svg viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z"/><path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                                    )}
+                                </div>
+                                <div className="cue-hud-body bw-cue-hud-body">
+                                    <div className="cue-hud-kicker bw-cue-hud-kicker">
+                                        <span className="cue-hud-dot bw-cue-hud-dot" style={{ backgroundColor: d2HasTrack ? '#818CF8' : '#52525b', boxShadow: d2HasTrack ? '0 0 7px #818CF8' : 'none' }}></span>
+                                        <span className="text-[#38BDF8] font-black mr-1">DK 2</span>
+                                        <span>
+                                            {!d2HasTrack
+                                                ? 'VACÍO'
+                                                : d2AlertActive 
+                                                ? (d2RemainingSec === 0 ? '¡IMPACTO AHORA! SOLTAR PISTA' : '¡ATENCIÓN! QUEDAN < 5 SEGUNDOS') 
+                                                : (d2IsPlaying ? `EN PLAY · PROXIMO: ${d2NextHito?.label || 'HITO'}` : 'EN CUE (PREPARADO)')}
+                                        </span>
+                                    </div>
+                                    <div className="cue-hud-text bw-cue-hud-text truncate">
+                                        {!d2HasTrack
+                                            ? 'Sin pista cargada'
+                                            : d2AlertActive 
+                                            ? `PRIMER GOLPE (${d2NextHito?.label || 'INTRO'})` 
+                                            : (d2IsPlaying ? `Transición a ${d2NextHito?.label || 'Hito'} en ${d2RemainingBars} compases` : 'Listo para soltar en primer bombo')}
+                                    </div>
+                                    <div className="cue-hud-progress bw-cue-hud-progress">
+                                        <div 
+                                            className="cue-hud-progress-fill bw-cue-hud-progress-fill" 
+                                            style={{ width: `${d2HasTrack ? d2ProgressPct : 0}%` }}
+                                        ></div>
+                                    </div>
+                                </div>
+                                <div className="cue-hud-right bw-cue-hud-right">
+                                    <span className="cue-hud-timer bw-cue-hud-timer">
+                                        {d2HasTrack ? formatSec(d2RemainingSec) : '--:--'}
+                                    </span>
+                                    <span className="cue-hud-bar-pill bw-cue-hud-bar-pill">
+                                        {d2HasTrack ? `BAR ${d2RemainingBars}` : 'STANDBY'}
+                                    </span>
+                                </div>
                             </div>
-                            <div className="cue-hud-text bw-cue-hud-text truncate">
-                                {d2IsAlert 
-                                    ? `PRIMER GOLPE (${d2NextHito?.label || 'INTRO'})` 
-                                    : (d2IsPlaying ? `Transición a ${d2NextHito?.label || 'Hito'} en ${d2RemainingBars} compases` : 'Listo para soltar en primer bombo')}
-                            </div>
-                            <div className="cue-hud-progress bw-cue-hud-progress">
-                                <div 
-                                    className="cue-hud-progress-fill bw-cue-hud-progress-fill" 
-                                    style={{ width: `${d2ProgressPct}%` }}
-                                ></div>
-                            </div>
-                        </div>
-                        <div className="cue-hud-right bw-cue-hud-right">
-                            <span className="cue-hud-timer bw-cue-hud-timer">
-                                {formatSec(d2RemainingSec)}
-                            </span>
-                            <span className="cue-hud-bar-pill bw-cue-hud-bar-pill">
-                                BAR {d2RemainingBars}
-                            </span>
-                        </div>
-                    </div>
+                        );
+                    })()}
                 </div>
             )}
 
@@ -420,7 +442,7 @@ export const CopilotCenterMixer = memo(({
                         <div className="knob-cell bw-knob-cell">
                             <HardwareKnob value={ch1Hi} color="#00F0FF" label="CH1 High" />
                         </div>
-                        <div className="knob-lbl bw-knob-lbl">HI</div>
+                        <div className="knob-lbl bw-knob-lbl">TREBLE</div>
                         <div className="knob-cell bw-knob-cell">
                             <HardwareKnob value={ch2Hi} color="#38BDF8" label="CH2 High" />
                         </div>
@@ -442,7 +464,7 @@ export const CopilotCenterMixer = memo(({
                         <div className="knob-cell bw-knob-cell">
                             <HardwareKnob value={ch1Low} color="#00F0FF" label="CH1 Low" />
                         </div>
-                        <div className="knob-lbl bw-knob-lbl">LOW</div>
+                        <div className="knob-lbl bw-knob-lbl">BASS</div>
                         <div className="knob-cell bw-knob-cell">
                             <HardwareKnob 
                                 value={ch2Low} 
@@ -457,7 +479,7 @@ export const CopilotCenterMixer = memo(({
                         <div className="knob-cell bw-knob-cell">
                             <HardwareKnob value={ch1Fltr} color="#38BDF8" label="CH1 Filter" isFilter />
                         </div>
-                        <div className="knob-lbl fltr bw-knob-lbl fltr">FLTR</div>
+                        <div className="knob-lbl fltr bw-knob-lbl fltr">FILTER</div>
                         <div className="knob-cell bw-knob-cell">
                             <HardwareKnob value={ch2Fltr} color="#38BDF8" label="CH2 Filter" isFilter />
                         </div>
@@ -497,29 +519,21 @@ export const CopilotCenterMixer = memo(({
                         {/* Vúmetros estéreo de 10 segmentos LED */}
                         <div className="vu-bridge bw-vu-bridge">
                             <div className="vu-col bw-vu-col">
-                                <span className="vu-led bw-vu-led"></span>
-                                <span className="vu-led bw-vu-led"></span>
-                                <span className="vu-led on-amber bw-vu-led on-amber"></span>
-                                <span className="vu-led on-amber bw-vu-led on-amber"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                            </div>
+                                {Array.from({ length: 10 }, (_, i) => {
+                                    const levelFromBottom = 10 - i;
+                                    const isLit = levelFromBottom <= ch1VuLeds;
+                                    const colorCls = !isLit ? '' : (i < 3 ? 'on-amber bw-vu-led on-amber' : 'on-cyan bw-vu-led on-cyan');
+                                    return <span key={i} className={`vu-led bw-vu-led ${colorCls}`}></span>;
+                                })}
+</div>
                             <div className="vu-col bw-vu-col">
-                                <span className={`vu-led bw-vu-led ${isCriticalAlert ? 'on-red' : ''}`}></span>
-                                <span className="vu-led bw-vu-led"></span>
-                                <span className="vu-led on-amber bw-vu-led on-amber"></span>
-                                <span className="vu-led bw-vu-led"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                                <span className="vu-led on-cyan bw-vu-led on-cyan"></span>
-                            </div>
+                                {Array.from({ length: 10 }, (_, i) => {
+                                    const levelFromBottom = 10 - i;
+                                    const isLit = levelFromBottom <= ch2VuLeds;
+                                    const colorCls = !isLit ? '' : (i < 3 ? 'on-amber bw-vu-led on-amber' : 'on-cyan bw-vu-led on-cyan');
+                                    return <span key={i} className={`vu-led bw-vu-led ${colorCls}`}></span>;
+                                })}
+</div>
                         </div>
 
                         <div className="fader-unit bw-fader-unit">
@@ -593,14 +607,7 @@ export const CopilotCenterMixer = memo(({
 
             </div>
 
-            {/* 4. FOOTER DE MESA CENTRAL */}
-            <div className="mx-footer bw-mx-footer select-none">
-                <span>LOW SWAP: ARMED</span>
-                <span>·</span>
-                <span className="mx-status-label bw-mx-status-label">
-                    {isCriticalAlert ? 'ALERTA < 5S' : `AUDIT: ${auditScore}%`}
-                </span>
-            </div>
+
         </div>
     );
 });

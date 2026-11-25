@@ -36,11 +36,115 @@ CAMELOT_PALETTE = {
 }
 
 # Mapa verificado por captura CoreMIDI real sobre Numark NV II (NV mkII Control)
-NV2_CHANNEL_TO_DECK: Dict[int, int] = {0: 1, 1: 2, 2: 3, 3: 4}
+NV2_CHANNEL_TO_DECK: Dict[int, int] = {1: 1, 2: 2, 3: 3, 4: 4}
 NV2_NOTE_CUE: int = 32           # 0x20
 NV2_NOTE_PLAY: int = 33          # 0x21
 NV2_HOT_CUE_BASE_NOTE: int = 71  # 0x47 (Pads 1..8 -> notas 71..78)
 NV2_HOT_CUE_COUNT: int = 8
+
+
+
+def _extract_3band_ratios(resolved_path: Optional[str]) -> Optional[Tuple[float, float, float]]:
+    if not resolved_path:
+        return None
+    try:
+        cached = waveform_3band_extractor.get_waveform(resolved_path, block=False)
+        if not cached or not isinstance(cached, dict):
+            return None
+
+        def _sum_arr(val) -> float:
+            if val is None:
+                return 0.0
+            if isinstance(val, str):
+                import base64
+                return float(sum(base64.b64decode(val)))
+            if isinstance(val, (bytes, bytearray)):
+                return float(sum(val))
+            if isinstance(val, (list, tuple)):
+                return float(sum(float(x) for x in val if isinstance(x, (int, float))))
+            return 0.0
+
+        low_sum = mid_sum = high_sum = 0.0
+
+        # Caso 1: Arrays separados (low/mid/high, lows/mids/highs, l/m/h, bass/mid/high)
+        for lk, mk, hk in (
+            ("low", "mid", "high"),
+            ("lows", "mids", "highs"),
+            ("l", "m", "h"),
+            ("bass", "mid", "treble"),
+            ("peaks_low", "peaks_mid", "peaks_high"),
+        ):
+            if lk in cached and mk in cached and hk in cached:
+                low_sum = _sum_arr(cached.get(lk))
+                mid_sum = _sum_arr(cached.get(mk))
+                high_sum = _sum_arr(cached.get(hk))
+                break
+
+        # Caso 2: Array o buffer intercalado ("bands" o "peaks")
+        if (low_sum + mid_sum + high_sum) <= 0.0:
+            bands = cached.get("bands") or cached.get("peaks")
+            if isinstance(bands, str):
+                import base64
+                raw = base64.b64decode(bands)
+                low_sum, mid_sum, high_sum = float(sum(raw[0::3])), float(sum(raw[1::3])), float(sum(raw[2::3]))
+            elif isinstance(bands, (bytes, bytearray)):
+                low_sum, mid_sum, high_sum = float(sum(bands[0::3])), float(sum(bands[1::3])), float(sum(bands[2::3]))
+            elif isinstance(bands, list) and bands:
+                if isinstance(bands[0], (list, tuple)) and len(bands[0]) >= 3:
+                    low_sum = float(sum(float(b[0]) for b in bands))
+                    mid_sum = float(sum(float(b[1]) for b in bands))
+                    high_sum = float(sum(float(b[2]) for b in bands))
+                elif isinstance(bands[0], dict):
+                    low_sum = float(sum(float(b.get("low", b.get("l", 0))) for b in bands))
+                    mid_sum = float(sum(float(b.get("mid", b.get("m", 0))) for b in bands))
+                    high_sum = float(sum(float(b.get("high", b.get("h", 0))) for b in bands))
+                elif isinstance(bands[0], (int, float)):
+                    low_sum = float(sum(bands[0::3]))
+                    mid_sum = float(sum(bands[1::3]))
+                    high_sum = float(sum(bands[2::3]))
+
+        total = low_sum + mid_sum + high_sum
+        if total <= 0.0:
+            return None
+
+        low_pct = round((low_sum / total) * 100.0, 1)
+        mid_pct = round((mid_sum / total) * 100.0, 1)
+        high_pct = round(max(0.0, 100.0 - low_pct - mid_pct), 1)
+        return (low_pct, mid_pct, high_pct)
+    except Exception:
+        return None
+
+
+def _estimate_3band_ratios(deck: Any) -> Tuple[float, float, float]:
+    """Perfil espectral 3-Band de respaldo para pistas de streaming sin archivo local."""
+    low_lvl = float(getattr(deck, "low_energy_level", 0.0) or 0.0)
+    if low_lvl > 0.05:
+        low_pct = round(max(12.0, min(65.0, low_lvl * 100.0)), 1)
+    else:
+        genre = str(getattr(deck, "genre", "") or "").lower()
+        bpm = float(getattr(deck, "bpm", 0.0) or 0.0)
+        title = str(getattr(deck, "title", "") or "")
+        jitter = ((sum(ord(c) for c in title) % 7) - 3) * 0.8
+        if any(g in genre for g in ("hard", "industrial", "schranz", "acid")):
+            base_low = 43.0
+        elif "techno" in genre:
+            base_low = 40.0
+        elif any(g in genre for g in ("house", "minimal", "groove")):
+            base_low = 37.0
+        elif any(g in genre for g in ("trance", "progressive", "melodic")):
+            base_low = 33.0
+        elif bpm >= 134:
+            base_low = 41.0
+        elif bpm >= 120:
+            base_low = 36.0
+        else:
+            base_low = 32.0
+        low_pct = round(max(18.0, min(55.0, base_low + jitter)), 1)
+
+    rem = max(0.0, 100.0 - low_pct)
+    mid_pct = round(rem * 0.62, 1)
+    high_pct = round(max(0.0, 100.0 - low_pct - mid_pct), 1)
+    return (low_pct, mid_pct, high_pct)
 
 
 class CopilotEngine:
@@ -655,6 +759,7 @@ class CopilotEngine:
 
     def cue_deck(self, deck_id: Any) -> Dict[str, Any]:
         """Detiene y posiciona el deck en el punto Cue de Serato (exactamente como Serato DJ Pro)."""
+        if self.state.decks.get(deck_id): self.state.decks[deck_id]._virtual_elapsed_sec = None
         with self._lock:
             try:
                 target_id = int(deck_id)
@@ -690,6 +795,7 @@ class CopilotEngine:
 
     def _handle_nv2_hot_cue_press(self, deck_id: int, cue_index: int) -> None:
         """Gestiona pulsación de Pad Hot Cue 1..8 con paridad exacta respecto a Serato DJ Pro."""
+        if self.state.decks.get(deck_id): self.state.decks[deck_id]._virtual_elapsed_sec = None
         with self._lock:
             d = self.state.decks.get(deck_id)
             if not d or not d.title or d.bpm <= 0 or not d.hot_cues:
@@ -811,7 +917,8 @@ class CopilotEngine:
         try:
             import sqlite3
 
-            conn = sqlite3.connect(f"file:{serato_db}?mode=ro", uri=True, timeout=0.5)
+            conn = sqlite3.connect(f"file:{serato_db}?mode=ro", uri=True, timeout=1.5)
+            conn.execute("PRAGMA busy_timeout = 1500;")
             cur = conn.cursor()
 
             cur.execute("SELECT id FROM history_session WHERE end_time = -1 ORDER BY id DESC LIMIT 1;")
@@ -869,13 +976,14 @@ class CopilotEngine:
                         if is_new_track:
                             _now_wall = time.time()
                             _was_playing_near_end = bool(
-                                d.title and d.is_playing and d.duration_sec > 0 and d.remaining_sec <= 22.0
+                                d.title and d.is_playing and d.duration_sec > 0 and d.remaining_sec <= 35.0
                             )
                             _ended_naturally_recently = (
                                 (_now_wall - float(getattr(d, "_natural_end_ts", 0.0))) <= 15.0
                             )
                             _is_autoplay_handoff = _was_playing_near_end or _ended_naturally_recently
                             d._natural_end_ts = 0.0
+                            d._virtual_elapsed_sec = None
                             d.title = t["title"]
                             d.artist = t["artist"]
                             d.bpm = t["bpm"]
@@ -904,15 +1012,17 @@ class CopilotEngine:
 
                             cue_sec = self._get_primary_cue_sec(d)
 
-                            if _is_autoplay_handoff:
-                                _lag_sec = max(0.0, min(15.0, time.time() - float(t["start_time"])))
-                                _start_pos = min(dur, _lag_sec)
+                            _elapsed_from_serato = max(0.0, time.time() - float(t["start_time"]))
+                            _already_playing_in_serato = bool(t["played"] == 1 and 0.0 < _elapsed_from_serato < dur)
+
+                            if _is_autoplay_handoff or _already_playing_in_serato:
+                                _start_pos = min(dur, _elapsed_from_serato) if _already_playing_in_serato else min(dur, max(0.0, min(15.0, _elapsed_from_serato)))
                                 d.is_playing = True
                                 d._anchor_perf_ts = time.perf_counter()
                                 d._anchor_elapsed_sec = _start_pos
                                 d.elapsed_sec = _start_pos
                                 d.remaining_sec = max(0.0, dur - _start_pos)
-                                d.status = "REPRODUCIENDO (AUTOPLAY)"
+                                d.status = "REPRODUCIENDO (AUTOPLAY)" if _is_autoplay_handoff else "REPRODUCIENDO (SERATO)"
                             else:
                                 # Carga manual: arrancar posicionado en CUE 1 sin extrapolar
                                 d.is_playing = False
@@ -922,9 +1032,20 @@ class CopilotEngine:
                                 d.status = "CUE (PREPARADO)"
                             self._sync_deck_metrics(d)
                         else:
-                            # SQLite nunca fuerza is_playing=True; solo actualiza estado informativo
+                            _prev_played = int(getattr(d, "_last_serato_played", 0) or 0)
+                            if _prev_played == 0 and t["played"] == 1 and not d.is_playing and not getattr(d, "_manual_transport_override", False):
+                                _start_pos = min(dur, max(0.0, time.time() - float(t["start_time"])))
+                                d.is_playing = True
+                                d._anchor_perf_ts = time.perf_counter()
+                                d._anchor_elapsed_sec = _start_pos
+                                d.elapsed_sec = _start_pos
+                                d.remaining_sec = max(0.0, dur - _start_pos)
+                                d.status = "REPRODUCIENDO (SERATO)"
+                                self._sync_deck_metrics(d)
                             d._last_serato_played = t["played"]
                     else:
+                        if d.title and d.is_playing and d.duration_sec > 0 and d.remaining_sec <= 35.0:
+                            d._natural_end_ts = time.time()
                         d.title = ""
                         d.artist = ""
                         d.bpm = 0.0
@@ -1104,6 +1225,12 @@ class CopilotEngine:
             "cover_url": artwork_uri,
             "tactical_comment": tactical_comment,
             "low_energy_level": deck.low_energy_level,
+            **(lambda _r: {
+                "low_ratio": _r[0],
+                "mid_ratio": _r[1],
+                "high_ratio": _r[2],
+            })(_extract_3band_ratios(self._resolve_audio_path(filepath or getattr(deck, '_filepath', '')) if (filepath or getattr(deck, '_filepath', '')) else None) or _estimate_3band_ratios(deck)),
+            "lufs": round(float(getattr(deck, "lufs", None) if getattr(deck, "lufs", None) is not None else deck.lufs_short_term), 1),
             "lufs_momentary": deck.lufs_momentary,
             "lufs_short_term": deck.lufs_short_term
         }
@@ -1381,7 +1508,12 @@ class CopilotEngine:
                                 with self._lock:
                                     d = self.state.decks.get(target_deck_cc)
                                     if d and d.title and d.duration_sec > 0:
-                                        new_pos = max(0.0, min(d.duration_sec, d.elapsed_sec + (delta * sec_per_tick)))
+                                        base_pos = getattr(d, "_virtual_elapsed_sec", None)
+                                        if base_pos is None or (d.elapsed_sec > 0.0 and abs(base_pos - d.elapsed_sec) > 0.25):
+                                            base_pos = d.elapsed_sec
+                                        raw_pos = max(-60.0, min(d.duration_sec, base_pos + (delta * sec_per_tick)))
+                                        d._virtual_elapsed_sec = raw_pos
+                                        new_pos = max(0.0, raw_pos)
                                         d.elapsed_sec = new_pos
                                         d._anchor_elapsed_sec = new_pos
                                         if d.is_playing:
@@ -1414,6 +1546,8 @@ class CopilotEngine:
                     print(f"[COPILOT-MIDI] deck={target_deck} {msg_type} ch={channel} note={note} vel={val}", flush=True)
                 if note == 13:
                     self._shift_held[target_deck] = is_press
+                    if is_press:
+                        self._jog_last_raw[target_deck] = None
                     return
                 now = time.perf_counter()
 
@@ -1425,6 +1559,7 @@ class CopilotEngine:
                     if now - self._last_midi_trigger.get(k, 0.0) < 0.06:
                         return
                     self._last_midi_trigger[k] = now
+                    if self.state.decks.get(target_deck): self.state.decks[target_deck]._virtual_elapsed_sec = None
                     self.toggle_deck_play(target_deck)
                     return
 
