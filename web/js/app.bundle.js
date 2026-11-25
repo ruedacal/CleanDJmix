@@ -2227,12 +2227,12 @@
      * Orquesta la subida asíncrona del búfer FLAC al microservicio GPU Cloud.
      * No bloquea el hilo de renderizado (UI), aplica AbortController con timeout de 8s.
      */
-    async rescueTrack(request) {
+    async rescueTrack(request2) {
       var _a;
       const startTime = Date.now();
       this.isRescuing = true;
-      this.emitProgress("UPLOADING", `Preparando payload FLAC para rescate neuronal GPU (Motivo: ${request.reason})...`);
-      let flacBytes = request.flacBuffer;
+      this.emitProgress("UPLOADING", `Preparando payload FLAC para rescate neuronal GPU (Motivo: ${request2.reason})...`);
+      let flacBytes = request2.flacBuffer;
       if (!flacBytes || flacBytes.byteLength === 0) {
         flacBytes = _Phase2RescueClient.retrieveNativeFlacBuffer();
       }
@@ -2245,7 +2245,7 @@
           state: "UNIDENTIFIED_ID",
           match: null,
           latencyMs: Date.now() - startTime,
-          reason: request.reason,
+          reason: request2.reason,
           errorMessage: msg,
           diagnosticLog: `[Phase2RescueClient] Buffer FLAC vac\xEDo. Estado final marcado como UNIDENTIFIED_ID.`
         };
@@ -2259,19 +2259,19 @@
         const blobBytes = flacBytes.buffer.slice(flacBytes.byteOffset, flacBytes.byteOffset + flacBytes.byteLength);
         const flacBlob = new Blob([blobBytes], { type: "audio/flac" });
         formData.append("audio", flacBlob, "escalation_rescue.flac");
-        formData.append("reason", request.reason);
-        formData.append("rho", request.rho.toString());
-        formData.append("environment", request.environment);
-        formData.append("timestamp", (request.timestampQueryMs || Date.now()).toString());
-        if (request.candidateHint) {
-          formData.append("candidate_hint", JSON.stringify(request.candidateHint));
+        formData.append("reason", request2.reason);
+        formData.append("rho", request2.rho.toString());
+        formData.append("environment", request2.environment);
+        formData.append("timestamp", (request2.timestampQueryMs || Date.now()).toString());
+        if (request2.candidateHint) {
+          formData.append("candidate_hint", JSON.stringify(request2.candidateHint));
         }
         this.emitProgress("PROCESSING_GPU", `Audio FLAC transmitido (${(flacBytes.byteLength / 1024).toFixed(1)} KB). Inferencia Conformer + Source Separation en ejecuci\xF3n...`);
         const response = await fetch(this.rescueEndpoint, {
           method: "POST",
           headers: {
             "X-Client-Platform": "BeatWave-Hybrid-Phase2",
-            "X-Escalation-Reason": request.reason
+            "X-Escalation-Reason": request2.reason
           },
           body: formData,
           signal: controller.signal
@@ -2288,7 +2288,7 @@
             state: "UNIDENTIFIED_ID",
             match: null,
             latencyMs: elapsed,
-            reason: request.reason,
+            reason: request2.reason,
             errorMessage: msg,
             diagnosticLog: `[Phase2RescueClient] Error HTTP ${response.status} tras ${elapsed} ms. Marcado UNIDENTIFIED_ID.`
           };
@@ -2315,7 +2315,7 @@
             state: "RESCUED_MATCH",
             match,
             latencyMs: elapsed,
-            reason: request.reason,
+            reason: request2.reason,
             diagnosticLog: `[Phase2RescueClient] Coincidencia neuronal verificada: ${match.artist} - ${match.title} en ${elapsed} ms.`
           };
         }
@@ -2327,7 +2327,7 @@
           state: "UNIDENTIFIED_ID",
           match: null,
           latencyMs: elapsed,
-          reason: request.reason,
+          reason: request2.reason,
           errorMessage: notFoundMsg,
           diagnosticLog: `[Phase2RescueClient] ANN Search no arroj\xF3 vecinos cercanos suficientes. Marcado definitivamente como UNIDENTIFIED_ID.`
         };
@@ -2344,7 +2344,7 @@
           state: "UNIDENTIFIED_ID",
           match: null,
           latencyMs: elapsed,
-          reason: request.reason,
+          reason: request2.reason,
           errorMessage: errDescription,
           diagnosticLog: `[Phase2RescueClient] ${errDescription}. Pista marcada definitivamente como UNIDENTIFIED_ID.`
         };
@@ -4328,6 +4328,49 @@
     );
   };
 
+  // web/js/services/apiClient.js
+  var DEFAULT_TIMEOUT_MS = 3e4;
+  async function request(url, { method = "GET", body = void 0, timeoutMs = DEFAULT_TIMEOUT_MS, signal = void 0 } = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const onAbort = () => controller.abort();
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
+      const headers = { Accept: "application/json" };
+      if (body !== void 0 && !isFormData) {
+        headers["Content-Type"] = "application/json";
+      }
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: body === void 0 ? void 0 : isFormData ? body : JSON.stringify(body),
+        signal: controller.signal
+      });
+      const contentType = res.headers.get("content-type") || "";
+      const payload = contentType.includes("application/json") ? await res.json() : await res.text();
+      if (!res.ok) {
+        const msg = payload && (payload.detail || payload.error || payload.message) || `HTTP ${res.status}`;
+        throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+      }
+      return payload;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener("abort", onAbort);
+    }
+  }
+  var apiClient = {
+    get: (url, opts = {}) => request(url, { ...opts, method: "GET" }),
+    post: (url, body, opts = {}) => request(url, { ...opts, method: "POST", body }),
+    rpc: async (methodName, ...args) => {
+      const data = await request(`/api/rpc/${encodeURIComponent(methodName)}`, {
+        method: "POST",
+        body: { args }
+      });
+      return data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
+    }
+  };
+
   // web/js/waveforms/waveformUtils.js
   var parseDurationMs = (dur) => {
     if (!dur || typeof dur !== "string") return 3e5;
@@ -6137,9 +6180,9 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         }
       } catch (_) {
       }
-      if (window.eel && window.eel.listar_subcarpetas_sistema) {
+      if (true) {
         try {
-          const res = await window.eel.listar_subcarpetas_sistema(path)();
+          const res = await apiClient.rpc("listar_subcarpetas_sistema", path);
           if (res && (res.folders || res.files || res.current)) return res;
         } catch (_) {
         }
@@ -7813,8 +7856,8 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
       setLoading(true);
       setStatusMsg("Analizando biblioteca en busca de duplicados y calculando \xEDndice de calidad ac\xFAstica...");
       try {
-        if (window.eel && window.eel.detectar_duplicados_biblioteca) {
-          const res = await window.eel.detectar_duplicados_biblioteca(tracks, protect)();
+        if (true) {
+          const res = await apiClient.rpc("detectar_duplicados_biblioteca", tracks, protect);
           setDupData(res);
           const initialSel = {};
           if (res && res.grupos) {
@@ -7886,8 +7929,8 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
       setDeleting(true);
       setStatusMsg(`Eliminando ${pathsToDelete.length} archivos duplicados del disco...`);
       try {
-        if (window.eel && window.eel.eliminar_pistas_duplicadas) {
-          const res = await window.eel.eliminar_pistas_duplicadas(pathsToDelete)();
+        if (true) {
+          const res = await apiClient.rpc("eliminar_pistas_duplicadas", pathsToDelete);
           if (res && res.status === "ok") {
             alert(`\u2713 Se eliminaron ${res.eliminados || pathsToDelete.length} pistas duplicadas con \xE9xito.`);
             if (onDuplicatesDeleted) {
@@ -10589,9 +10632,9 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       var _a, _b;
       setLoading(true);
       let res = null;
-      if (window.eel && window.eel.listar_subcarpetas_sistema) {
+      if (true) {
         try {
-          res = await window.eel.listar_subcarpetas_sistema(targetPath)();
+          res = await apiClient.rpc("listar_subcarpetas_sistema", targetPath);
         } catch (err) {
           console.warn("[UNIFIED MODAL] Fallo llamada Eel, recurriendo a HTTP:", err);
         }
@@ -10620,8 +10663,8 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const handleAbrirFinder = async () => {
       try {
         let res = null;
-        if (window.eel && window.eel.seleccionar_carpeta_dialogo) {
-          res = await window.eel.seleccionar_carpeta_dialogo()();
+        if (true) {
+          res = await apiClient.rpc("seleccionar_carpeta_dialogo");
         } else {
           const resp = await fetch("/api/seleccionar_carpeta_dialogo");
           if (resp.ok) res = await resp.json();
@@ -22608,8 +22651,8 @@ ${text}`);
     const fetchTrends = async () => {
       try {
         setLoading(true);
-        if (window.eel && window.eel.obtener_tendencias_web) {
-          const res = await window.eel.obtener_tendencias_web()();
+        if (true) {
+          const res = await apiClient.rpc("obtener_tendencias_web");
           if (res && res.items) setTrendsData(res);
         } else {
           const resp = await fetch("/api/trends");
@@ -22630,8 +22673,8 @@ ${text}`);
     const handleRunCrawler = async () => {
       setIsCrawling(true);
       try {
-        if (window.eel && window.eel.ejecutar_crawler_tendencias) {
-          const res = await window.eel.ejecutar_crawler_tendencias()();
+        if (true) {
+          const res = await apiClient.rpc("ejecutar_crawler_tendencias");
           if (res && res.items) setTrendsData(res);
         } else {
           const resp = await fetch("/api/trends/crawl", { method: "POST" });
@@ -26258,8 +26301,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const fetchKnowledge = async () => {
       try {
         setLoading(true);
-        if (window.eel && window.eel.obtener_recursos_conocimiento) {
-          const res = await window.eel.obtener_recursos_conocimiento()();
+        if (true) {
+          const res = await apiClient.rpc("obtener_recursos_conocimiento");
           if (res) setKnowledgeData(res);
         } else {
           const resp = await fetch("/api/knowledge");
