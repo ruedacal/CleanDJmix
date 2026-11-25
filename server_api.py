@@ -329,7 +329,31 @@ async def handle_rpc(method_name: str, payload: RpcPayload):
 @lru_cache(maxsize=512)
 def _cached_extract_cover(path: str, mtime_ns: int):
     try:
-        data = MediaService.extract_embedded_cover(path)
+        import base64
+        from mutagen import File as MutagenFile
+        from mutagen.flac import Picture
+
+        audio = MutagenFile(path)
+        if audio is None:
+            return (None, None)
+
+        data = None
+        if hasattr(audio, "pictures") and audio.pictures:
+            data = audio.pictures[0].data
+        elif getattr(audio, "tags", None):
+            tags = audio.tags
+            for k in list(tags.keys()):
+                if str(k).startswith("APIC"):
+                    frame = tags[k]
+                    data = getattr(frame, "data", None)
+                    if data:
+                        break
+            if not data and "covr" in tags and tags["covr"]:
+                data = bytes(tags["covr"][0])
+            if not data and "metadata_block_picture" in tags and tags["metadata_block_picture"]:
+                pic = Picture(base64.b64decode(tags["metadata_block_picture"][0]))
+                data = pic.data
+
         if data:
             mime = "image/jpeg" if data.startswith(b'\xff\xd8') else "image/png"
             return (data, mime)
@@ -357,7 +381,7 @@ def get_cover(request: Request, path: str = Query(...)):
     data, mime = _cached_extract_cover(path, st.st_mtime_ns)
     if data:
         return Response(content=data, media_type=mime, headers=headers)
-    return Response(status_code=204, headers={"Cache-Control": "public, max-age=3600"})
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/stream_audio")
