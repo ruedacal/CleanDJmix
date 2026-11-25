@@ -27352,20 +27352,18 @@ Respuesta: ${qa.a}`).join("\n\n"),
     showInlineHud = true
     // HUD integrado en la mesa central slim
   }) => {
-    const isWorkspaceActive = useWorkspaceActive();
     const [d1ActiveHito, setD1ActiveHito] = useState30(0);
     const [d2ActiveHito, setD2ActiveHito] = useState30(2);
     const [pflState, setPflState] = useState30({ ch1: false, ch2: true });
     const [currentBeat, setCurrentBeat] = useState30(1);
     useEffect30(() => {
-      if (!isWorkspaceActive) return;
       const bpm = Number((deck1 == null ? void 0 : deck1.bpm) || (deck2 == null ? void 0 : deck2.bpm) || 136);
       const beatMs = Math.round(60 / bpm * 1e3);
       const interval = setInterval(() => {
         setCurrentBeat((b) => b % 4 + 1);
       }, beatMs);
       return () => clearInterval(interval);
-    }, [isWorkspaceActive, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
+    }, [deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
     const hitosD1 = useMemo14(() => {
       if ((deck1 == null ? void 0 : deck1.cues) && deck1.cues.length >= 4) {
         return deck1.cues.map((c, i) => {
@@ -27417,7 +27415,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     }, [deck2 == null ? void 0 : deck2.play_progress, d2Duration]);
     useEffect30(() => {
-      if (!isAppOpen || !isWorkspaceActive) return;
+      if (!isAppOpen) return;
       const interval = setInterval(() => {
         if (deck1 == null ? void 0 : deck1.is_playing) {
           setD1PlayPos((p) => p + 1 > d1Duration ? 0 : p + 1);
@@ -27427,7 +27425,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       }, 1e3);
       return () => clearInterval(interval);
-    }, [isWorkspaceActive, isAppOpen, deck1 == null ? void 0 : deck1.is_playing, deck2 == null ? void 0 : deck2.is_playing, d1Duration, d2Duration]);
+    }, [isAppOpen, deck1 == null ? void 0 : deck1.is_playing, deck2 == null ? void 0 : deck2.is_playing, d1Duration, d2Duration]);
     const d1Bpm = Number(deck1 == null ? void 0 : deck1.bpm) || 136;
     const d2Bpm = Number(deck2 == null ? void 0 : deck2.bpm) || 136;
     const d1BarSec = 60 / d1Bpm * 4;
