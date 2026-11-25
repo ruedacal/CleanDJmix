@@ -976,58 +976,6 @@
       return null;
     }
   }
-  var RotaryKnob = ({ label, value = 0, min = -24, max = 6, defaultValue = 0, onChange, color = "#06b6d4" }) => {
-    const normalized = Math.max(0, Math.min(1, (value - min) / (max - min)));
-    const angle = -135 + normalized * 270;
-    const handlePointerDown = (e) => {
-      e.preventDefault();
-      const startY = e.clientY || e.touches && e.touches[0].clientY || 0;
-      const startVal = value;
-      const onPointerMove = (me) => {
-        const currentY = me.clientY || me.touches && me.touches[0].clientY || 0;
-        const deltaY = startY - currentY;
-        const range = max - min;
-        const step = deltaY * (range / 120);
-        const newVal = Math.min(max, Math.max(min, Math.round((startVal + step) * 10) / 10));
-        if (onChange) onChange(newVal);
-      };
-      const onPointerUp = () => {
-        window.removeEventListener("mousemove", onPointerMove);
-        window.removeEventListener("mouseup", onPointerUp);
-        window.removeEventListener("touchmove", onPointerMove);
-        window.removeEventListener("touchend", onPointerUp);
-      };
-      window.addEventListener("mousemove", onPointerMove);
-      window.addEventListener("mouseup", onPointerUp);
-      window.addEventListener("touchmove", onPointerMove);
-      window.addEventListener("touchend", onPointerUp);
-    };
-    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center gap-1 select-none" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono font-bold text-gray-400 tracking-wider uppercase" }, label), /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        onMouseDown: handlePointerDown,
-        onTouchStart: handlePointerDown,
-        onDoubleClick: () => onChange && onChange(defaultValue),
-        className: "w-10 h-10 rounded-full bg-gradient-to-b from-[#181826] to-[#0c0c14] border-2 border-djzinc-700 hover:border-gray-400 relative cursor-ns-resize shadow-[inset_0_2px_4px_rgba(0,0,0,0.8),0_2px_6px_rgba(0,0,0,0.6)] flex items-center justify-center group active:scale-95 transition-transform",
-        title: `${label}: ${value > 0 ? "+" : ""}${value.toFixed(1)} dB (Doble clic para 0dB)`
-      },
-      /* @__PURE__ */ React.createElement(
-        "div",
-        {
-          className: "absolute w-full h-full rounded-full pointer-events-none",
-          style: { transform: `rotate(${angle}deg)` }
-        },
-        /* @__PURE__ */ React.createElement(
-          "div",
-          {
-            className: "w-1 h-3 rounded-full mx-auto mt-0.5 shadow-sm",
-            style: { backgroundColor: color, boxShadow: `0 0 8px ${color}` }
-          }
-        )
-      ),
-      /* @__PURE__ */ React.createElement("div", { className: "w-4 h-4 rounded-full bg-[#1e1e2c] border border-djzinc-600 pointer-events-none flex items-center justify-center shadow-inner" }, /* @__PURE__ */ React.createElement("div", { className: "w-1 h-1 rounded-full bg-djzinc-500" }))
-    ), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono text-gray-300 font-extrabold" }, value > 0 ? `+${value.toFixed(1)}` : value.toFixed(1), " ", /* @__PURE__ */ React.createElement("span", { className: "text-[7.5px] text-gray-500 font-normal" }, "dB")));
-  };
   var BeatWaveLogoBadge = ({ size = "sm", className = "" }) => {
     return /* @__PURE__ */ React.createElement(
       "div",
@@ -4813,17 +4761,58 @@
     return [maxL / 255, maxM / 255, maxH / 255];
   }
   var CopilotSeratoWaveform2 = ({
-    deck = {},
+    deck: rawDeck = null,
     side = "1",
     antiMuddy = null,
     partnerDeck = null,
-    isCompact = false
+    isCompact = false,
+    track = null,
+    cues: externalCues = null,
+    duration = null,
+    playProgress = null,
+    isCurrentPlaying = null,
+    onSeekTrack = null,
+    onSelectCue = null,
+    zoom: externalZoom = null
   }) => {
     var _a, _b, _c, _d;
+    const deck = useMemo(() => {
+      if (rawDeck && Object.keys(rawDeck).length > 0) return rawDeck;
+      if (!track) return {};
+      let durSec2 = parseFloat(track.duration_sec || track.durationSec || 0) || 0;
+      if (!durSec2) {
+        const durStr = String(duration || track.duration || "05:00");
+        const parts = durStr.split(":").map(Number);
+        if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
+          durSec2 = parts[0] * 60 + parts[1];
+        } else {
+          durSec2 = 300;
+        }
+      }
+      const resolvedCues = Array.isArray(externalCues) ? externalCues : Array.isArray(track.cues) ? track.cues : [];
+      return {
+        title: track.title || track.t || track.filename || "Track",
+        artist: track.artist || track.a || "",
+        bpm: parseFloat(track.bpm || track.b) || 128,
+        duration_sec: durSec2,
+        filepath: track.path || track.filepath || track.file_path || track.f || "",
+        file_path: track.path || track.filepath || track.file_path || track.f || "",
+        play_progress: typeof playProgress === "number" && !isNaN(playProgress) ? playProgress : 0,
+        is_playing: Boolean(isCurrentPlaying),
+        first_downbeat_ms: parseFloat(track.first_downbeat_ms) || 0,
+        cues: resolvedCues,
+        hot_cues: resolvedCues,
+        milestones: resolvedCues,
+        status: isCurrentPlaying ? "PLAYING" : "LOADED"
+      };
+    }, [rawDeck, track, externalCues, duration, playProgress, isCurrentPlaying]);
     const canvasRef = useRef8(null);
     const minimapRef = useRef8(null);
     const minimapCacheRef = useRef8(null);
     const [zoom, setZoom] = useState5(4);
+    useEffect8(() => {
+      if (typeof externalZoom === "number" && externalZoom > 0) setZoom(externalZoom);
+    }, [externalZoom]);
     const [showTacticalAids, setShowTacticalAids] = useState5(true);
     const [hoveredMilestone, setHoveredMilestone] = useState5(null);
     const [hdWave, setHdWave] = useState5(null);
@@ -5650,6 +5639,7 @@
     const [editingFolderId, setEditingFolderId] = useState7(null);
     const [editingFolderName, setEditingFolderName] = useState7("");
     const [draggedFolderId, setDraggedFolderId] = useState7(null);
+    const [collapsedTrackFolders, setCollapsedTrackFolders] = useState7({});
     const [lastClickedRowIdx, setLastClickedRowIdx] = useState7(null);
     const [activeLibId, setActiveLibId] = useState7(activeLibraryId || libraries2[0] && libraries2[0].id || "lib_default");
     const [libNameInput, setLibNameInput] = useState7("");
@@ -6585,7 +6575,19 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
               className: `p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${isSelected ? "text-white shadow-md" : "text-gray-300 hover:border-zinc-600"}`,
               title: "Arrastra pistas (o varias con Shift/Cmd) aqu\xED, arrastra sobre otra carpeta para anidar o Shift+arrastra para reordenar"
             },
-            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 15, className: `shrink-0 ${isDropOver || isSelected ? "text-cyan-400" : "text-cyan-500/70"}` }), /* @__PURE__ */ React.createElement("div", { className: "truncate flex-1", onDoubleClick: (e) => {
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(
+              "button",
+              {
+                type: "button",
+                onClick: (e) => {
+                  e.stopPropagation();
+                  setCollapsedTrackFolders((prev) => ({ ...prev, [fld.id]: !prev[fld.id] }));
+                },
+                className: "w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-cyan-500/20 text-[11px] font-mono text-cyan-400 border border-zinc-700/70 shrink-0 cursor-pointer transition-colors",
+                title: collapsedTrackFolders[fld.id] ? "Desplegar pistas" : "Ocultar pistas"
+              },
+              collapsedTrackFolders[fld.id] ? "\u25B8" : "\u25BE"
+            ), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 15, className: `shrink-0 ${isDropOver || isSelected ? "text-cyan-400" : "text-cyan-500/70"}` }), /* @__PURE__ */ React.createElement("div", { className: "truncate flex-1", onDoubleClick: (e) => {
               e.stopPropagation();
               setEditingFolderId(fld.id);
               setEditingFolderName(fld.name || "");
@@ -6659,7 +6661,47 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
               },
               /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" })
             ))
-          ), subs.map((sub) => renderFolderNode(sub, depth + 1)));
+          ), !collapsedTrackFolders[fld.id] && /* @__PURE__ */ React.createElement("div", { className: "ml-3 pl-2 border-l border-zinc-800/90 space-y-1 py-1" }, (fld.tracks || []).length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "px-2 py-1 text-[10px] font-mono text-gray-500 italic" }, "Carpeta vac\xEDa") : (fld.tracks || []).map((trk, tIdx) => {
+            var _a3;
+            const coverUrl = getValidCover(
+              trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}` : trk.f ? `/cover?path=${encodeURIComponent(trk.f)}` : null)
+            );
+            return /* @__PURE__ */ React.createElement(
+              "div",
+              {
+                key: (_a3 = trk.id) != null ? _a3 : `${fld.id}_tr_${tIdx}`,
+                draggable: true,
+                onDragStart: (e) => {
+                  e.stopPropagation();
+                  const payload = JSON.stringify(trk);
+                  e.dataTransfer.setData("text/plain", payload);
+                  e.dataTransfer.setData("application/json", payload);
+                  e.dataTransfer.effectAllowed = "copyMove";
+                },
+                onClick: (e) => {
+                  e.stopPropagation();
+                  setSelectedFolderId(fld.id);
+                  if (typeof setSelectedTrack === "function") setSelectedTrack(trk.id);
+                  if (typeof onPlayTrack === "function") onPlayTrack(trk, 0, false);
+                },
+                className: "px-2 py-1 rounded-lg bg-[#0d0d16] hover:bg-djcyan-950/40 border border-zinc-800/70 hover:border-cyan-500/50 flex items-center gap-2 cursor-grab active:cursor-grabbing transition-colors",
+                title: "Arrastra esta pista a otra carpeta o haz clic para seleccionarla"
+              },
+              /* @__PURE__ */ React.createElement(
+                "img",
+                {
+                  src: coverUrl,
+                  alt: "Cover",
+                  onError: (e) => {
+                    e.target.onerror = null;
+                    e.target.src = DEFAULT_VINYL_SVG2;
+                  },
+                  className: "w-7 h-7 rounded object-cover border border-djzinc-750 shrink-0 bg-black pointer-events-none"
+                }
+              ),
+              /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 pointer-events-none" }, /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-bold text-white truncate leading-tight" }, trk.title || trk.t || trk.filename || "Sin t\xEDtulo"), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-gray-400 truncate leading-tight mt-0.5" }, trk.artist || trk.a || "Artista Desconocido"))
+            );
+          })), subs.map((sub) => renderFolderNode(sub, depth + 1)));
         };
         return renderFolderNode(f, 0);
       })),
@@ -15398,8 +15440,238 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ));
   };
 
+  // web/js/shell/CollectionTreeSidebar.jsx
+  var { useState: useState19, useMemo: useMemo6 } = React;
+  var getTrackKey = (trk) => {
+    var _a, _b, _c, _d, _e, _f;
+    return String((_f = (_e = (_d = (_c = (_b = (_a = trk == null ? void 0 : trk.id) != null ? _a : trk == null ? void 0 : trk.path) != null ? _b : trk == null ? void 0 : trk.filepath) != null ? _c : trk == null ? void 0 : trk.file_path) != null ? _d : trk == null ? void 0 : trk.f) != null ? _e : trk == null ? void 0 : trk.filename) != null ? _f : "");
+  };
+  var countTracksRecursive = (folders = []) => folders.reduce((acc, f) => {
+    const own = Array.isArray(f.tracks) ? f.tracks.length : 0;
+    const sub = Array.isArray(f.subfolders) ? countTracksRecursive(f.subfolders) : 0;
+    return acc + own + sub;
+  }, 0);
+  var moveTrackInTree = (folders, sourceFolderId2, targetFolderId2, trackObj) => {
+    const tKey = getTrackKey(trackObj);
+    const updateNode = (node) => {
+      let nextTracks = Array.isArray(node.tracks) ? [...node.tracks] : [];
+      if (sourceFolderId2 && String(node.id) === String(sourceFolderId2) && String(sourceFolderId2) !== String(targetFolderId2)) {
+        nextTracks = nextTracks.filter((t) => getTrackKey(t) !== tKey);
+      }
+      if (String(node.id) === String(targetFolderId2)) {
+        if (!nextTracks.some((t) => getTrackKey(t) === tKey)) {
+          nextTracks.push(trackObj);
+        }
+      }
+      const nextSubs = Array.isArray(node.subfolders) ? node.subfolders.map(updateNode) : node.subfolders;
+      return { ...node, tracks: nextTracks, ...nextSubs !== void 0 ? { subfolders: nextSubs } : {} };
+    };
+    return (folders || []).map(updateNode);
+  };
+  var CollectionTreeSidebar = ({
+    tracks = [],
+    customLibraries = [],
+    activeCustomLibId = null,
+    onSaveCustomLibraries = null,
+    selectedTrackId = null,
+    onSelectTrack,
+    title = "Colecci\xF3n",
+    onExploreFolder = null,
+    className = "w-72"
+  }) => {
+    const [search, setSearch] = useState19("");
+    const [collapsedFolders, setCollapsedFolders] = useState19({});
+    const [dragOverFolderId, setDragOverFolderId] = useState19(null);
+    const activeLib = useMemo6(() => {
+      if (!Array.isArray(customLibraries) || customLibraries.length === 0) return null;
+      return customLibraries.find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries[0];
+    }, [customLibraries, activeCustomLibId]);
+    const { rootFolders, totalTracksCount, isLibraryBacked } = useMemo6(() => {
+      if (activeLib && Array.isArray(activeLib.folders) && activeLib.folders.length > 0) {
+        return {
+          rootFolders: activeLib.folders,
+          totalTracksCount: countTracksRecursive(activeLib.folders),
+          isLibraryBacked: true
+        };
+      }
+      const map = /* @__PURE__ */ new Map();
+      (tracks || []).forEach((trk) => {
+        const rawPath = String(trk.path || trk.filepath || trk.file_path || trk.f || "");
+        let folderLabel = trk.folder || trk.crate || "";
+        if (!folderLabel && rawPath) {
+          const normalized = rawPath.replace(/\\/g, "/");
+          const parts = normalized.split("/").filter(Boolean);
+          if (parts.length >= 3) {
+            folderLabel = `${parts[parts.length - 3]} / ${parts[parts.length - 2]}`;
+          } else if (parts.length === 2) {
+            folderLabel = parts[0];
+          }
+        }
+        if (!folderLabel) folderLabel = trk.genre || "Colecci\xF3n General";
+        if (!map.has(folderLabel)) map.set(folderLabel, []);
+        map.get(folderLabel).push(trk);
+      });
+      const fallbackFolders = Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0])).map(([name, items], idx) => ({
+        id: `fs_${idx}_${name}`,
+        name,
+        tracks: items,
+        subfolders: []
+      }));
+      return {
+        rootFolders: fallbackFolders,
+        totalTracksCount: (tracks || []).length,
+        isLibraryBacked: false
+      };
+    }, [activeLib, tracks]);
+    const toggleFolder = (folderId) => {
+      setCollapsedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }));
+    };
+    const handleDropTrackOnFolder = (e, targetFolderId2) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setDragOverFolderId(null);
+      if (!isLibraryBacked || !activeLib || typeof onSaveCustomLibraries !== "function") return;
+      try {
+        const raw = e.dataTransfer.getData("application/json") || e.dataTransfer.getData("text/plain");
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const trackObj = (parsed == null ? void 0 : parsed.track) ? parsed.track : parsed;
+        const sourceFolderId2 = (parsed == null ? void 0 : parsed.sourceFolderId) || null;
+        if (!trackObj || typeof trackObj !== "object") return;
+        const updatedLibs = customLibraries.map((lib) => {
+          if (String(lib.id) !== String(activeLib.id)) return lib;
+          return {
+            ...lib,
+            folders: moveTrackInTree(lib.folders, sourceFolderId2, targetFolderId2, trackObj)
+          };
+        });
+        onSaveCustomLibraries(updatedLibs, activeLib.id);
+      } catch (_) {
+      }
+    };
+    const q = search.trim().toLowerCase();
+    const renderFolderNode = (fld, depth = 0) => {
+      const folderName = String(fld.name || fld.title || "Carpeta");
+      const rawItems = Array.isArray(fld.tracks) ? fld.tracks : [];
+      const subs = Array.isArray(fld.subfolders) ? fld.subfolders : [];
+      const filteredItems = q ? rawItems.filter((trk) => {
+        const t = String(trk.title || trk.t || trk.filename || "").toLowerCase();
+        const a = String(trk.artist || trk.a || "").toLowerCase();
+        return t.includes(q) || a.includes(q) || folderName.toLowerCase().includes(q);
+      }) : rawItems;
+      const renderedSubs = subs.map((sub) => renderFolderNode(sub, depth + 1)).filter(Boolean);
+      if (q && filteredItems.length === 0 && renderedSubs.length === 0 && !folderName.toLowerCase().includes(q)) {
+        return null;
+      }
+      const isCollapsed = Boolean(collapsedFolders[fld.id]);
+      const isDropOver = dragOverFolderId === fld.id;
+      return /* @__PURE__ */ React.createElement("div", { key: fld.id, className: depth > 0 ? "ml-2.5 pl-2 border-l border-cyan-500/25 space-y-1 mt-1" : "space-y-1" }, /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          onDragOver: (e) => {
+            if (!isLibraryBacked) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (dragOverFolderId !== fld.id) setDragOverFolderId(fld.id);
+          },
+          onDragLeave: (e) => {
+            if (e.currentTarget.contains(e.relatedTarget)) return;
+            setDragOverFolderId(null);
+          },
+          onDrop: (e) => handleDropTrackOnFolder(e, fld.id),
+          className: `rounded-lg border overflow-hidden transition-colors ${isDropOver ? "border-cyan-400 bg-cyan-950/30 shadow-[0_0_12px_rgba(6,182,212,0.35)]" : "border-djzinc-800/70 bg-[#0b0b12]"}`
+        },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            onClick: () => toggleFolder(fld.id),
+            className: "w-full px-2 py-1.5 flex items-center justify-between gap-1.5 bg-[#10101a] hover:bg-[#151524] cursor-pointer transition-colors"
+          },
+          /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: (e) => {
+                e.stopPropagation();
+                toggleFolder(fld.id);
+              },
+              className: "w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-cyan-500/20 text-[11px] font-mono text-cyan-400 border border-zinc-700/70 shrink-0 cursor-pointer transition-colors",
+              title: isCollapsed ? "Desplegar pistas" : "Ocultar pistas"
+            },
+            isCollapsed ? "\u25B8" : "\u25BE"
+          ), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 13, className: `shrink-0 ${isDropOver ? "text-cyan-300" : "text-amber-400/90"}` }), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono font-bold text-gray-200 truncate", title: folderName }, folderName)),
+          /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono text-gray-500 shrink-0" }, rawItems.length)
+        ),
+        !isCollapsed && /* @__PURE__ */ React.createElement("div", { className: "divide-y divide-djzinc-800/50" }, filteredItems.length === 0 ? renderedSubs.length === 0 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-1.5 text-[10px] font-mono text-gray-600 italic" }, "Carpeta vac\xEDa") : filteredItems.map((trk, idx) => {
+          var _a;
+          const isSel = selectedTrackId !== null && String(selectedTrackId) === String(trk.id);
+          const coverUrl = getValidCover(
+            trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}` : trk.f ? `/cover?path=${encodeURIComponent(trk.f)}` : null)
+          );
+          return /* @__PURE__ */ React.createElement(
+            "div",
+            {
+              key: (_a = trk.id) != null ? _a : `${fld.id}_${idx}`,
+              draggable: isLibraryBacked && typeof onSaveCustomLibraries === "function",
+              onDragStart: (e) => {
+                e.stopPropagation();
+                const payload = JSON.stringify({ track: trk, sourceFolderId: fld.id });
+                e.dataTransfer.setData("application/json", payload);
+                e.dataTransfer.setData("text/plain", JSON.stringify(trk));
+                e.dataTransfer.effectAllowed = "copyMove";
+              },
+              onClick: () => onSelectTrack && onSelectTrack(trk),
+              className: `w-full px-2 py-1.5 flex items-center gap-2 text-left transition-colors ${isLibraryBacked && typeof onSaveCustomLibraries === "function" ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${isSel ? "bg-djcyan-950/50 border-l-2 border-l-djcyan-400" : "hover:bg-djzinc-900/70 border-l-2 border-l-transparent"}`,
+              title: isLibraryBacked ? "Clic para cargar \xB7 Arrastra a otra carpeta para mover" : "Clic para cargar pista"
+            },
+            /* @__PURE__ */ React.createElement(
+              "img",
+              {
+                src: coverUrl,
+                alt: "Cover",
+                onError: (e) => {
+                  e.target.onerror = null;
+                  e.target.src = DEFAULT_VINYL_SVG2;
+                },
+                className: "w-8 h-8 rounded object-cover border border-djzinc-750 shrink-0 bg-black pointer-events-none"
+              }
+            ),
+            /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 pointer-events-none" }, /* @__PURE__ */ React.createElement("div", { className: `text-[11px] font-bold truncate leading-tight ${isSel ? "text-djcyan-300" : "text-white"}` }, trk.title || trk.t || trk.filename || "Sin t\xEDtulo"), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-gray-400 truncate leading-tight mt-0.5" }, trk.artist || trk.a || "Artista Desconocido"))
+          );
+        }))
+      ), !isCollapsed && renderedSubs.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, renderedSubs));
+    };
+    return /* @__PURE__ */ React.createElement("aside", { className: `${className} shrink-0 border-r border-djzinc-800 bg-[#09090f] flex flex-col min-h-0 overflow-hidden select-none` }, /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-djzinc-800 bg-[#0c0c14] flex items-center justify-between gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "text-djcyan-400 shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-black uppercase tracking-wider text-white truncate", title: (activeLib == null ? void 0 : activeLib.name) || title }, (activeLib == null ? void 0 : activeLib.name) || title), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] font-mono text-djcyan-300 font-bold shrink-0" }, totalTracksCount)), onExploreFolder && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: onExploreFolder,
+        className: "p-1 rounded bg-djzinc-900 hover:bg-djzinc-800 text-gray-400 hover:text-djcyan-300 border border-djzinc-750 cursor-pointer transition-colors shrink-0",
+        title: "Cargar o cambiar carpeta"
+      },
+      /* @__PURE__ */ React.createElement(Icons.Plus, { size: 12 })
+    )), /* @__PURE__ */ React.createElement("div", { className: "p-2 border-b border-djzinc-800/80 bg-[#08080e] shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "relative" }, /* @__PURE__ */ React.createElement(Icons.Search, { size: 12, className: "absolute left-2.5 top-2 text-gray-500 pointer-events-none" }), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "text",
+        value: search,
+        onChange: (e) => setSearch(e.target.value),
+        placeholder: "Filtrar carpeta, t\xEDtulo o autor...",
+        className: "w-full pl-7 pr-6 py-1 bg-[#11111a] border border-djzinc-800 rounded-lg text-[11px] font-mono text-gray-200 placeholder-gray-500 outline-none focus:border-djcyan-500/60"
+      }
+    ), search && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => setSearch(""),
+        className: "absolute right-2 top-1.5 text-gray-500 hover:text-white cursor-pointer"
+      },
+      /* @__PURE__ */ React.createElement(Icons.Close, { size: 11 })
+    ))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 overflow-y-auto p-1.5 space-y-1" }, rootFolders.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-8 px-3 text-center text-[11px] font-mono text-gray-500" }, "Sin pistas en la colecci\xF3n") : rootFolders.map((fld) => renderFolderNode(fld, 0))));
+  };
+
   // web/js/workspaces/HotCuesWorkspace.jsx
-  var { useState: useState19, useEffect: useEffect20, useRef: useRef16, useCallback: useCallback7, useMemo: useMemo6 } = React;
+  var { useState: useState20, useEffect: useEffect20, useRef: useRef16, useCallback: useCallback7, useMemo: useMemo7 } = React;
   var HotCuesWorkspace = ({
     tracks = [],
     setTracks,
@@ -15424,11 +15696,39 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     activeCustomLibId = null,
     onSaveCustomLibraries = null
   }) => {
-    const [studioMode, setStudioMode] = useState19(propsStudioMode || "cues");
+    var _a;
+    const [studioMode, setStudioMode] = useState20(propsStudioMode || "cues");
     useEffect20(() => {
       if (propsStudioMode) setStudioMode(propsStudioMode);
     }, [propsStudioMode]);
-    const [tapTimes, setTapTimes] = useState19([]);
+    const [tapTimes, setTapTimes] = useState20([]);
+    const autoLoadedColRef = useRef16(false);
+    useEffect20(() => {
+      var _a2;
+      if (autoLoadedColRef.current) return;
+      if (tracks && tracks.length > 0) {
+        autoLoadedColRef.current = true;
+        return;
+      }
+      const activeLib = (customLibraries || []).find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries && customLibraries[0];
+      if (!activeLib || !Array.isArray(activeLib.folders)) return;
+      const colTracks = [];
+      const seen = /* @__PURE__ */ new Set();
+      activeLib.folders.forEach((f) => {
+        (f.tracks || []).forEach((tr) => {
+          const key = tr.path || tr.filepath || tr.f || tr.id;
+          if (!seen.has(key)) {
+            seen.add(key);
+            colTracks.push(tr);
+          }
+        });
+      });
+      if (colTracks.length > 0 && setTracks) {
+        autoLoadedColRef.current = true;
+        setTracks(colTracks);
+        if (setSelectedTrack) setSelectedTrack(((_a2 = colTracks[0]) == null ? void 0 : _a2.id) || null);
+      }
+    }, [customLibraries, activeCustomLibId, tracks]);
     const currentTrack = tracks && tracks.length > 0 ? tracks.find((t2) => String(t2.id) === String(selectedTrack)) || tracks[0] : null;
     const audioDurMs = audioRef && audioRef.current && audioRef.current.duration && !isNaN(audioRef.current.duration) && audioRef.current.duration > 0.5 ? Math.round(audioRef.current.duration * 1e3) : null;
     const durMs = audioDurMs || parseDurationMs((currentTrack == null ? void 0 : currentTrack.duration) || "05:00");
@@ -15450,33 +15750,33 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         setSelectedTrack(remaining.length > 0 ? remaining[0].id : null);
       }
     };
-    const [zoom, setZoom] = useState19(4);
-    const [snapToGrid, setSnapToGrid] = useState19(true);
-    const [showBeatgrid, setShowBeatgrid] = useState19(true);
-    const [followPlayhead, setFollowPlayhead] = useState19(true);
-    const [selectedCueId, setSelectedCueId] = useState19(1);
-    const [isRegeneratingMood, setIsRegeneratingMood] = useState19(false);
-    const [saveStatus, setSaveStatus] = useState19("");
-    const [isSavingBatch, setIsSavingBatch] = useState19(false);
-    const [filterQuery, setFilterQuery] = useState19("");
-    const [fsBrowserOpen, setFsBrowserOpen] = useState19(false);
-    const [carpetasSistema, setCarpetasSistema] = useState19([]);
-    const [rutaNavegacion, setRutaNavegacion] = useState19(currentFolder || "");
-    const [isLoadingDir, setIsLoadingDir] = useState19(false);
-    const [showTrackListDrawer, setShowTrackListDrawer] = useState19(false);
-    const [pitchPercent, setPitchPercent] = useState19(0);
-    const [pitchRange, setPitchRange] = useState19(8);
-    const [eqBass, setEqBass] = useState19(0);
-    const [eqMid, setEqMid] = useState19(0);
-    const [eqTreble, setEqTreble] = useState19(0);
-    const [mobileDeckMode, setMobileDeckMode] = useState19("pads");
-    const [autoMappingStatus, setAutoMappingStatus] = useState19("");
-    const [cuesVersionMode, setCuesVersionMode] = useState19("estandar");
-    const [cuesEstandar, setCuesEstandar] = useState19(null);
-    const [cuesAcustico, setCuesAcustico] = useState19(null);
-    const [isLoadingComparative, setIsLoadingComparative] = useState19(false);
-    const [showDiferenciasModal, setShowDiferenciasModal] = useState19(false);
-    const [diferenciasData, setDiferenciasData] = useState19(null);
+    const [zoom, setZoom] = useState20(4);
+    const [snapToGrid, setSnapToGrid] = useState20(true);
+    const [showBeatgrid, setShowBeatgrid] = useState20(true);
+    const [followPlayhead, setFollowPlayhead] = useState20(true);
+    const [selectedCueId, setSelectedCueId] = useState20(1);
+    const [isRegeneratingMood, setIsRegeneratingMood] = useState20(false);
+    const [saveStatus, setSaveStatus] = useState20("");
+    const [isSavingBatch, setIsSavingBatch] = useState20(false);
+    const [filterQuery, setFilterQuery] = useState20("");
+    const [fsBrowserOpen, setFsBrowserOpen] = useState20(false);
+    const [carpetasSistema, setCarpetasSistema] = useState20([]);
+    const [rutaNavegacion, setRutaNavegacion] = useState20(currentFolder || "");
+    const [isLoadingDir, setIsLoadingDir] = useState20(false);
+    const [showTrackListDrawer, setShowTrackListDrawer] = useState20(false);
+    const [pitchPercent, setPitchPercent] = useState20(0);
+    const [pitchRange, setPitchRange] = useState20(8);
+    const [eqBass, setEqBass] = useState20(0);
+    const [eqMid, setEqMid] = useState20(0);
+    const [eqTreble, setEqTreble] = useState20(0);
+    const [mobileDeckMode, setMobileDeckMode] = useState20("pads");
+    const [autoMappingStatus, setAutoMappingStatus] = useState20("");
+    const [cuesVersionMode, setCuesVersionMode] = useState20("estandar");
+    const [cuesEstandar, setCuesEstandar] = useState20(null);
+    const [cuesAcustico, setCuesAcustico] = useState20(null);
+    const [isLoadingComparative, setIsLoadingComparative] = useState20(false);
+    const [showDiferenciasModal, setShowDiferenciasModal] = useState20(false);
+    const [diferenciasData, setDiferenciasData] = useState20(null);
     const handleCargarComparativa = async (targetMode = "comparativa") => {
       if (!currentTrack) return;
       setIsLoadingComparative(true);
@@ -15803,9 +16103,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       };
     });
     const currentCue = activeCues.find((c) => (c.id !== void 0 ? c.id : 1) === selectedCueId) || activeCues[0] || {};
-    const [cueNameInput, setCueNameInput] = useState19(currentCue.name || "");
-    const [cueTimeInput, setCueTimeInput] = useState19(currentCue.time || "00:00.00");
-    const [tacticalComment, setTacticalComment] = useState19((currentTrack == null ? void 0 : currentTrack.comment) || "");
+    const [cueNameInput, setCueNameInput] = useState20(currentCue.name || "");
+    const [cueTimeInput, setCueTimeInput] = useState20(currentCue.time || "00:00.00");
+    const [tacticalComment, setTacticalComment] = useState20((currentTrack == null ? void 0 : currentTrack.comment) || "");
     useEffect20(() => {
       if (currentTrack) {
         setTacticalComment(currentTrack.comment || "");
@@ -16118,7 +16418,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }
     };
     const handleCargarColeccionGuardada = (targetLibId = null) => {
-      var _a;
+      var _a2;
       const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
       const seenKeys = /* @__PURE__ */ new Set();
@@ -16135,7 +16435,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }
       if (colTracks.length > 0) {
         if (setTracks) setTracks(colTracks);
-        if (setSelectedTrack) setSelectedTrack(((_a = colTracks[0]) == null ? void 0 : _a.id) || null);
+        if (setSelectedTrack) setSelectedTrack(((_a2 = colTracks[0]) == null ? void 0 : _a2.id) || null);
         setSaveStatus(lang === "en" ? `\u2713 Loaded ${colTracks.length} tracks from Colecci\xF3n` : `\u2713 Colecci\xF3n cargada (${colTracks.length} pistas)`);
       } else {
         setSaveStatus(lang === "en" ? "Your saved Colecci\xF3n is empty." : "Tu Colecci\xF3n guardada est\xE1 vac\xEDa.");
@@ -16250,34 +16550,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         title: "Recargar directorio actual"
       },
       /* @__PURE__ */ React.createElement(Icons.Refresh, { size: 14, className: "inline-block align-[-2px]" })
-    )), /* @__PURE__ */ React.createElement("div", { className: "w-full md:flex-1 md:min-w-0 md:max-w-xl flex items-center gap-2" }, filteredTracks && filteredTracks.length > 0 ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 min-w-0" }, /* @__PURE__ */ React.createElement(
-      "select",
-      {
-        value: currentTrack ? String(currentTrack.id) : "",
-        onChange: (e) => {
-          const targetId = e.target.value;
-          setSelectedTrack(targetId);
-          const found = tracks.find((t2) => String(t2.id) === String(targetId));
-          if (found && onPlayTrack) {
-            onPlayTrack(found, 0, false);
-          }
-        },
-        className: "w-full bg-djzinc-900 border border-djzinc-750 text-white text-xs font-mono rounded-lg px-2.5 py-1.5 outline-none focus:border-djcyan-500 cursor-pointer truncate shadow-sm",
-        title: "Selecciona la pista para editar sus Hot Cues"
-      },
-      filteredTracks.map((trk, idx) => /* @__PURE__ */ React.createElement("option", { key: trk.id, value: trk.id }, idx + 1, ". ", trk.artist || trk.a || "Artista", " - ", trk.title || trk.t || trk.filename, " (", trk.bpm || trk.b || "--", " BPM \u2022 ", trk.key || trk.k || "--", ")"))
-    )), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setShowTrackListDrawer((prev) => !prev),
-        className: `px-2.5 sm:px-3 py-1.5 text-xs font-mono font-bold rounded-lg border transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow ${showTrackListDrawer ? "bg-djcyan-500 text-black border-djcyan-400 font-black shadow-[0_0_10px_rgba(6,182,212,0.4)]" : "bg-djzinc-900 text-gray-300 border-djzinc-750 hover:bg-djzinc-850 hover:text-white"}`,
-        title: "Ver o esconder la tabla completa de pistas de la carpeta"
-      },
-      /* @__PURE__ */ React.createElement(Icons.Copy, { size: 14, className: "inline-block align-[-2px]" }),
-      /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, showTrackListDrawer ? "Ocultar Lista" : `Ver Lista (${filteredTracks.length})`),
-      /* @__PURE__ */ React.createElement("span", { className: "sm:hidden" }, filteredTracks.length)
-    ), /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("div", { className: "w-full md:flex-1 md:min-w-0 md:max-w-xl flex items-center gap-2" }, filteredTracks && filteredTracks.length > 0 ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16325,7 +16598,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         className: "px-2.5 py-1 bg-djzinc-800 hover:bg-djzinc-750 text-djcyan-400 border border-djcyan-500/40 font-mono font-bold text-xs rounded-lg shadow-sm cursor-pointer transition-all active:scale-95 flex items-center gap-1 shrink-0",
         title: "Auto-mapear los 8 pads con la Plantilla Club Extended"
       },
-      /* @__PURE__ */ React.createElement(Icons.Zap, { size: 14, className: "inline-block align-[-2px]" }),
+      /* @__PURE__ */ React.createElement(Icons.Zap, { size: 11, className: "inline-block align-[-1px]" }),
       /* @__PURE__ */ React.createElement("span", null, "Auto-Cues Club")
     ), saveStatus && /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono font-bold text-djcyan-400 animate-pulse bg-djcyan-950/80 px-2 py-0.5 rounded border border-djcyan-700/60 shadow shrink-0" }, saveStatus)), /* @__PURE__ */ React.createElement("div", { className: "hidden md:flex items-center gap-2 shrink-0" }, saveStatus && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-bold text-djcyan-400 animate-pulse bg-djcyan-950/80 px-2.5 py-1 rounded border border-djcyan-700/60 shadow" }, saveStatus), /* @__PURE__ */ React.createElement(
       "button",
@@ -16348,81 +16621,26 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       },
       /* @__PURE__ */ React.createElement(Icons.Package, { size: 14, className: "inline-block align-[-2px]" }),
       /* @__PURE__ */ React.createElement("span", null, t("save_all_disk") || "Guardar Lote")
-    ))), showTrackListDrawer && filteredTracks && filteredTracks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "bg-[#08080d] border-b border-djzinc-800 p-4 shadow-2xl animate-fadeIn max-h-72 overflow-hidden flex flex-col shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pb-2 mb-2 border-b border-djzinc-800/80" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 14, className: "inline-block align-[-2px]" }), /* @__PURE__ */ React.createElement("h3", { className: "text-xs font-bold text-white font-mono uppercase tracking-wider" }, "Pistas en Carpeta: ", filteredTracks.length, " archivos")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
-      "input",
+    ))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex overflow-hidden" }, /* @__PURE__ */ React.createElement(
+      CollectionTreeSidebar,
       {
-        type: "text",
-        value: filterQuery,
-        onChange: (e) => setFilterQuery(e.target.value),
-        placeholder: "Filtrar por t\xEDtulo, artista, BPM...",
-        className: "w-56 bg-djzinc-900 border border-djzinc-750 rounded-lg px-2.5 py-1 text-xs text-gray-200 outline-none font-mono placeholder-gray-500"
-      }
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setShowTrackListDrawer(false),
-        className: "text-gray-400 hover:text-white text-xs font-mono px-2 py-1 bg-djzinc-900 rounded border border-djzinc-750 cursor-pointer"
-      },
-      /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }),
-      " Cerrar"
-    ))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto custom-scrollbar divide-y divide-djzinc-850/60 pr-1" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left text-xs font-mono" }, /* @__PURE__ */ React.createElement("thead", null, /* @__PURE__ */ React.createElement("tr", { className: "text-gray-500 border-b border-djzinc-800 text-[10px] uppercase" }, /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-10" }, "#"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-12" }, "Cover"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2" }, "T\xEDtulo / Artista"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-24 text-center" }, t("th_genre") || "G\xE9nero"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-28 text-center" }, t("th_subgenre") || "Subg\xE9nero"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-20" }, "BPM"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-16" }, "Tono"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-20" }, "Duraci\xF3n"), /* @__PURE__ */ React.createElement("th", { className: "py-1 px-2 w-24 text-right" }, "Acci\xF3n"))), /* @__PURE__ */ React.createElement("tbody", null, filteredTracks.map((trk, idx) => {
-      const isSel = currentTrack && String(currentTrack.id) === String(trk.id);
-      return /* @__PURE__ */ React.createElement(
-        "tr",
-        {
-          key: trk.id,
-          onClick: () => {
-            setSelectedTrack(trk.id);
-            if (onPlayTrack) onPlayTrack(trk, 0, false);
-          },
-          className: `hover:bg-djzinc-900/80 cursor-pointer transition-colors ${isSel ? "bg-djcyan-950/40 text-djcyan-300 font-bold" : "text-gray-300"}`
-        },
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-gray-500" }, idx + 1),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2" }, /* @__PURE__ */ React.createElement(
-          "img",
-          {
-            src: getValidCover(trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}` : null)),
-            alt: "Cover",
-            onError: (e) => {
-              e.target.onerror = null;
-              e.target.src = DEFAULT_VINYL_SVG;
-            },
-            className: "w-7 h-7 rounded object-cover border border-djzinc-750"
+        tracks,
+        customLibraries,
+        activeCustomLibId,
+        onSaveCustomLibraries,
+        selectedTrackId: (_a = currentTrack == null ? void 0 : currentTrack.id) != null ? _a : selectedTrack,
+        onSelectTrack: (trk) => {
+          if (setTracks && !(tracks || []).some((t2) => String(t2.id) === String(trk.id))) {
+            setTracks((prev) => [trk, ...prev || []]);
           }
-        )),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2" }, /* @__PURE__ */ React.createElement("div", { className: "truncate max-w-xs sm:max-w-md font-bold text-white" }, trk.title || trk.t || trk.filename), /* @__PURE__ */ React.createElement("div", { className: "truncate max-w-xs text-[11px] text-gray-400" }, trk.artist || trk.a || "Artista Desconocido")),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[85px] inline-block" }, trk.genre || "House")),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[9.5px] font-mono text-gray-300 bg-djzinc-850 border border-djzinc-750 truncate max-w-[95px] inline-block" }, trk.subgenre || (TAXONOMY_TREE[trk.genre || "Tech House"] ? TAXONOMY_TREE[trk.genre || "Tech House"][0] : "Tech House"))),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 font-mono text-gray-300" }, trk.bpm || trk.b || "--"),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 font-mono text-djcyan-400" }, trk.key || trk.k || "--"),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-gray-400" }, trk.duration || "--"),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-right" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5" }, /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: (e) => {
-              e.stopPropagation();
-              setSelectedTrack(trk.id);
-              setShowTrackListDrawer(false);
-              if (onPlayTrack) onPlayTrack(trk, 0, true);
-            },
-            className: "px-2.5 py-1 bg-djcyan-500 hover:bg-djcyan-400 text-black text-[10px] font-mono font-bold rounded cursor-pointer shadow active:scale-95"
-          },
-          /* @__PURE__ */ React.createElement(Icons.Play, { size: 14, className: "inline-block align-[-2px]" }),
-          " Cargar"
-        ), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: (e) => handleRemoveTrackFromHotCues(trk.id, e),
-            className: "p-1 rounded text-gray-500 hover:text-red-400 hover:bg-red-950/50 border border-transparent hover:border-red-800/60 text-[11px] cursor-pointer transition-colors active:scale-90",
-            title: "Quitar pista del an\xE1lisis global"
-          },
-          /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px]" })
-        )))
-      );
-    }))))), currentTrack ? /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex flex-col p-4 overflow-y-auto custom-scrollbar gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-b from-[#181826] via-[#101018] to-[#0a0a0f] border-2 border-djzinc-800 rounded-2xl p-4 shadow-2xl relative" }, /* @__PURE__ */ React.createElement("div", { className: "absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-djcyan-500/40 to-transparent" }), /* @__PURE__ */ React.createElement("div", { className: "flex md:hidden items-center justify-between p-1 bg-[#090912] border border-djzinc-800 rounded-xl mb-4 gap-1" }, /* @__PURE__ */ React.createElement(
+          setSelectedTrack(trk.id);
+          if (onPlayTrack) onPlayTrack(trk, 0, false);
+        },
+        title: "Colecci\xF3n",
+        onExploreFolder: () => handleAbrirNavegador(currentFolder),
+        className: "hidden md:flex w-72"
+      }
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden" }, currentTrack ? /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex flex-col p-4 overflow-y-auto custom-scrollbar gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-gradient-to-b from-[#181826] via-[#101018] to-[#0a0a0f] border-2 border-djzinc-800 rounded-2xl p-4 shadow-2xl relative" }, /* @__PURE__ */ React.createElement("div", { className: "absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-djcyan-500/40 to-transparent" }), /* @__PURE__ */ React.createElement("div", { className: "flex md:hidden items-center justify-between p-1 bg-[#090912] border border-djzinc-800 rounded-xl mb-4 gap-1" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16435,62 +16653,23 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       "button",
       {
         type: "button",
-        onClick: () => setMobileDeckMode("eq_pitch"),
-        className: `flex-1 py-2 rounded-lg text-xs font-mono font-black transition-all text-center cursor-pointer ${mobileDeckMode === "eq_pitch" ? "bg-gradient-to-r from-djcyan-400 to-djcyan-500 text-black shadow-md scale-[1.02]" : "text-gray-400 hover:text-white hover:bg-djzinc-850"}`
-      },
-      /* @__PURE__ */ React.createElement(Icons.Sliders, { size: 14, className: "inline-block align-[-2px]" }),
-      " EQ & TEMPO"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
         onClick: () => setMobileDeckMode("vinyl"),
         className: `flex-1 py-2 rounded-lg text-xs font-mono font-black transition-all text-center cursor-pointer ${mobileDeckMode === "vinyl" ? "bg-gradient-to-r from-djcyan-400 to-djcyan-500 text-black shadow-md scale-[1.02]" : "text-gray-400 hover:text-white hover:bg-djzinc-850"}`
       },
       /* @__PURE__ */ React.createElement(Icons.Disc, { size: 14, className: "inline-block align-[-2px]" }),
-      ' VINILO 12"'
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col xl:flex-row items-center justify-between gap-6" }, /* @__PURE__ */ React.createElement("div", { className: `flex-wrap sm:flex-nowrap items-center gap-5 shrink-0 ${mobileDeckMode === "vinyl" ? "flex" : "hidden md:flex"}` }, /* @__PURE__ */ React.createElement("div", { className: "relative group shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "w-44 h-44 sm:w-52 sm:h-52 md:w-56 md:h-56 rounded-full bg-gradient-to-tr from-[#0a0a0f] via-[#161622] to-[#0c0c14] border-4 border-[#2c2c3e] shadow-[0_12px_40px_rgba(0,0,0,0.85),inset_0_2px_6px_rgba(255,255,255,0.18)] p-2.5 flex items-center justify-center relative select-none" }, /* @__PURE__ */ React.createElement("div", { className: "absolute inset-1 rounded-full border border-dashed border-djzinc-650/40 pointer-events-none" }), /* @__PURE__ */ React.createElement(
-      "div",
+      " CAR\xC1TULA"
+    )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col xl:flex-row items-center xl:items-stretch justify-between gap-3 xl:max-h-[200px]" }, /* @__PURE__ */ React.createElement("div", { className: `flex-wrap sm:flex-nowrap items-center gap-5 shrink-0 ${mobileDeckMode === "vinyl" ? "flex" : "hidden md:flex"}` }, /* @__PURE__ */ React.createElement("div", { className: "relative group shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: `w-[165px] h-[165px] rounded-xl overflow-hidden relative bg-[#0a0a0f] border shadow-xl select-none transition-all ${isCurrentPlayingThis ? "border-djcyan-500/70 shadow-[0_0_16px_rgba(6,182,212,0.2)]" : "border-djzinc-750"}` }, /* @__PURE__ */ React.createElement(
+      "img",
       {
-        className: "w-full h-full rounded-full relative overflow-hidden flex items-center justify-center shadow-2xl select-none pointer-events-none",
-        title: "Plato de Vinilo Direct-Drive (Visual)",
-        style: {
-          background: "radial-gradient(circle, #22222a 0%, #121217 38%, #1a1a24 49%, #0d0d12 62%, #161620 78%, #08080c 100%)",
-          boxShadow: "inset 0 0 18px rgba(0,0,0,0.95), 0 0 15px rgba(0,0,0,0.8)",
-          animation: isCurrentPlayingThis ? "spinVinylContinuous 3s linear infinite" : "none"
-        }
-      },
-      /* @__PURE__ */ React.createElement(
-        "div",
-        {
-          className: "absolute inset-0 rounded-full pointer-events-none opacity-40",
-          style: {
-            background: "repeating-radial-gradient(circle, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 3.5px)"
-          }
-        }
-      ),
-      /* @__PURE__ */ React.createElement(
-        "div",
-        {
-          className: "absolute inset-0 rounded-full pointer-events-none opacity-25",
-          style: {
-            background: "conic-gradient(from 45deg, transparent 0deg, rgba(255,255,255,0.12) 60deg, transparent 120deg, transparent 180deg, rgba(255,255,255,0.12) 240deg, transparent 300deg)"
-          }
-        }
-      ),
-      /* @__PURE__ */ React.createElement("div", { className: "w-[165px] h-[165px] sm:w-24 sm:h-24 md:w-26 md:h-26 rounded-full border-2 border-djzinc-500/80 shadow-[0_0_12px_rgba(0,0,0,0.8),inset_0_0_8px_rgba(0,0,0,0.6)] relative overflow-hidden flex items-center justify-center z-10 bg-black" }, /* @__PURE__ */ React.createElement(
-        "img",
-        {
-          src: getValidCover(currentTrack.cover || (currentTrack.path ? `/cover?path=${encodeURIComponent(currentTrack.path)}` : null)),
-          alt: "Vinyl Label Cover",
-          onError: (e) => {
-            e.target.onerror = null;
-            e.target.src = DEFAULT_VINYL_SVG;
-          },
-          className: "w-full h-full object-cover rounded-full"
-        }
-      ), /* @__PURE__ */ React.createElement("div", { className: "absolute w-4 h-4 rounded-full bg-gradient-to-tr from-amber-700 via-amber-400 to-amber-200 border border-black shadow-[inset_0_1px_3px_rgba(0,0,0,0.9),0_0_4px_rgba(0,0,0,0.8)] z-20 flex items-center justify-center" }, /* @__PURE__ */ React.createElement("div", { className: "w-1.5 h-1.5 rounded-full bg-black" })))
-    ), /* @__PURE__ */ React.createElement("div", { className: "absolute bottom-1.5 left-2 bg-black/85 backdrop-blur px-2 py-0.5 rounded-full text-[9px] font-mono font-bold text-gray-300 border border-djzinc-750 flex items-center gap-1.5 shadow-lg" }, /* @__PURE__ */ React.createElement("span", { className: `w-1.5 h-1.5 rounded-full ${isCurrentPlayingThis ? "bg-emerald-400 shadow-[0_0_6px_#10b981] animate-pulse" : "bg-gray-500"}` }), /* @__PURE__ */ React.createElement("span", null, "33\u2153 RPM")), /* @__PURE__ */ React.createElement("div", { className: "absolute bottom-1.5 right-2 bg-black/85 backdrop-blur px-2 py-0.5 rounded-full text-[9px] font-mono font-black text-djcyan-400 border border-djzinc-750 shadow-lg" }, currentTrack.format || "FLAC"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
+        src: getValidCover(currentTrack.cover || (currentTrack.path ? `/cover?path=${encodeURIComponent(currentTrack.path)}` : null)),
+        alt: currentTrack.title || currentTrack.t || "Track Cover",
+        onError: (e) => {
+          e.target.onerror = null;
+          e.target.src = DEFAULT_VINYL_SVG;
+        },
+        className: "w-full h-full object-cover"
+      }
+    ), /* @__PURE__ */ React.createElement("div", { className: "absolute bottom-2 right-2 bg-black/80 backdrop-blur px-2 py-0.5 rounded-md text-[9px] font-mono font-black text-djcyan-400 border border-djzinc-750/90 shadow-md" }, currentTrack.format || "FLAC"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16508,85 +16687,18 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         title: "PLAY/PAUSE: Iniciar o pausar reproducci\xF3n"
       },
       isCurrentPlayingThis ? /* @__PURE__ */ React.createElement("span", { className: "text-black font-black text-base" }, "\u275A\u275A") : /* @__PURE__ */ React.createElement(Icons.Play, { size: 14, className: "inline-block align-[-2px] text-emerald-400 font-black  ml-0.5" })
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-600/50 text-[10px] font-mono font-black uppercase tracking-wider w-fit" }, "DECK 1 \u2022 MASTER"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-400" }, isCurrentPlayingThis ? "\u25CF REPRODUCIENDO" : "\u25CB EN ESPERA"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 max-w-[240px]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-djcyan-400 font-extrabold bg-[#0d0d16] px-2 py-0.5 rounded border border-djzinc-750" }, bpm.toFixed(1), " BPM"), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-purple-300 font-extrabold bg-[#130d1e] px-2 py-0.5 rounded border border-purple-800/60" }, currentTrack.key || "8A")), /* @__PURE__ */ React.createElement("h3", { className: "text-sm sm:text-base font-black text-white truncate mt-1.5", title: currentTrack.title || currentTrack.t }, currentTrack.title || currentTrack.t || "Track"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-djcyan-400 font-bold truncate", title: currentTrack.artist || currentTrack.a }, currentTrack.artist || currentTrack.a || "Artista"), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mt-1.5 text-xs font-mono font-bold" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-300 bg-djcyan-950/60 px-2 py-0.5 rounded border border-djcyan-800/40" }, formatMsToTime(playProgress * durMs)), /* @__PURE__ */ React.createElement("span", { className: "text-gray-500" }, "/"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400" }, "-", formatMsToTime(Math.max(0, durMs - playProgress * durMs)))))), /* @__PURE__ */ React.createElement("div", { className: `items-stretch bg-[#080811] rounded-xl border border-djzinc-800 shadow-inner shrink-0 overflow-hidden ${mobileDeckMode === "eq_pitch" ? "flex flex-col sm:flex-row w-full sm:w-auto" : "hidden md:flex flex-row"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center justify-between p-2.5 border-b sm:border-b-0 sm:border-r border-djzinc-800/80 bg-[#090913]/80" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between w-full border-b border-djzinc-800/80 pb-1 mb-1.5 text-[9px] font-mono font-bold gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 tracking-wider" }, "EQ 3-BAND"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: handleResetEQ,
-        className: "text-[8px] font-mono text-gray-400 hover:text-djcyan-400 px-1.5 py-0.5 rounded bg-[#141420] border border-djzinc-750 hover:border-djcyan-500/40 transition-colors cursor-pointer",
-        title: "Resetear EQ a 0.0 dB"
-      },
-      "FLAT"
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-2 my-auto py-1" }, /* @__PURE__ */ React.createElement(RotaryKnob, { label: "HI", value: eqTreble, onChange: (v) => handleEqChange("treble", v), color: "#06b6d4" }), /* @__PURE__ */ React.createElement(RotaryKnob, { label: "MID", value: eqMid, onChange: (v) => handleEqChange("mid", v), color: "#f59e0b" }), /* @__PURE__ */ React.createElement(RotaryKnob, { label: "LOW", value: eqBass, onChange: (v) => handleEqChange("bass", v), color: "#ef4444" })), /* @__PURE__ */ React.createElement("div", { className: "w-full pt-1.5 border-t border-djzinc-800/80 flex items-center justify-center text-[8px] font-mono text-gray-500 uppercase tracking-widest" }, "Isolator \u2022 \xB112dB")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center justify-between p-2.5 w-full sm:w-28 bg-[#07070c]/90" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between w-full border-b border-djzinc-800/80 pb-1 mb-1 text-[9px] font-mono font-bold" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 tracking-wider" }, "TEMPO"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => setPitchRange((r) => r === 8 ? 16 : 8),
-        className: "text-[8px] px-1 rounded bg-[#151522] border border-djzinc-700 text-djcyan-400 hover:text-white cursor-pointer",
-        title: "Alternar rango de pitch"
-      },
-      "\xB1",
-      pitchRange,
-      "%"
-    )), /* @__PURE__ */ React.createElement("div", { className: "text-center my-0.5" }, /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono font-black text-djcyan-300 tracking-tight" }, pitchPercent > 0 ? `+${pitchPercent.toFixed(2)}` : pitchPercent.toFixed(2), "%"), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-mono font-extrabold text-amber-400" }, (bpm * (1 + pitchPercent / 100)).toFixed(1), " ", /* @__PURE__ */ React.createElement("span", { className: "text-[7.5px] text-gray-500 font-normal" }, "BPM"))), /* @__PURE__ */ React.createElement("div", { className: "relative flex items-center justify-center my-1 h-24" }, /* @__PURE__ */ React.createElement("div", { className: "absolute w-5 h-0.5 bg-djcyan-500/60 top-1/2 -translate-y-1/2 pointer-events-none z-10 shadow-[0_0_6px_#06b6d4]" }), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "range",
-        min: -pitchRange,
-        max: pitchRange,
-        step: 0.05,
-        value: pitchPercent,
-        onChange: (e) => handlePitchChange(parseFloat(e.target.value)),
-        className: "pitch-slider-vertical",
-        style: {
-          writingMode: "vertical-lr",
-          direction: "rtl",
-          height: "95px",
-          width: "18px",
-          accentColor: "#06b6d4",
-          cursor: "pointer"
-        },
-        title: "Pitch Fader: Ajusta velocidad y tempo din\xE1micamente"
-      }
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 w-full pt-1.5 border-t border-djzinc-800/80 justify-center" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleNudgePitch(-0.1),
-        className: "w-6 h-5 rounded bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 font-mono font-black text-[10px] flex items-center justify-center border border-djzinc-700 active:scale-95 shadow cursor-pointer",
-        title: "Nudge BPM -"
-      },
-      "-"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handlePitchChange(0),
-        className: "px-1.5 h-5 rounded bg-[#141420] hover:bg-djcyan-950 text-gray-400 hover:text-djcyan-300 font-mono font-bold text-[8px] flex items-center justify-center border border-djzinc-750 active:scale-95 shadow cursor-pointer",
-        title: "Reset Tempo (0.0%)"
-      },
-      "0%"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => handleNudgePitch(0.1),
-        className: "w-6 h-5 rounded bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 font-mono font-black text-[10px] flex items-center justify-center border border-djzinc-700 active:scale-95 shadow cursor-pointer",
-        title: "Nudge BPM +"
-      },
-      "+"
-    ))))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 max-w-3xl flex flex-col md:flex-row items-stretch gap-3 w-full" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-hotcues-deck", className: `flex-1 min-w-0 bg-[#09090f] p-3 rounded-xl border border-djzinc-800 shadow-inner ${mobileDeckMode === "pads" ? "block" : "hidden md:block"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-djzinc-800/80 pb-2 mb-2.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 bg-[#12121c] px-2 py-0.5 rounded border border-djzinc-750" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djcyan-400 shadow-[0_0_8px_#06b6d4]" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono font-black text-white uppercase tracking-wider" }, "HOT CUE MODE")), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-400" }, "8 Multi-Color Performance Pads \u2022 Halos RGB 1 a 1")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-600/50 text-[10px] font-mono font-black uppercase tracking-wider w-fit" }, "DECK 1 \u2022 MASTER"), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono text-gray-400" }, isCurrentPlayingThis ? "\u25CF REPRODUCIENDO" : "\u25CB EN ESPERA"))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 max-w-[240px]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-djcyan-400 font-extrabold bg-[#0d0d16] px-2 py-0.5 rounded border border-djzinc-750" }, bpm.toFixed(1), " BPM"), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-purple-300 font-extrabold bg-[#130d1e] px-2 py-0.5 rounded border border-purple-800/60" }, currentTrack.key || "8A")), /* @__PURE__ */ React.createElement("h3", { className: "text-sm sm:text-base font-black text-white truncate mt-1.5", title: currentTrack.title || currentTrack.t }, currentTrack.title || currentTrack.t || "Track"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-djcyan-400 font-bold truncate", title: currentTrack.artist || currentTrack.a }, currentTrack.artist || currentTrack.a || "Artista"), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 mt-1.5 text-xs font-mono font-bold" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-300 bg-djcyan-950/60 px-2 py-0.5 rounded border border-djcyan-800/40" }, formatMsToTime(playProgress * durMs)), /* @__PURE__ */ React.createElement("span", { className: "text-gray-500" }, "/"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400" }, "-", formatMsToTime(Math.max(0, durMs - playProgress * durMs))))))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 max-w-3xl flex flex-col md:flex-row items-stretch gap-3 w-full" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-hotcues-deck", className: `flex-1 min-w-0 bg-[#09090f] p-1.5 rounded-xl border border-djzinc-800 shadow-inner flex flex-col justify-between min-h-0 overflow-hidden ${mobileDeckMode === "pads" ? "block" : "hidden md:block"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-djzinc-800/80 pb-1 mb-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 bg-[#12121c] px-1.5 py-0 rounded border border-djzinc-750" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djcyan-400 shadow-[0_0_8px_#06b6d4]" }), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono font-black text-white uppercase tracking-wider" }, "HOT CUE MODE")), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-400" }, "8 Multi-Color Performance Pads \u2022 Halos RGB 1 a 1")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
         onClick: handleAutoGenerateClubTemplate,
-        className: "px-2.5 sm:px-3 py-1 bg-djcyan-500 hover:bg-djcyan-400 text-black rounded-lg text-xs font-mono font-black flex items-center gap-1.5 shadow-sm cursor-pointer transition-all active:scale-95 shrink-0",
+        className: "px-2 py-0.5 bg-djcyan-500 hover:bg-djcyan-400 text-black rounded text-[10px] font-mono font-black flex items-center gap-1 shadow-sm cursor-pointer transition-all active:scale-95 shrink-0",
         title: "Auto-mapear los 8 pads con la Plantilla Club Extended (Intro, Beat, Break, Drop, Loops, Outro) cuantizados al beatgrid"
       },
       /* @__PURE__ */ React.createElement(Icons.Zap, { size: 14, className: "inline-block align-[-2px]" }),
-      /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Auto-Generate Cues (Club Template)"),
+      /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Auto-Cues (Club)"),
       /* @__PURE__ */ React.createElement("span", { className: "sm:hidden" }, "Auto-Cues Club")
-    ), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-djcyan-400 font-bold shrink-0" }, isCurrentPlayingThis ? `\u25CF CUE ${activePlayingCueId}` : "PAUSA"))), autoMappingStatus && /* @__PURE__ */ React.createElement("div", { className: "mb-2 px-3 py-1 bg-emerald-950/80 border border-emerald-500/60 rounded text-[10px] font-mono text-emerald-300 font-bold flex items-center gap-2 animate-fadeIn" }, /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "inline-block align-[-2px]" }), /* @__PURE__ */ React.createElement("span", null, autoMappingStatus)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-2" }, activeCues.map((cue, idx) => {
+    ), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-djcyan-400 font-bold shrink-0" }, isCurrentPlayingThis ? `\u25CF CUE ${activePlayingCueId}` : "PAUSA"))), autoMappingStatus && /* @__PURE__ */ React.createElement("div", { className: "mb-2 px-3 py-1 bg-emerald-950/80 border border-emerald-500/60 rounded text-[10px] font-mono text-emerald-300 font-bold flex items-center gap-2 animate-fadeIn" }, /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "inline-block align-[-2px]" }), /* @__PURE__ */ React.createElement("span", null, autoMappingStatus)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-4 gap-1 flex-1 min-h-0" }, activeCues.map((cue, idx) => {
       const padNum = cue.id !== void 0 ? cue.id : idx + 1;
       const isSelected = selectedCueId === padNum;
       const isPlayingThisCue = activePlayingCueId === padNum && isCurrentPlayingThis;
@@ -16600,12 +16712,12 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
           {
             key: `${(currentTrack == null ? void 0 : currentTrack.id) || "cue"}_pad_${idx}`,
             onClick: () => setSelectedCueId(padNum),
-            className: `p-2 pt-2.5 select-none rounded-xl border border-dashed border-djzinc-800 bg-[#07070b]/60 flex flex-col justify-between min-h-[68px] opacity-40 hover:opacity-75 transition-all cursor-pointer ${isSelected ? "ring-1 ring-gray-500 opacity-80" : ""}`,
+            className: `px-1.5 py-1 select-none rounded-lg border border-dashed border-djzinc-800 bg-[#07070b]/60 flex flex-col justify-between min-h-0 leading-tight opacity-40 hover:opacity-75 transition-all cursor-pointer ${isSelected ? "ring-1 ring-gray-500 opacity-80" : ""}`,
             title: `PAD ${padNum}: Libre (sin asignar)`
           },
           /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-500 font-bold" }, "PAD ", padNum), /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-gray-700/60" })),
-          /* @__PURE__ */ React.createElement("div", { className: "text-center my-1 text-[11px] font-mono text-gray-500 font-bold tracking-wider" }, "[ LIBRE ]"),
-          /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[9px] font-mono text-gray-600 border-t border-djzinc-800/50 pt-1" }, /* @__PURE__ */ React.createElement("span", null, "--:--.--"), /* @__PURE__ */ React.createElement("span", null, "Paso ", padNum))
+          /* @__PURE__ */ React.createElement("div", { className: "text-center my-0.5 text-[10px] font-mono text-gray-500 font-bold tracking-wider" }, "[ LIBRE ]"),
+          /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[8.5px] font-mono text-gray-600 border-t border-djzinc-800/50 pt-0.5" }, /* @__PURE__ */ React.createElement("span", null, "--:--.--"), /* @__PURE__ */ React.createElement("span", null, "Paso ", padNum))
         );
       }
       return /* @__PURE__ */ React.createElement(
@@ -16616,7 +16728,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
             setSelectedCueId(padNum);
             handleJumpToCue(cue);
           },
-          className: `ws-pad p-2 pt-2.5 cursor-pointer select-none group min-h-[68px] ${isPlayingThisCue ? "ws-pad-on ws-pad-live" : isSelected ? "ws-pad-on" : "ws-pad-set"}`,
+          className: `ws-pad px-1.5 py-1 cursor-pointer select-none group flex flex-col justify-between min-h-0 leading-tight ${isPlayingThisCue ? "ws-pad-on ws-pad-live" : isSelected ? "ws-pad-on" : "ws-pad-set"}`,
           style: {
             animation: "padHaloIgnite 0.65s cubic-bezier(0.16, 1, 0.3, 1) both",
             animationDelay: staggerDelay,
@@ -16624,15 +16736,15 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
             "--cue-color": color
           }
         },
-        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mt-0.5 relative z-10" }, /* @__PURE__ */ React.createElement("span", { className: `ws-pad-num ${isPlayingThisCue ? "ws-pad-num-on" : ""}` }, "PAD ", padNum), /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between relative z-10" }, /* @__PURE__ */ React.createElement("span", { className: `ws-pad-num ${isPlayingThisCue ? "ws-pad-num-on" : ""}` }, "PAD ", padNum), /* @__PURE__ */ React.createElement(
           "span",
           {
             className: `w-2.5 h-2.5 rounded-full transition-all ${isPlayingThisCue ? "scale-125 animate-ping" : "shadow-[0_0_8px_currentColor]"}`,
             style: { backgroundColor: color, color }
           }
         )),
-        /* @__PURE__ */ React.createElement("div", { className: "my-1 truncate relative z-10" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-bold text-gray-200 block truncate group-hover:text-white", title: cue.name || cue.short_name }, cue.name || cue.short_name || `Cue ${padNum}`)),
-        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono pt-1 border-t border-djzinc-800/80 relative z-10" }, /* @__PURE__ */ React.createElement("span", { className: "font-extrabold text-djcyan-300" }, cue.time || "00:00.00"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 text-[9px] font-semibold" }, "Bar ", barNum))
+        /* @__PURE__ */ React.createElement("div", { className: "my-0.5 truncate relative z-10" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-bold text-gray-200 block truncate group-hover:text-white", title: cue.name || cue.short_name }, cue.name || cue.short_name || `Cue ${padNum}`)),
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[9px] font-mono pt-0.5 border-t border-djzinc-800/80 relative z-10" }, /* @__PURE__ */ React.createElement("span", { className: "font-extrabold text-djcyan-300" }, cue.time || "00:00.00"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 text-[9px] font-semibold" }, "Bar ", barNum))
       );
     })))))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row items-stretch sm:items-center justify-between bg-djzinc-950/80 border border-djzinc-850 px-2.5 sm:px-3 py-2 rounded-lg gap-2 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 whitespace-nowrap shrink-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-bold font-mono text-gray-300 uppercase flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ React.createElement(Icons.ZoomIn, null), /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, t("zoom_level") || "Zoom", ":")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center bg-djzinc-900 p-0.5 rounded-lg border border-djzinc-800 text-xs font-mono shrink-0" }, [
       { z: 1, label: "1x (Total)" },
@@ -17104,10 +17216,10 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Seleccionar biblioteca..."),
       customLibraries.map((lib) => {
-        var _a;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-          var _a2;
-          return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
+        var _a2;
+        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a2 = lib.folders) == null ? void 0 : _a2.reduce((acc, f) => {
+          var _a3;
+          return acc + (((_a3 = f.tracks) == null ? void 0 : _a3.length) || 0);
         }, 0)) || 0, " pistas)");
       })
     ))), tracks && tracks.length > 0 ? /* @__PURE__ */ React.createElement("div", { className: "w-full bg-[#09090f] p-4 rounded-xl border border-djzinc-800 shadow-inner my-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-djzinc-800/80 pb-2 mb-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-black text-white uppercase tracking-wider flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 14, className: "inline-block align-[-2px]" }), " Pistas disponibles en la carpeta (", tracks.length, ")"), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-gray-400" }, "Haz clic en cualquier pista para cargarla en el Deck")), /* @__PURE__ */ React.createElement("div", { className: "max-h-60 overflow-y-auto custom-scrollbar divide-y divide-djzinc-850" }, tracks.map((trk, idx) => /* @__PURE__ */ React.createElement(
@@ -17199,10 +17311,10 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Seleccionar biblioteca..."),
       customLibraries.map((lib) => {
-        var _a;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-          var _a2;
-          return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
+        var _a2;
+        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a2 = lib.folders) == null ? void 0 : _a2.reduce((acc, f) => {
+          var _a3;
+          return acc + (((_a3 = f.tracks) == null ? void 0 : _a3.length) || 0);
         }, 0)) || 0, " pistas)");
       })
     )), /* @__PURE__ */ React.createElement(
@@ -17214,7 +17326,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       },
       /* @__PURE__ */ React.createElement(Icons.Copy, { size: 14, className: "inline-block align-[-2px]" }),
       /* @__PURE__ */ React.createElement("span", null, "Ir a Auditor\xEDa de Archivos")
-    )))), /* @__PURE__ */ React.createElement(
+    )))))), /* @__PURE__ */ React.createElement(
       UnifiedLibraryBrowserModal,
       {
         isOpen: fsBrowserOpen,
@@ -17256,7 +17368,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
   };
 
   // web/js/workspaces/SpotifyWorkspace.jsx
-  var { useState: useState20, useEffect: useEffect21, useRef: useRef17, useCallback: useCallback8, useMemo: useMemo7 } = React;
+  var { useState: useState21, useEffect: useEffect21, useRef: useRef17, useCallback: useCallback8, useMemo: useMemo8 } = React;
   var SpotifyWorkspace = ({
     tracks: externalTracks,
     setTracks: externalSetTracks,
@@ -17271,7 +17383,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     onSaveCustomLibraries = null
   }) => {
     var _a, _b;
-    const [internalTracks, setInternalTracks] = useState20([]);
+    const [internalTracks, setInternalTracks] = useState21([]);
     const tracks = externalTracks !== void 0 ? externalTracks : internalTracks;
     const setTracks = externalSetTracks !== void 0 ? externalSetTracks : setInternalTracks;
     const handleCargarColeccion = (targetLibId = null) => {
@@ -17301,9 +17413,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         setTracks(colTracks);
       }
     };
-    const [spotifyUrl, setSpotifyUrl] = useState20("");
-    const [isAnalyzing, setIsAnalyzing] = useState20(false);
-    const [destDir, setDestDir] = useState20("/Users/admin/Music/mi musica");
+    const [spotifyUrl, setSpotifyUrl] = useState21("");
+    const [isAnalyzing, setIsAnalyzing] = useState21(false);
+    const [destDir, setDestDir] = useState21("/Users/admin/Music/mi musica");
     useEffect21(() => {
       fetch("/api/directorio_descarga").then((r) => r.json()).then((data) => {
         if (data && data.path && typeof data.path === "string" && data.path.startsWith("/") && !data.path.includes('"') && !data.path.includes(":")) {
@@ -17312,23 +17424,23 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }).catch(() => {
       });
     }, []);
-    const [selectedFormat, setSelectedFormat] = useState20("flac");
-    const [downloadingMsg, setDownloadingMsg] = useState20("");
-    const [downloadProgress, setDownloadProgress] = useState20(0);
-    const [isDownloading, setIsDownloading] = useState20(false);
-    const [isAuditingFft, setIsAuditingFft] = useState20(false);
-    const [fftProgress, setFftProgress] = useState20(0);
-    const [fftMsg, setFftMsg] = useState20("");
-    const [selectedId, setSelectedId] = useState20(null);
-    const [spInspectorOpen, setSpInspectorOpen] = useState20(false);
+    const [selectedFormat, setSelectedFormat] = useState21("flac");
+    const [downloadingMsg, setDownloadingMsg] = useState21("");
+    const [downloadProgress, setDownloadProgress] = useState21(0);
+    const [isDownloading, setIsDownloading] = useState21(false);
+    const [isAuditingFft, setIsAuditingFft] = useState21(false);
+    const [fftProgress, setFftProgress] = useState21(0);
+    const [fftMsg, setFftMsg] = useState21("");
+    const [selectedId, setSelectedId] = useState21(null);
+    const [spInspectorOpen, setSpInspectorOpen] = useState21(false);
     const { width: spInspectorWidth, onPointerDown: onSpResizeDown, resetWidth: onSpResetWidth } = useDrawerResize("bw_sp_inspector_drawer_width", 540);
     const { width: poolColumnsDrawerWidth, onPointerDown: onPoolColumnsResizeDown, resetWidth: onPoolColumnsResetWidth } = useDrawerResize("bw_pool_columns_drawer_width", 540);
-    const [downloadSession, setDownloadSession] = useState20({ downloaded: [], failed: [] });
-    const [spSubView, setSpSubView] = useState20("catalog");
-    const [selectedDownloadedIds, setSelectedDownloadedIds] = useState20(/* @__PURE__ */ new Set());
-    const [isExportingXls, setIsExportingXls] = useState20(false);
-    const [xlsToast, setXlsToast] = useState20("");
-    const [deleteOriginalsOnUpgrade, setDeleteOriginalsOnUpgrade] = useState20(() => {
+    const [downloadSession, setDownloadSession] = useState21({ downloaded: [], failed: [] });
+    const [spSubView, setSpSubView] = useState21("catalog");
+    const [selectedDownloadedIds, setSelectedDownloadedIds] = useState21(/* @__PURE__ */ new Set());
+    const [isExportingXls, setIsExportingXls] = useState21(false);
+    const [xlsToast, setXlsToast] = useState21("");
+    const [deleteOriginalsOnUpgrade, setDeleteOriginalsOnUpgrade] = useState21(() => {
       try {
         return localStorage.getItem("dj_metatagger_delete_originals") === "true";
       } catch (e) {
@@ -17342,7 +17454,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       } catch (e) {
       }
     };
-    const [candidateModal, setCandidateModal] = useState20({
+    const [candidateModal, setCandidateModal] = useState21({
       open: false,
       targetTrack: null,
       candidates: [],
@@ -17433,11 +17545,11 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }));
       setCandidateModal((prev) => ({ ...prev, open: false }));
     };
-    const [fsBrowserOpen, setFsBrowserOpen] = useState20(false);
-    const [fsCurrentPath, setFsCurrentPath] = useState20("");
-    const [fsParentPath, setFsParentPath] = useState20("");
-    const [fsFolders, setFsFolders] = useState20([]);
-    const [fsLoading, setFsLoading] = useState20(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState21(false);
+    const [fsCurrentPath, setFsCurrentPath] = useState21("");
+    const [fsParentPath, setFsParentPath] = useState21("");
+    const [fsFolders, setFsFolders] = useState21([]);
+    const [fsLoading, setFsLoading] = useState21(false);
     useEffect21(() => {
       if (window.eel && typeof window.eel.expose === "function") {
         const updateDownload = (pct, msg) => {
@@ -17749,7 +17861,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       } catch (_) {
       }
     };
-    const [poolVisibleColumns, setPoolVisibleColumns] = useState20(() => {
+    const [poolVisibleColumns, setPoolVisibleColumns] = useState21(() => {
       try {
         const saved = localStorage.getItem("bw_pool_visible_columns");
         if (saved) return { ...DEFAULT_POOL_COLUMNS, ...JSON.parse(saved) };
@@ -17757,8 +17869,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }
       return DEFAULT_POOL_COLUMNS;
     });
-    const [poolColumnSelectorOpen, setPoolColumnSelectorOpen] = useState20(false);
-    const [poolColumnSearchText, setPoolColumnSearchText] = useState20("");
+    const [poolColumnSelectorOpen, setPoolColumnSelectorOpen] = useState21(false);
+    const [poolColumnSearchText, setPoolColumnSearchText] = useState21("");
     useEffect21(() => {
       if (!poolColumnSelectorOpen) return;
       const handleKeyDown = (e) => {
@@ -17822,27 +17934,27 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         return next;
       });
     };
-    const [spSortField, setSpSortField] = useState20("title");
-    const [spSortDir, setSpSortDir] = useState20("asc");
-    const [spFilterSearch, setSpFilterSearch] = useState20("");
-    const [spFilterArtist, setSpFilterArtist] = useState20("");
-    const [spFilterGenre, setSpFilterGenre] = useState20("ALL");
-    const [spFilterSubgenre, setSpFilterSubgenre] = useState20("");
-    const [spFilterOrigin, setSpFilterOrigin] = useState20("ALL");
-    const [spFilterMatch, setSpFilterMatch] = useState20("ALL");
-    const [spFilterPreQuality, setSpFilterPreQuality] = useState20("ALL");
-    const [spFilterFormat, setSpFilterFormat] = useState20("ALL");
-    const [spFilterKhz, setSpFilterKhz] = useState20("ALL");
-    const [spFilterKbps, setSpFilterKbps] = useState20("ALL");
-    const [spFilterQuality, setSpFilterQuality] = useState20("ALL");
-    const [spFilterCutoff, setSpFilterCutoff] = useState20("ALL");
-    const [spFilterDuration, setSpFilterDuration] = useState20("");
-    const [spFilterBpm, setSpFilterBpm] = useState20("");
-    const [spFilterKey, setSpFilterKey] = useState20("ALL");
-    const [spFilterEnergy, setSpFilterEnergy] = useState20("ALL");
-    const [spFilterDance, setSpFilterDance] = useState20("ALL");
-    const [spFilterStatus, setSpFilterStatus] = useState20("ALL");
-    const poolUniqueGenres = useMemo7(() => {
+    const [spSortField, setSpSortField] = useState21("title");
+    const [spSortDir, setSpSortDir] = useState21("asc");
+    const [spFilterSearch, setSpFilterSearch] = useState21("");
+    const [spFilterArtist, setSpFilterArtist] = useState21("");
+    const [spFilterGenre, setSpFilterGenre] = useState21("ALL");
+    const [spFilterSubgenre, setSpFilterSubgenre] = useState21("");
+    const [spFilterOrigin, setSpFilterOrigin] = useState21("ALL");
+    const [spFilterMatch, setSpFilterMatch] = useState21("ALL");
+    const [spFilterPreQuality, setSpFilterPreQuality] = useState21("ALL");
+    const [spFilterFormat, setSpFilterFormat] = useState21("ALL");
+    const [spFilterKhz, setSpFilterKhz] = useState21("ALL");
+    const [spFilterKbps, setSpFilterKbps] = useState21("ALL");
+    const [spFilterQuality, setSpFilterQuality] = useState21("ALL");
+    const [spFilterCutoff, setSpFilterCutoff] = useState21("ALL");
+    const [spFilterDuration, setSpFilterDuration] = useState21("");
+    const [spFilterBpm, setSpFilterBpm] = useState21("");
+    const [spFilterKey, setSpFilterKey] = useState21("ALL");
+    const [spFilterEnergy, setSpFilterEnergy] = useState21("ALL");
+    const [spFilterDance, setSpFilterDance] = useState21("ALL");
+    const [spFilterStatus, setSpFilterStatus] = useState21("ALL");
+    const poolUniqueGenres = useMemo8(() => {
       const set = /* @__PURE__ */ new Set();
       (tracks || []).forEach((t2) => {
         if (t2.genre && typeof t2.genre === "string") set.add(t2.genre.trim());
@@ -17888,7 +18000,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       if (spSortField !== field) return /* @__PURE__ */ React.createElement("span", { className: "text-gray-600 ml-1 text-[9px]" }, "\u2195");
       return /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 ml-1 font-bold text-[10px]" }, spSortDir === "asc" ? "\u25B2" : "\u25BC");
     };
-    const tracksFiltradosSp = useMemo7(() => {
+    const tracksFiltradosSp = useMemo8(() => {
       let result = tracks.filter((t2) => {
         if (spFilterSearch) {
           const term = spFilterSearch.toLowerCase();
@@ -19536,7 +19648,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
   };
 
   // web/js/workspaces/TaxonomyWorkspace.jsx
-  var { useState: useState21, useEffect: useEffect22, useRef: useRef18, useMemo: useMemo8, useCallback: useCallback9 } = React;
+  var { useState: useState22, useEffect: useEffect22, useRef: useRef18, useMemo: useMemo9, useCallback: useCallback9 } = React;
   var TaxonomyWorkspace = ({
     tracks = [],
     onTracksUpdated,
@@ -19552,21 +19664,21 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     onAddTracksToSpotify,
     onRemoveTrack
   }) => {
-    const [activeSubView, setActiveSubView] = useState21("search");
-    const [searchScope, setSearchScope] = useState21("all");
-    const [isSearchingOnline, setIsSearchingOnline] = useState21(false);
-    const [onlineResults, setOnlineResults] = useState21([]);
-    const [searchLocalResults, setSearchLocalResults] = useState21([]);
-    const [hasExecutedSearch, setHasExecutedSearch] = useState21(false);
-    const [selectedTaxIds, setSelectedTaxIds] = useState21(/* @__PURE__ */ new Set());
-    const [displayMode, setDisplayMode] = useState21("table");
-    const [taxSortField, setTaxSortField] = useState21("matchScore");
-    const [taxSortDir, setTaxSortDir] = useState21("desc");
-    const [taxFilterSearch, setTaxFilterSearch] = useState21("");
-    const [taxFilterGenre, setTaxFilterGenre] = useState21("ALL");
-    const [taxFilterOrigin, setTaxFilterOrigin] = useState21("ALL");
-    const [taxFilterEnergy, setTaxFilterEnergy] = useState21("ALL");
-    const [taxFilterDance, setTaxFilterDance] = useState21("ALL");
+    const [activeSubView, setActiveSubView] = useState22("search");
+    const [searchScope, setSearchScope] = useState22("all");
+    const [isSearchingOnline, setIsSearchingOnline] = useState22(false);
+    const [onlineResults, setOnlineResults] = useState22([]);
+    const [searchLocalResults, setSearchLocalResults] = useState22([]);
+    const [hasExecutedSearch, setHasExecutedSearch] = useState22(false);
+    const [selectedTaxIds, setSelectedTaxIds] = useState22(/* @__PURE__ */ new Set());
+    const [displayMode, setDisplayMode] = useState22("table");
+    const [taxSortField, setTaxSortField] = useState22("matchScore");
+    const [taxSortDir, setTaxSortDir] = useState22("desc");
+    const [taxFilterSearch, setTaxFilterSearch] = useState22("");
+    const [taxFilterGenre, setTaxFilterGenre] = useState22("ALL");
+    const [taxFilterOrigin, setTaxFilterOrigin] = useState22("ALL");
+    const [taxFilterEnergy, setTaxFilterEnergy] = useState22("ALL");
+    const [taxFilterDance, setTaxFilterDance] = useState22("ALL");
     const handleSortTax = (field) => {
       setTaxSortDir((prev) => taxSortField === field && prev === "asc" ? "desc" : "asc");
       setTaxSortField(field);
@@ -19575,18 +19687,18 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       if (taxSortField !== field) return /* @__PURE__ */ React.createElement("span", { className: "text-gray-600 ml-1 text-[9px]" }, "\u2195");
       return /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 ml-1 font-bold text-[10px]" }, taxSortDir === "asc" ? "\u25B2" : "\u25BC");
     };
-    const [aiQuery, setAiQuery] = useState21("");
-    const [selectedGenreFilter, setSelectedGenreFilter] = useState21("ALL");
-    const [selectedSubgenreFilterUI, setSelectedSubgenreFilterUI] = useState21("ALL");
-    const [selectedVersionFilter, setSelectedVersionFilter] = useState21("ALL");
-    const [selectedBpmFilter, setSelectedBpmFilter] = useState21("ALL");
-    const [selectedKeyFilter, setSelectedKeyFilter] = useState21("ALL");
-    const [selectedMoodFilter, setSelectedMoodFilter] = useState21("ALL");
-    const [isCamelotModalOpen, setIsCamelotModalOpen] = useState21(false);
-    const [showAdvancedFilters, setShowAdvancedFilters] = useState21(false);
-    const [feedbackMsg, setFeedbackMsg2] = useState21("");
-    const [isAddTagMenuOpen, setIsAddTagMenuOpen] = useState21(false);
-    const [activeTagTab, setActiveTagTab] = useState21("bpm");
+    const [aiQuery, setAiQuery] = useState22("");
+    const [selectedGenreFilter, setSelectedGenreFilter] = useState22("ALL");
+    const [selectedSubgenreFilterUI, setSelectedSubgenreFilterUI] = useState22("ALL");
+    const [selectedVersionFilter, setSelectedVersionFilter] = useState22("ALL");
+    const [selectedBpmFilter, setSelectedBpmFilter] = useState22("ALL");
+    const [selectedKeyFilter, setSelectedKeyFilter] = useState22("ALL");
+    const [selectedMoodFilter, setSelectedMoodFilter] = useState22("ALL");
+    const [isCamelotModalOpen, setIsCamelotModalOpen] = useState22(false);
+    const [showAdvancedFilters, setShowAdvancedFilters] = useState22(false);
+    const [feedbackMsg, setFeedbackMsg2] = useState22("");
+    const [isAddTagMenuOpen, setIsAddTagMenuOpen] = useState22(false);
+    const [activeTagTab, setActiveTagTab] = useState22("bpm");
     const handleRemoveToken = (tok) => {
       if (!tok) return;
       let newQuery = aiQuery;
@@ -19607,20 +19719,20 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       setIsAddTagMenuOpen(false);
       handleEjecutarBusqueda(newQuery);
     };
-    const [rutaBase, setRutaBase] = useState21("/Users/admin/Music/mi musica");
-    const [modo, setModo] = useState21("copy");
-    const [isRouting, setIsRouting] = useState21(false);
-    const [routeProgress, setRouteProgress] = useState21(0);
-    const [routeStatusMsg, setRouteStatusMsg] = useState21("");
-    const [resultSummary, setResultSummary] = useState21(null);
-    const [expandedGenre, setExpandedGenre] = useState21("Techno");
-    const [searchTerm, setSearchTerm] = useState21("");
-    const [selectedSubgenreFilter, setSelectedSubgenreFilter] = useState21(null);
+    const [rutaBase, setRutaBase] = useState22("/Users/admin/Music/mi musica");
+    const [modo, setModo] = useState22("copy");
+    const [isRouting, setIsRouting] = useState22(false);
+    const [routeProgress, setRouteProgress] = useState22(0);
+    const [routeStatusMsg, setRouteStatusMsg] = useState22("");
+    const [resultSummary, setResultSummary] = useState22(null);
+    const [expandedGenre, setExpandedGenre] = useState22("Techno");
+    const [searchTerm, setSearchTerm] = useState22("");
+    const [selectedSubgenreFilter, setSelectedSubgenreFilter] = useState22(null);
     useEffect22(() => {
       handleEjecutarBusqueda("");
     }, []);
-    const parsedQuery = useMemo8(() => parseAIDJQuery(aiQuery), [aiQuery]);
-    const localTracks = useMemo8(() => {
+    const parsedQuery = useMemo9(() => parseAIDJQuery(aiQuery), [aiQuery]);
+    const localTracks = useMemo9(() => {
       return (Array.isArray(tracks) ? tracks : []).map((t) => ({
         ...t,
         isLocal: true,
@@ -19636,7 +19748,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         displayCover: t.cover || (t.path ? `/cover?path=${encodeURIComponent(t.path)}` : null)
       }));
     }, [tracks]);
-    const catalogTracks = useMemo8(() => {
+    const catalogTracks = useMemo9(() => {
       return DJ_CURATED_CATALOG.map((t) => ({
         ...t,
         isCatalog: true,
@@ -19652,7 +19764,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         displayCover: t.cover
       }));
     }, []);
-    const allPoolTracks = useMemo8(() => {
+    const allPoolTracks = useMemo9(() => {
       const combinedLocals = searchLocalResults.length > 0 ? searchLocalResults : localTracks;
       const combinedOnline = onlineResults.length > 0 ? onlineResults : catalogTracks;
       if (searchScope === "local") {
@@ -19720,7 +19832,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         setTimeout(() => setFeedbackMsg2(""), 4500);
       }
     };
-    const searchResults = useMemo8(() => {
+    const searchResults = useMemo9(() => {
       const hasTextQuery = Boolean(aiQuery && aiQuery.trim().length > 0);
       const qLower = (aiQuery || "").toLowerCase().trim();
       const queryWords = qLower.split(/\s+/).filter((w) => w.length >= 2 && !["para", "con", "del", "the", "los", "las", "por", "and"].includes(w));
@@ -21124,7 +21236,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
   };
 
   // web/js/workspaces/ShazamWorkspace.jsx
-  var { useState: useState22, useEffect: useEffect23, useRef: useRef19, useCallback: useCallback10 } = React;
+  var { useState: useState23, useEffect: useEffect23, useRef: useRef19, useCallback: useCallback10 } = React;
   var MAX_UPLOAD_BYTES = 45 * 1024 * 1024;
   var ShazamWorkspace = ({
     onSendToSpotify,
@@ -21135,49 +21247,49 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     onSaveCustomLibraries = null
   }) => {
     var _a, _b;
-    const [isListening, setIsListening] = useState22(false);
-    const [countdown, setCountdown] = useState22(10);
-    const [isAnalyzing, setIsAnalyzing] = useState22(false);
-    const [statusMsg, setStatusMsg] = useState22("");
-    const [identifiedTrack, setIdentifiedTrack] = useState22(null);
-    const [history, setHistory] = useState22([]);
-    const [previewPlaying, setPreviewPlaying] = useState22(false);
-    const [micLevel, setMicLevel] = useState22(0);
+    const [isListening, setIsListening] = useState23(false);
+    const [countdown, setCountdown] = useState23(10);
+    const [isAnalyzing, setIsAnalyzing] = useState23(false);
+    const [statusMsg, setStatusMsg] = useState23("");
+    const [identifiedTrack, setIdentifiedTrack] = useState23(null);
+    const [history, setHistory] = useState23([]);
+    const [previewPlaying, setPreviewPlaying] = useState23(false);
+    const [micLevel, setMicLevel] = useState23(0);
     const audioRef = useRef19(new Audio());
     const mediaRecorderRef = useRef19(null);
     const audioStreamRef = useRef19(null);
     const fileInputRef = useRef19(null);
-    const [fsBrowserOpen, setFsBrowserOpen] = useState22(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState23(false);
     const timerRef = useRef19(null);
     const animFrameRef = useRef19(null);
     const audioCtxRef = useRef19(null);
-    const [dragOver, setDragOver] = useState22(false);
-    const [selectedEngine, setSelectedEngine] = useState22(() => {
+    const [dragOver, setDragOver] = useState23(false);
+    const [selectedEngine, setSelectedEngine] = useState23(() => {
       try {
         return localStorage.getItem("bw_radar_engine") || "hybrid";
       } catch (e) {
         return "hybrid";
       }
     });
-    const [radarEnvironment, setRadarEnvironment] = useState22(() => {
+    const [radarEnvironment, setRadarEnvironment] = useState23(() => {
       try {
         return localStorage.getItem("bw_radar_env") || "club";
       } catch (e) {
         return "club";
       }
     });
-    const [radarEvent, setRadarEvent] = useState22(null);
+    const [radarEvent, setRadarEvent] = useState23(null);
     const recognizerRef = useRef19(null);
-    const [auddToken, setAuddToken] = useState22(() => {
+    const [auddToken, setAuddToken] = useState23(() => {
       try {
         return localStorage.getItem("bw_audd_token") || "";
       } catch (e) {
         return "";
       }
     });
-    const [showConfig, setShowConfig] = useState22(false);
-    const [micCaptureMode, setMicCaptureMode] = useState22("auto");
-    const [micPermissionError, setMicPermissionError] = useState22(null);
+    const [showConfig, setShowConfig] = useState23(false);
+    const [micCaptureMode, setMicCaptureMode] = useState23("auto");
+    const [micPermissionError, setMicPermissionError] = useState23(null);
     useEffect23(() => {
       try {
         localStorage.setItem("bw_radar_engine", selectedEngine);
@@ -21247,7 +21359,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       } catch (e) {
       }
     }, [auddToken]);
-    const [notebookTracks, setNotebookTracks] = useState22(() => {
+    const [notebookTracks, setNotebookTracks] = useState23(() => {
       try {
         const saved = localStorage.getItem("beatwave_shazam_notebook");
         return saved ? JSON.parse(saved) : [];
@@ -21255,7 +21367,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         return [];
       }
     });
-    const [notebookFeedback, setNotebookFeedback] = useState22("");
+    const [notebookFeedback, setNotebookFeedback] = useState23("");
     useEffect23(() => {
       try {
         localStorage.setItem("beatwave_shazam_notebook", JSON.stringify(notebookTracks));
@@ -22423,12 +22535,12 @@ ${text}`);
   };
 
   // web/js/workspaces/LogsWorkspace.jsx
-  var { useState: useState23 } = React;
+  var { useState: useState24 } = React;
 
   // web/js/workspaces/TrendsWorkspace.jsx
-  var { useState: useState24, useEffect: useEffect24, useMemo: useMemo9 } = React;
+  var { useState: useState25, useEffect: useEffect24, useMemo: useMemo10 } = React;
   var TrendsWorkspace = ({ lang = "es" }) => {
-    const [trendsData, setTrendsData] = useState24({
+    const [trendsData, setTrendsData] = useState25({
       last_crawled_at: "Sincronizando...",
       next_scheduled_run: "Martes 23:00",
       items: [],
@@ -22440,14 +22552,14 @@ ${text}`);
       dj_gear: [],
       trends_radar: []
     });
-    const [loading, setLoading] = useState24(true);
-    const [isCrawling, setIsCrawling] = useState24(false);
-    const [selectedCategory, setSelectedCategory] = useState24("todas");
-    const [selectedCity, setSelectedCity] = useState24("Madrid");
-    const [searchQuery, setSearchQuery] = useState24("");
-    const [dateFilter, setDateFilter] = useState24("all");
-    const [readingArticle, setReadingArticle] = useState24(null);
-    const [copiedRef, setCopiedRef] = useState24(false);
+    const [loading, setLoading] = useState25(true);
+    const [isCrawling, setIsCrawling] = useState25(false);
+    const [selectedCategory, setSelectedCategory] = useState25("todas");
+    const [selectedCity, setSelectedCity] = useState25("Madrid");
+    const [searchQuery, setSearchQuery] = useState25("");
+    const [dateFilter, setDateFilter] = useState25("all");
+    const [readingArticle, setReadingArticle] = useState25(null);
+    const [copiedRef, setCopiedRef] = useState25(false);
     const categories = [
       { id: "todas", label: lang === "en" ? "All Trends" : "Todas las Novedades", icon: "\u{1F310}" },
       { id: "Festivales & Eventos", label: lang === "en" ? "Events (Time To House)" : "Eventos & Clubs (Time To House)", icon: "\u{1F3AA}" },
@@ -22510,7 +22622,7 @@ ${text}`);
       } catch (_) {
       }
     };
-    const filteredItems = useMemo9(() => {
+    const filteredItems = useMemo10(() => {
       const items = trendsData.items || [];
       return items.filter((item) => {
         const matchCat = selectedCategory === "todas" || item.category === selectedCategory;
@@ -22533,7 +22645,7 @@ ${text}`);
         return true;
       });
     }, [trendsData, selectedCategory, searchQuery, dateFilter]);
-    const festivals = useMemo9(() => {
+    const festivals = useMemo10(() => {
       let list = trendsData.festivals_calendar || [];
       if (selectedCity && selectedCity !== "Todas") {
         list = list.filter((f) => (f.city || "").toLowerCase() === selectedCity.toLowerCase());
@@ -22544,7 +22656,7 @@ ${text}`);
         (f) => (f.name || "").toLowerCase().includes(q) || (f.city || "").toLowerCase().includes(q) || (f.venue || "").toLowerCase().includes(q) || (f.headliners || []).some((h) => h.toLowerCase().includes(q))
       );
     }, [trendsData, selectedCity, searchQuery]);
-    const setBreakdowns = useMemo9(() => {
+    const setBreakdowns = useMemo10(() => {
       const list = trendsData.set_breakdowns || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -22552,7 +22664,7 @@ ${text}`);
         (s) => (s.artist || "").toLowerCase().includes(q) || (s.event || "").toLowerCase().includes(q) || (s.tactical_breakdown || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const interviews = useMemo9(() => {
+    const interviews = useMemo10(() => {
       const list = trendsData.interviews || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -22560,7 +22672,7 @@ ${text}`);
         (it) => (it.artist || "").toLowerCase().includes(q) || (it.headline || "").toLowerCase().includes(q) || (it.quote || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const controllers = useMemo9(() => {
+    const controllers = useMemo10(() => {
       const list = trendsData.controllers || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -22568,7 +22680,7 @@ ${text}`);
         (c) => (c.name || "").toLowerCase().includes(q) || (c.brand || "").toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const gadgets = useMemo9(() => {
+    const gadgets = useMemo10(() => {
       const list = trendsData.gadgets || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -22576,7 +22688,7 @@ ${text}`);
         (g) => (g.name || "").toLowerCase().includes(q) || (g.category || "").toLowerCase().includes(q) || (g.utility || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const djGear = useMemo9(() => {
+    const djGear = useMemo10(() => {
       const list = trendsData.dj_gear || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -22584,7 +22696,7 @@ ${text}`);
         (dg) => (dg.name || "").toLowerCase().includes(q) || (dg.brand || "").toLowerCase().includes(q) || (dg.type || "").toLowerCase().includes(q) || (dg.description || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const radarItems = useMemo9(() => {
+    const radarItems = useMemo10(() => {
       const list = trendsData.trends_radar || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -22883,7 +22995,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/SetBuilderWorkspace.jsx
-  var { useState: useState25, useEffect: useEffect25, useRef: useRef20, useMemo: useMemo10, useCallback: useCallback11 } = React;
+  var { useState: useState26, useEffect: useEffect25, useRef: useRef20, useMemo: useMemo11, useCallback: useCallback11 } = React;
   function parseCamelotKey(keyStr) {
     if (!keyStr || keyStr === "--" || keyStr === "?") return null;
     const match = String(keyStr).trim().toUpperCase().match(/^(\d{1,2})([AB])$/);
@@ -22902,7 +23014,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     }
     return null;
   }
-  function getTrackKey(t) {
+  function getTrackKey2(t) {
     if (!t) return null;
     for (const k of [t.key, t.k, t.tonalidad, t.initial_key]) {
       if (k && k !== "--" && k !== "?" && k !== "N/D") {
@@ -23078,23 +23190,23 @@ Respuesta: ${qa.a}`).join("\n\n"),
     activeCustomLibId = null,
     onSaveCustomLibraries = null
   }) => {
-    const [setName, setSetName] = useState25("BeatWave_Mainstage_Set");
-    const [selectedTrackIdx, setSelectedTrackIdx] = useState25(null);
-    const [isAddDrawerOpen, setIsAddDrawerOpen] = useState25(false);
-    const [fsBrowserOpen, setFsBrowserOpen] = useState25(false);
-    const [searchAddQuery, setSearchAddQuery] = useState25("");
-    const [exportStatus, setExportStatus] = useState25(null);
-    const [isExporting, setIsExporting] = useState25(false);
-    const [isAuditingSet, setIsAuditingSet] = useState25(false);
-    const [auditSetProgress, setAuditSetProgress] = useState25(0);
-    const [folderLoading, setFolderLoading] = useState25(false);
-    const [folderProgress, setFolderProgress] = useState25({ pct: 0, msg: "" });
-    const [viewMode, setViewMode] = useState25("list");
-    const [graphData, setGraphData] = useState25({ nodes: [], edges: [] });
-    const [isLoadingGraph, setIsLoadingGraph] = useState25(false);
-    const [aiAuditResult, setAiAuditResult] = useState25(null);
-    const [isLoadingAiAudit, setIsLoadingAiAudit] = useState25(false);
-    const [hoveredFlowIdx, setHoveredFlowIdx] = useState25(null);
+    const [setName, setSetName] = useState26("BeatWave_Mainstage_Set");
+    const [selectedTrackIdx, setSelectedTrackIdx] = useState26(null);
+    const [isAddDrawerOpen, setIsAddDrawerOpen] = useState26(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState26(false);
+    const [searchAddQuery, setSearchAddQuery] = useState26("");
+    const [exportStatus, setExportStatus] = useState26(null);
+    const [isExporting, setIsExporting] = useState26(false);
+    const [isAuditingSet, setIsAuditingSet] = useState26(false);
+    const [auditSetProgress, setAuditSetProgress] = useState26(0);
+    const [folderLoading, setFolderLoading] = useState26(false);
+    const [folderProgress, setFolderProgress] = useState26({ pct: 0, msg: "" });
+    const [viewMode, setViewMode] = useState26("list");
+    const [graphData, setGraphData] = useState26({ nodes: [], edges: [] });
+    const [isLoadingGraph, setIsLoadingGraph] = useState26(false);
+    const [aiAuditResult, setAiAuditResult] = useState26(null);
+    const [isLoadingAiAudit, setIsLoadingAiAudit] = useState26(false);
+    const [hoveredFlowIdx, setHoveredFlowIdx] = useState26(null);
     useEffect25(() => {
       if (!auditTracks || auditTracks.length === 0 || !setTracks || setTracks.length === 0) return;
       let hasChanges = false;
@@ -23128,7 +23240,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setSetTracks(updated);
       }
     }, [auditTracks]);
-    const stats = useMemo10(() => {
+    const stats = useMemo11(() => {
       if (!setTracks || setTracks.length === 0) {
         return { totalDurationSec: 0, minBpm: 0, maxBpm: 0, avgBpm: 0, avgLufs: 0, harmonicScore: 100, pendingAuditCount: 0 };
       }
@@ -23158,13 +23270,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       for (let i = 0; i < setTracks.length - 1; i++) {
         const trkA = setTracks[i];
         const trkB = setTracks[i + 1];
-        const harm = evaluateHarmonicTransition(getTrackKey(trkA), getTrackKey(trkB));
+        const harm = evaluateHarmonicTransition(getTrackKey2(trkA), getTrackKey2(trkB));
         totalScore += harm.score;
       }
       const harmonicScore = setTracks.length <= 1 ? 100 : Math.round(totalScore / transitionsCount);
       return { totalDurationSec: totalSec, minBpm, maxBpm, avgBpm, avgLufs, harmonicScore, pendingAuditCount: pendingAudit };
     }, [setTracks]);
-    const formattedDuration = useMemo10(() => {
+    const formattedDuration = useMemo11(() => {
       const s = stats.totalDurationSec;
       const hrs = Math.floor(s / 3600);
       const mins = Math.floor(s % 3600 / 60);
@@ -23200,7 +23312,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         artist: track.artist || track.a || "Artista",
         a: track.artist || track.a || "Artista",
         bpm: getTrackBpm(track) || track.bpm || track.b,
-        key: getTrackKey(track) || track.key || track.k,
+        key: getTrackKey2(track) || track.key || track.k,
         lufs: getTrackLufs(track),
         acoustic_role: track.acoustic_role || "Balanced Full-Range",
         low_ratio: track.low_ratio || 33.3,
@@ -23226,7 +23338,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         artist: t.artist || t.a || "Artista",
         a: t.artist || t.a || "Artista",
         bpm: getTrackBpm(t) || t.bpm || t.b,
-        key: getTrackKey(t) || t.key || t.k,
+        key: getTrackKey2(t) || t.key || t.k,
         lufs: getTrackLufs(t),
         acoustic_role: t.acoustic_role || "Balanced Full-Range",
         low_ratio: t.low_ratio || 33.3,
@@ -23257,7 +23369,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         artist: t.artist || t.a || "Artista",
         a: t.artist || t.a || "Artista",
         bpm: getTrackBpm(t) || t.bpm || t.b,
-        key: getTrackKey(t) || t.key || t.k,
+        key: getTrackKey2(t) || t.key || t.k,
         lufs: getTrackLufs(t),
         acoustic_role: t.acoustic_role || "Balanced Full-Range",
         low_ratio: t.low_ratio || 33.3,
@@ -23296,7 +23408,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           artist: t.artist || t.a || "Artista",
           a: t.artist || t.a || "Artista",
           bpm: getTrackBpm(t) || t.bpm || t.b,
-          key: getTrackKey(t) || t.key || t.k,
+          key: getTrackKey2(t) || t.key || t.k,
           lufs: getTrackLufs(t),
           acoustic_role: t.acoustic_role || "Balanced Full-Range",
           low_ratio: t.low_ratio || 33.3,
@@ -23360,7 +23472,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
             artist: t.artist || t.a || "Artista",
             a: t.artist || t.a || "Artista",
             bpm: getTrackBpm(t) || t.bpm || t.b,
-            key: getTrackKey(t) || t.key || t.k,
+            key: getTrackKey2(t) || t.key || t.k,
             lufs: getTrackLufs(t),
             acoustic_role: t.acoustic_role || "Balanced Full-Range",
             low_ratio: t.low_ratio || 33.3,
@@ -23579,13 +23691,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       while (remaining.length > 0) {
         const current = optimized[optimized.length - 1];
         const curBpm = getTrackBpm(current) || 126;
-        const curKey = getTrackKey(current) || "";
+        const curKey = getTrackKey2(current) || "";
         let bestIdx = 0;
         let bestScore = -9999;
         for (let i = 0; i < remaining.length; i++) {
           const candidate = remaining[i];
           const candBpm = getTrackBpm(candidate) || curBpm || 126;
-          const candKey = getTrackKey(candidate) || "";
+          const candKey = getTrackKey2(candidate) || "";
           const harm = evaluateHarmonicTransition(curKey, candKey);
           const bpmDiff = Math.abs(candBpm - curBpm);
           const bpmScore = Math.max(0, 100 - bpmDiff * 15);
@@ -23780,7 +23892,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         const isSelected = selectedTrackIdx === idx;
         const isCurPlaying = isThisTrack(p.track) && isPlaying;
         const isHovered = hoveredFlowIdx === idx;
-        const keyStr = getTrackKey(p.track);
+        const keyStr = getTrackKey2(p.track);
         const nodeRadius = isSelected || isCurPlaying ? 11 : isHovered ? 8.5 : 6.5;
         return /* @__PURE__ */ React.createElement(
           "g",
@@ -23865,7 +23977,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         const tipH = 38;
         const tipX = Math.min(Math.max(hp.x - tipW / 2, 4), width - tipW - 4);
         const tipY = hp.y - tipH - 22 < 0 ? hp.y + 18 : hp.y - tipH - 22;
-        const keyLabel = getTrackKey(hp.track) || "--";
+        const keyLabel = getTrackKey2(hp.track) || "--";
         return /* @__PURE__ */ React.createElement("g", { pointerEvents: "none" }, /* @__PURE__ */ React.createElement("rect", { x: tipX, y: tipY, width: tipW, height: tipH, rx: "8", fill: "#0e0e11", stroke: "rgba(34,211,238,0.45)" }), /* @__PURE__ */ React.createElement("text", { x: tipX + 10, y: tipY + 15, fill: "#fafafa", fontSize: "10", fontWeight: "bold", fontFamily: "monospace" }, `#${hoveredFlowIdx + 1} ${title}`), /* @__PURE__ */ React.createElement("text", { x: tipX + 10, y: tipY + 29, fill: "#a1a1aa", fontSize: "9", fontFamily: "monospace" }, `BPM ${hp.hasRealBpm ? hp.bpm : "--"} \xB7 Key ${keyLabel} \xB7 Clic: reproducir`));
       })())));
     };
@@ -23896,7 +24008,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         /* @__PURE__ */ React.createElement("span", null, isLoadingGraph ? "Calculando Grafo..." : "Regenerar Grafo")
       ))), isLoadingGraph ? /* @__PURE__ */ React.createElement("div", { className: "py-20 flex flex-col items-center justify-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-8 h-8 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-purple-300" }, "Explorando compatibilidades y ramificaciones en tu biblioteca musical...")) : /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-6" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-4" }, setTracks.map((trk, idx) => {
         const nextTrack = idx < setTracks.length - 1 ? setTracks[idx + 1] : null;
-        const trkKey = getTrackKey(trk) || "8A";
+        const trkKey = getTrackKey2(trk) || "8A";
         const trkBpm = getTrackBpm(trk) || 126;
         const isCurPlaying = isThisTrack(trk) && isPlaying;
         const stepAlts = altNodes.filter((an) => an.step === idx + 1);
@@ -24280,9 +24392,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const isSelected = selectedTrackIdx === idx;
       const nextTrack = idx < setTracks.length - 1 ? setTracks[idx + 1] : null;
       const trackBpm = getTrackBpm(track);
-      const trackKey = getTrackKey(track);
+      const trackKey = getTrackKey2(track);
       const trackLufs = getTrackLufs(track);
-      const harmTrans = nextTrack ? evaluateHarmonicTransition(trackKey, getTrackKey(nextTrack)) : null;
+      const harmTrans = nextTrack ? evaluateHarmonicTransition(trackKey, getTrackKey2(nextTrack)) : null;
       const lufsTrans = nextTrack ? evaluateLufsTransition(trackLufs, getTrackLufs(nextTrack)) : null;
       const antiMuddyTrans = nextTrack ? evaluateAntiMuddyTransition(track, nextTrack) : null;
       return /* @__PURE__ */ React.createElement(React.Fragment, { key: `set_trk_${track.id || idx}_${idx}` }, /* @__PURE__ */ React.createElement(
@@ -24497,7 +24609,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/MapWorkspace.jsx
-  var { useState: useState26, useEffect: useEffect26, useRef: useRef21, useMemo: useMemo11, useCallback: useCallback12 } = React;
+  var { useState: useState27, useEffect: useEffect26, useRef: useRef21, useMemo: useMemo12, useCallback: useCallback12 } = React;
   var MAP_CAMELOT_COLORS2 = {
     "1A": "#00e5ff",
     "1B": "#00b4d8",
@@ -24627,9 +24739,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     activeCustomLibId = null,
     onSaveCustomLibraries = null
   }) => {
-    const [useDemo, setUseDemo] = useState26(false);
+    const [useDemo, setUseDemo] = useState27(false);
     const activeTracks = rawTracks && rawTracks.length > 0 ? rawTracks : useDemo ? DEMO_MAP_TRACKS2 : [];
-    const [fsBrowserOpen, setFsBrowserOpen] = useState26(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState27(false);
     const handleCargarColeccion = (targetLibId = null) => {
       const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
@@ -24673,34 +24785,34 @@ Respuesta: ${qa.a}`).join("\n\n"),
         onSelectDirectory(targetPath);
       }
     };
-    const [projectionMode, setProjectionMode] = useState26("energy_dance");
-    const [colorMode, setColorMode] = useState26("genre");
-    const [toolMode, setToolMode] = useState26("pan");
-    const [searchQuery, setSearchQuery] = useState26("");
-    const [selectedKeyFilter, setSelectedKeyFilter] = useState26("ALL");
-    const [showHarmonicPaths, setShowHarmonicPaths] = useState26(true);
-    const [selectedTrack, setSelectedTrack] = useState26(null);
-    const [selectedMapTracks, setSelectedMapTracks] = useState26([]);
-    const [hoveredTrack, setHoveredTrack] = useState26(null);
+    const [projectionMode, setProjectionMode] = useState27("energy_dance");
+    const [colorMode, setColorMode] = useState27("genre");
+    const [toolMode, setToolMode] = useState27("pan");
+    const [searchQuery, setSearchQuery] = useState27("");
+    const [selectedKeyFilter, setSelectedKeyFilter] = useState27("ALL");
+    const [showHarmonicPaths, setShowHarmonicPaths] = useState27(true);
+    const [selectedTrack, setSelectedTrack] = useState27(null);
+    const [selectedMapTracks, setSelectedMapTracks] = useState27([]);
+    const [hoveredTrack, setHoveredTrack] = useState27(null);
     const tooltipRef = useRef21(null);
     const mousePosRef = useRef21({ x: -100, y: -100 });
     const zoomThrottleRef = useRef21(null);
     const zoomTrailingRef = useRef21(null);
-    const [isCamelotWheelOpen, setIsCamelotWheelOpen] = useState26(true);
-    const [isNavOverlayOpen, setIsNavOverlayOpen] = useState26(true);
-    const [zoomDisplay, setZoomDisplay] = useState26(1);
-    const [isPanning, setIsPanning] = useState26(false);
-    const [isMapConsoleOpen, setIsMapConsoleOpen] = useState26(true);
+    const [isCamelotWheelOpen, setIsCamelotWheelOpen] = useState27(true);
+    const [isNavOverlayOpen, setIsNavOverlayOpen] = useState27(true);
+    const [zoomDisplay, setZoomDisplay] = useState27(1);
+    const [isPanning, setIsPanning] = useState27(false);
+    const [isMapConsoleOpen, setIsMapConsoleOpen] = useState27(true);
     const {
       width: mapConsoleWidth,
       onPointerDown: onMapConsoleResizeDown,
       resetWidth: onResetMapConsoleWidth
     } = useDrawerResize("bw_map_console_width", 270, 220, 520, true);
-    const [filterMinEnergy, setFilterMinEnergy] = useState26(0);
-    const [filterMinDance, setFilterMinDance] = useState26(0);
-    const [filterMinIntensity, setFilterMinIntensity] = useState26(0);
-    const [filterMinValence, setFilterMinValence] = useState26(0);
-    const [filterQualityMode, setFilterQualityMode] = useState26("ALL");
+    const [filterMinEnergy, setFilterMinEnergy] = useState27(0);
+    const [filterMinDance, setFilterMinDance] = useState27(0);
+    const [filterMinIntensity, setFilterMinIntensity] = useState27(0);
+    const [filterMinValence, setFilterMinValence] = useState27(0);
+    const [filterQualityMode, setFilterQualityMode] = useState27("ALL");
     const handleResetAcousticFilters = useCallback12(() => {
       setFilterMinEnergy(0);
       setFilterMinDance(0);
@@ -25650,7 +25762,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }, 120);
       return () => clearTimeout(timer);
     }, [projectionMode, activeTracks.length, handleAutoFrame]);
-    const mapStats = useMemo11(() => {
+    const mapStats = useMemo12(() => {
       const q = searchQuery.trim().toLowerCase();
       const vis = activeTracks.filter((t) => {
         const k = (t.key || t.k || "8A").toUpperCase();
@@ -26094,20 +26206,20 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/KnowledgeWorkspace.jsx
-  var { useState: useState27, useEffect: useEffect27, useRef: useRef22, useMemo: useMemo12 } = React;
+  var { useState: useState28, useEffect: useEffect27, useRef: useRef22, useMemo: useMemo13 } = React;
   var KnowledgeWorkspace = ({ lang = "es" }) => {
-    const [activeSection, setActiveSection] = useState27("courses");
-    const [knowledgeData, setKnowledgeData] = useState27({
+    const [activeSection, setActiveSection] = useState28("courses");
+    const [knowledgeData, setKnowledgeData] = useState28({
       courses: [],
       videos: [],
       manuals: [],
       tricks: [],
       glossary: []
     });
-    const [loading, setLoading] = useState27(true);
-    const [expandedCourseId, setExpandedCourseId] = useState27("course_01");
-    const [glossarySearch, setGlossarySearch] = useState27("");
-    const [glossaryCategory, setGlossaryCategory] = useState27("all");
+    const [loading, setLoading] = useState28(true);
+    const [expandedCourseId, setExpandedCourseId] = useState28("course_01");
+    const [glossarySearch, setGlossarySearch] = useState28("");
+    const [glossaryCategory, setGlossaryCategory] = useState28("all");
     const fetchKnowledge = async () => {
       try {
         setLoading(true);
@@ -26130,7 +26242,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     useEffect27(() => {
       fetchKnowledge();
     }, []);
-    const filteredGlossary = useMemo12(() => {
+    const filteredGlossary = useMemo13(() => {
       const dynamicItems = knowledgeData.glossary || [];
       const combined = [...BEATWAVE_MASTER_GLOSSARY];
       dynamicItems.forEach((d) => {
@@ -26649,7 +26761,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotCenterMixer.jsx
-  var { useState: useState28, useEffect: useEffect28, useRef: useRef23, useMemo: useMemo13, memo: memo3 } = React;
+  var { useState: useState29, useEffect: useEffect28, useRef: useRef23, useMemo: useMemo14, memo: memo3 } = React;
   var HardwareKnob = memo3(({
     value = 0.5,
     color = "#00F0FF",
@@ -26737,10 +26849,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
     showInlineHud = true
     // HUD integrado en la mesa central slim
   }) => {
-    const [d1ActiveHito, setD1ActiveHito] = useState28(0);
-    const [d2ActiveHito, setD2ActiveHito] = useState28(2);
-    const [pflState, setPflState] = useState28({ ch1: false, ch2: true });
-    const [currentBeat, setCurrentBeat] = useState28(1);
+    const [d1ActiveHito, setD1ActiveHito] = useState29(0);
+    const [d2ActiveHito, setD2ActiveHito] = useState29(2);
+    const [pflState, setPflState] = useState29({ ch1: false, ch2: true });
+    const [currentBeat, setCurrentBeat] = useState29(1);
     useEffect28(() => {
       const bpm = Number((deck1 == null ? void 0 : deck1.bpm) || (deck2 == null ? void 0 : deck2.bpm) || 136);
       const beatMs = Math.round(60 / bpm * 1e3);
@@ -26749,7 +26861,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }, beatMs);
       return () => clearInterval(interval);
     }, [deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
-    const hitosD1 = useMemo13(() => {
+    const hitosD1 = useMemo14(() => {
       if ((deck1 == null ? void 0 : deck1.cues) && deck1.cues.length >= 4) {
         return deck1.cues.map((c, i) => {
           var _a, _b, _c, _d;
@@ -26764,7 +26876,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return DEFAULT_HITOS_D1;
     }, [deck1 == null ? void 0 : deck1.cues]);
-    const hitosD2 = useMemo13(() => {
+    const hitosD2 = useMemo14(() => {
       if ((deck2 == null ? void 0 : deck2.cues) && deck2.cues.length >= 4) {
         return deck2.cues.map((c, i) => {
           var _a, _b, _c, _d;
@@ -26787,8 +26899,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     };
     const d1Duration = Number(deck1 == null ? void 0 : deck1.duration_sec) || 240;
     const d2Duration = Number(deck2 == null ? void 0 : deck2.duration_sec) || 240;
-    const [d1PlayPos, setD1PlayPos] = useState28(() => (typeof (deck1 == null ? void 0 : deck1.play_progress) === "number" ? deck1.play_progress : 0.15) * d1Duration);
-    const [d2PlayPos, setD2PlayPos] = useState28(() => (typeof (deck2 == null ? void 0 : deck2.play_progress) === "number" ? deck2.play_progress : 0) * d2Duration);
+    const [d1PlayPos, setD1PlayPos] = useState29(() => (typeof (deck1 == null ? void 0 : deck1.play_progress) === "number" ? deck1.play_progress : 0.15) * d1Duration);
+    const [d2PlayPos, setD2PlayPos] = useState29(() => (typeof (deck2 == null ? void 0 : deck2.play_progress) === "number" ? deck2.play_progress : 0) * d2Duration);
     useEffect28(() => {
       if (typeof (deck1 == null ? void 0 : deck1.play_progress) === "number") {
         setD1PlayPos(deck1.play_progress * d1Duration);
@@ -26815,7 +26927,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const d2Bpm = Number(deck2 == null ? void 0 : deck2.bpm) || 136;
     const d1BarSec = 60 / d1Bpm * 4;
     const d2BarSec = 60 / d2Bpm * 4;
-    const d1NextHito = useMemo13(() => {
+    const d1NextHito = useMemo14(() => {
       const upcoming = hitosD1.find((h) => h.pos_sec > d1PlayPos + 0.5);
       return upcoming || hitosD1[d1ActiveHito] || hitosD1[0];
     }, [hitosD1, d1PlayPos, d1ActiveHito]);
@@ -26824,7 +26936,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const d1IsPlaying = Boolean(deck1 == null ? void 0 : deck1.is_playing);
     const d1IsAlert = d1IsPlaying && d1RemainingSec <= 5 && d1RemainingSec > 0;
     const d1ProgressPct = Math.min(100, Math.max(0, Math.round((d1NextHito.pos_sec - d1RemainingSec) / (d1NextHito.pos_sec || 1) * 100)));
-    const d2NextHito = useMemo13(() => {
+    const d2NextHito = useMemo14(() => {
       const upcoming = hitosD2.find((h) => h.pos_sec > d2PlayPos + 0.5);
       return upcoming || hitosD2[d2ActiveHito] || hitosD2[2] || hitosD2[0];
     }, [hitosD2, d2PlayPos, d2ActiveHito]);
@@ -26991,7 +27103,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotWorkspace.jsx
-  var { useState: useState29, useEffect: useEffect29, useRef: useRef24, useMemo: useMemo14, useCallback: useCallback13 } = React;
+  var { useState: useState30, useEffect: useEffect29, useRef: useRef24, useMemo: useMemo15, useCallback: useCallback13 } = React;
   var MASTER_TRACKS_POOL = [
     {
       id: "rec_1",
@@ -27451,7 +27563,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   ];
   var CopilotDeckCard = ({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, onSetMaster = null, onTogglePlay = null, isAppOpen = true, isCompact = false }) => {
     if (!deck) return null;
-    const cabinaHotCues = useMemo14(() => {
+    const cabinaHotCues = useMemo15(() => {
       if ((deck == null ? void 0 : deck.cues) && deck.cues.length > 0) {
         return deck.cues.slice(0, 8).map((c, i) => {
           var _a, _b;
@@ -27593,16 +27705,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
     })(), /* @__PURE__ */ React.createElement("div", { className: "mt-2 p-2 rounded-xl bg-black/50 border border-zinc-800/80 flex items-start gap-2" }, /* @__PURE__ */ React.createElement(Icons.MessageSquare, { size: 13, className: "inline-block text-emerald-400 shrink-0 mt-0.5" }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "text-[8px] font-mono uppercase text-zinc-500 tracking-wider" }, "Comentario T\xE1ctico DJ (Tag ID3)"), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-[11px] text-zinc-200 whitespace-normal break-words leading-snug", title: deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b` }, deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b`))));
   };
   var CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
-    const [state, setState] = useState29(DEFAULT_COPILOT_STATE);
-    const [clock, setClock] = useState29("");
-    const [latency, setLatency] = useState29(2);
-    const [visibleCount, setVisibleCount] = useState29(4);
-    const [tracksList, setTracksList] = useState29(DEFAULT_COPILOT_STATE.recommendations);
-    const [draggedIdx, setDraggedIdx] = useState29(null);
-    const [transitionAnalysis, setTransitionAnalysis] = useState29(null);
-    const [lowEqApplied, setLowEqApplied] = useState29(false);
-    const [manualPickerOpen, setManualPickerOpen] = useState29(false);
-    const [manualSearchQuery, setManualSearchQuery] = useState29("");
+    const [state, setState] = useState30(DEFAULT_COPILOT_STATE);
+    const [clock, setClock] = useState30("");
+    const [latency, setLatency] = useState30(2);
+    const [visibleCount, setVisibleCount] = useState30(4);
+    const [tracksList, setTracksList] = useState30(DEFAULT_COPILOT_STATE.recommendations);
+    const [draggedIdx, setDraggedIdx] = useState30(null);
+    const [transitionAnalysis, setTransitionAnalysis] = useState30(null);
+    const [lowEqApplied, setLowEqApplied] = useState30(false);
+    const [manualPickerOpen, setManualPickerOpen] = useState30(false);
+    const [manualSearchQuery, setManualSearchQuery] = useState30("");
     const wsRef = useRef24(null);
     const handleApplyCorrection = () => {
       setLowEqApplied((prev) => {
@@ -27649,13 +27761,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setVisibleCount((v) => Math.max(v, Math.min(8, tracksList.length + 1)));
       setManualPickerOpen(false);
     };
-    const [controllerState, setControllerState] = useState29({
+    const [controllerState, setControllerState] = useState30({
       detected: false,
       name: "",
       status: "SIN CONEXI\xD3N"
     });
-    const [testDisconnectSkin, setTestDisconnectSkin] = useState29(false);
-    const [forceLiveStage, setForceLiveStage] = useState29(false);
+    const [testDisconnectSkin, setTestDisconnectSkin] = useState30(false);
+    const [forceLiveStage, setForceLiveStage] = useState30(false);
     useEffect29(() => {
       if (typeof navigator !== "undefined" && navigator.requestMIDIAccess) {
         navigator.requestMIDIAccess({ sysex: false }).then((access) => {
@@ -28086,7 +28198,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const isStandby = state.source && state.source.endsWith("_STANDBY");
     const displayRecommendations = tracksList.length > 0 ? tracksList : state.recommendations || [];
     const isAnyDeckPlaying = Boolean((deck_1 == null ? void 0 : deck_1.is_playing) || (deck_2 == null ? void 0 : deck_2.is_playing));
-    const [liveStageSticky, setLiveStageSticky] = useState29(false);
+    const [liveStageSticky, setLiveStageSticky] = useState30(false);
     useEffect29(() => {
       if (isAnyDeckPlaying) {
         setLiveStageSticky(true);
@@ -28324,9 +28436,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     })))));
   };
   var CopilotLaunchModal = ({ isOpen, onClose, onSelectEmbedded }) => {
-    const [copilotInfo, setCopilotInfo] = useState29({ local_ip: "127.0.0.1", companion_url: "/copilot.html", simulation_mode: false, platform_mode: "auto", platforms: [] });
-    const [copied, setCopied] = useState29(false);
-    const [qrShown, setQrShown] = useState29(false);
+    const [copilotInfo, setCopilotInfo] = useState30({ local_ip: "127.0.0.1", companion_url: "/copilot.html", simulation_mode: false, platform_mode: "auto", platforms: [] });
+    const [copied, setCopied] = useState30(false);
+    const [qrShown, setQrShown] = useState30(false);
     useEffect29(() => {
       if (isOpen) {
         fetch("/api/copilot/info").then((r) => r.json()).then((data) => setCopilotInfo(data)).catch(() => {
@@ -28554,8 +28666,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
   ];
   var GLYPHS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&*+/<>[]=";
   var CleanLineKineticStudioStage = () => {
-    const [currentIndex, setCurrentIndex] = useState29(0);
-    const [isHovered, setIsHovered] = useState29(false);
+    const [currentIndex, setCurrentIndex] = useState30(0);
+    const [isHovered, setIsHovered] = useState30(false);
     const slideRef = useRef24(null);
     const titleRef = useRef24(null);
     const subtitleRef = useRef24(null);
@@ -28767,7 +28879,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
   var AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister, onOpenTour, onOpenPricing }) => {
     if (!isOpen) return null;
-    const [phase, setPhase] = useState29(() => {
+    const [phase, setPhase] = useState30(() => {
       try {
         const p = new URLSearchParams(window.location.search);
         if (p.get("portal") === "1" || p.get("phase") === "portal") return "portal";
@@ -28775,11 +28887,11 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return "video";
     });
-    const [videoOpacity, setVideoOpacity] = useState29(1);
-    const [isTransitioning, setIsTransitioning] = useState29(false);
-    const [selectedAlpha, setSelectedAlpha] = useState29(0.85);
-    const [isMuted, setIsMuted] = useState29(false);
-    const [isBassShaking, setIsBassShaking] = useState29(false);
+    const [videoOpacity, setVideoOpacity] = useState30(1);
+    const [isTransitioning, setIsTransitioning] = useState30(false);
+    const [selectedAlpha, setSelectedAlpha] = useState30(0.85);
+    const [isMuted, setIsMuted] = useState30(false);
+    const [isBassShaking, setIsBassShaking] = useState30(false);
     const videoRef = useRef24(null);
     const canvasRef = useRef24(null);
     useEffect29(() => {
@@ -29016,7 +29128,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/app.jsx
-  var { useState: useState30, useEffect: useEffect30, useRef: useRef25, useMemo: useMemo15, useCallback: useCallback14, createContext, useContext } = React;
+  var { useState: useState31, useEffect: useEffect30, useRef: useRef25, useMemo: useMemo16, useCallback: useCallback14, createContext, useContext } = React;
   var PlayerContext = createContext({
     playProgressRef: { current: 0 },
     isPlaying: false,
@@ -29030,10 +29142,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
     return null;
   };
   var App = () => {
-    const [pricingOpen, setPricingOpen] = useState30(false);
-    const [registerModalOpen, setRegisterModalOpen] = useState30(false);
-    const [selectedPlanForRegister, setSelectedPlanForRegister] = useState30("pro");
-    const [cinematicIntroOpen, setCinematicIntroOpen] = useState30(() => {
+    const [pricingOpen, setPricingOpen] = useState31(false);
+    const [registerModalOpen, setRegisterModalOpen] = useState31(false);
+    const [selectedPlanForRegister, setSelectedPlanForRegister] = useState31("pro");
+    const [cinematicIntroOpen, setCinematicIntroOpen] = useState31(() => {
       try {
         const p = new URLSearchParams(window.location.search);
         if (p.get("intro") === "1" || p.get("portal") === "1") return true;
@@ -29043,7 +29155,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         return false;
       }
     });
-    const [lang, setLang] = useState30(() => {
+    const [lang, setLang] = useState31(() => {
       try {
         return localStorage.getItem("beatwave_lang") || "es";
       } catch (e) {
@@ -29058,7 +29170,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     };
     const t = (k) => I18N_TRANSLATIONS[lang] && I18N_TRANSLATIONS[lang][k] || I18N_TRANSLATIONS["es"][k] || k;
-    const [activeTab, setActiveTab] = useState30(() => {
+    const [activeTab, setActiveTab] = useState31(() => {
       try {
         const p = new URLSearchParams(window.location.search);
         const q = p.get("tab") || window.location.hash.replace("#", "");
@@ -29096,17 +29208,17 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return "library";
     });
-    const [isSimulationMode, setIsSimulationMode] = useState30(false);
-    const [currentFolder, setCurrentFolder] = useState30("");
-    const [studioMode, setStudioMode] = useState30("cues");
-    const [auditTracks, setAuditTracks] = useState30([]);
-    const [setBuilderTracks, setSetBuilderTracks] = useState30([]);
-    const [spotifyTracks, setSpotifyTracks] = useState30([]);
-    const [selectedTrack, setSelectedTrack] = useState30(null);
+    const [isSimulationMode, setIsSimulationMode] = useState31(false);
+    const [currentFolder, setCurrentFolder] = useState31("");
+    const [studioMode, setStudioMode] = useState31("cues");
+    const [auditTracks, setAuditTracks] = useState31([]);
+    const [setBuilderTracks, setSetBuilderTracks] = useState31([]);
+    const [spotifyTracks, setSpotifyTracks] = useState31([]);
+    const [selectedTrack, setSelectedTrack] = useState31(null);
     const currentTrack = selectedTrack ? auditTracks.find((t2) => t2.id === selectedTrack) || null : null;
-    const [nowPlayingTrack, setNowPlayingTrack] = useState30(null);
-    const [isPlaying, setIsPlaying] = useState30(false);
-    const [loadTrackMenuOpen, setLoadTrackMenuOpen] = useState30(false);
+    const [nowPlayingTrack, setNowPlayingTrack] = useState31(null);
+    const [isPlaying, setIsPlaying] = useState31(false);
+    const [loadTrackMenuOpen, setLoadTrackMenuOpen] = useState31(false);
     const localAudioInputRef = useRef25(null);
     const handleLoadLocalAudioFile = (e) => {
       const file = e.target.files && e.target.files[0];
@@ -29154,13 +29266,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       window.dispatchEvent(new CustomEvent("bw:progress", { detail: { pct: safe } }));
     }, []);
     const audioRef = useRef25(null);
-    const [mobileProgress, setMobileProgress] = useState30(0);
+    const [mobileProgress, setMobileProgress] = useState31(0);
     useEffect30(() => {
       const onProgress = (e) => setMobileProgress(e.detail.pct);
       window.addEventListener("bw:progress", onProgress);
       return () => window.removeEventListener("bw:progress", onProgress);
     }, []);
-    const [playProgress, setPlayProgressForWorkspaces] = useState30(0);
+    const [playProgress, setPlayProgressForWorkspaces] = useState31(0);
     useEffect30(() => {
       let lastUpdate = 0;
       const THROTTLE_MS = 100;
@@ -29174,7 +29286,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       window.addEventListener("bw:progress", onProgress);
       return () => window.removeEventListener("bw:progress", onProgress);
     }, []);
-    const [globalAuditInfo, setGlobalAuditInfo] = useState30({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" });
+    const [globalAuditInfo, setGlobalAuditInfo] = useState31({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" });
     useEffect30(() => {
       fetch("/api/warmup/status").then((res) => res.json()).then((data) => {
         if (data && data.ready) {
@@ -29216,10 +29328,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return () => window.removeEventListener("bw:audit_progress", handleGlobalAuditEvt);
     }, []);
-    const [tutorialOpen, setTutorialOpen] = useState30(false);
-    const [tutorialInitialMode, setTutorialInitialMode] = useState30("launcher");
-    const [mobileDrawerOpen, setMobileDrawerOpen] = useState30(false);
-    const [railExpanded, setRailExpanded] = useState30(true);
+    const [tutorialOpen, setTutorialOpen] = useState31(false);
+    const [tutorialInitialMode, setTutorialInitialMode] = useState31("launcher");
+    const [mobileDrawerOpen, setMobileDrawerOpen] = useState31(false);
+    const [railExpanded, setRailExpanded] = useState31(true);
     const toggleRailExpanded = () => {
       setRailExpanded((prev) => !prev);
     };
@@ -29238,8 +29350,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
         window.removeEventListener("pointerdown", handleAutoCollapse, true);
       };
     }, [railExpanded]);
-    const [copilotModalOpen, setCopilotModalOpen] = useState30(false);
-    const [customLibraries, setCustomLibraries] = useState30(() => {
+    const [copilotModalOpen, setCopilotModalOpen] = useState31(false);
+    const [customLibraries, setCustomLibraries] = useState31(() => {
       try {
         const saved = localStorage.getItem("bw_user_custom_libraries");
         if (saved) {
@@ -29267,7 +29379,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       ];
     });
-    const [activeCustomLibId, setActiveCustomLibId] = useState30(() => {
+    const [activeCustomLibId, setActiveCustomLibId] = useState31(() => {
       try {
         return localStorage.getItem("bw_user_active_library_id") || "lib_default";
       } catch (_) {
@@ -29301,8 +29413,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       };
       loadSavedLibraryFromBackend();
     }, []);
-    const [isLibraryDrawerOpen, setIsLibraryDrawerOpen] = useState30(false);
-    const [activeCrateFilter, setActiveCrateFilter] = useState30(null);
+    const [isLibraryDrawerOpen, setIsLibraryDrawerOpen] = useState31(false);
+    const [activeCrateFilter, setActiveCrateFilter] = useState31(null);
     const handleAuditarCrateDesdeModal = (folder, lib) => {
       if (!folder) return;
       const keys = new Set((folder.tracks || []).map((t2) => t2.id !== void 0 ? t2.id : t2.file_path || t2.filename || t2.path));
@@ -29363,8 +29475,8 @@ ${res.path}`);
         }
       }
     };
-    const [manualModalOpen, setManualModalOpen] = useState30(false);
-    const [manualSection, setManualSection] = useState30("audit");
+    const [manualModalOpen, setManualModalOpen] = useState31(false);
+    const [manualSection, setManualSection] = useState31("audit");
     const handleOpenManual = (section = null) => {
       const secMap = {
         "audit": "audit",
@@ -29390,8 +29502,8 @@ ${res.path}`);
         setManualModalOpen(true);
       }
     };
-    const [userModalOpen, setUserModalOpen] = useState30(false);
-    const [userProfile, setUserProfile] = useState30(() => {
+    const [userModalOpen, setUserModalOpen] = useState31(false);
+    const [userProfile, setUserProfile] = useState31(() => {
       try {
         const saved = localStorage.getItem("bw_user_profile");
         if (saved) return JSON.parse(saved);
@@ -29424,7 +29536,7 @@ ${res.path}`);
         activeTab: "audit"
       }
     ];
-    const [savedSessions, setSavedSessions] = useState30(() => {
+    const [savedSessions, setSavedSessions] = useState31(() => {
       try {
         const saved = localStorage.getItem("bw_saved_sessions");
         if (saved) return JSON.parse(saved);
@@ -29526,8 +29638,8 @@ ${res.path}`);
         status: "\u2713 Sincronizado"
       }
     ];
-    const [bitacoraModalOpen, setBitacoraModalOpen] = useState30(false);
-    const [bitacoraEntries, setBitacoraEntries] = useState30(() => {
+    const [bitacoraModalOpen, setBitacoraModalOpen] = useState31(false);
+    const [bitacoraEntries, setBitacoraEntries] = useState31(() => {
       try {
         const saved = localStorage.getItem("bw_audit_bitacora");
         if (saved) return JSON.parse(saved);
@@ -29565,7 +29677,7 @@ ${res.path}`);
         }
       }
     }, [currentFolder, activeTab, selectedTrack, userProfile]);
-    const [clubMode, setClubMode] = useState30(() => {
+    const [clubMode, setClubMode] = useState31(() => {
       try {
         return localStorage.getItem("bw_club_mode") === "true";
       } catch (e) {
@@ -29582,8 +29694,8 @@ ${res.path}`);
         return next;
       });
     };
-    const [shortcutsModalOpen, setShortcutsModalOpen] = useState30(false);
-    const [speakerLogoMode, setSpeakerLogoMode] = useState30(() => {
+    const [shortcutsModalOpen, setShortcutsModalOpen] = useState31(false);
+    const [speakerLogoMode, setSpeakerLogoMode] = useState31(() => {
       try {
         return localStorage.getItem("cleandjmix_speaker_logo_mode") || "neon";
       } catch (e) {
@@ -29603,7 +29715,7 @@ ${res.path}`);
         handleSetSpeakerLogoMode(speakerLogoMode === "neon" ? "original" : "neon");
       };
     }, [speakerLogoMode]);
-    const [isLogoTechnoActive, setIsLogoTechnoActive] = useState30(false);
+    const [isLogoTechnoActive, setIsLogoTechnoActive] = useState31(false);
     const logoTechnoTimerRef = useRef25(null);
     const initialTechnoPlayedRef = useRef25(false);
     const triggerLogoTechno = () => {
@@ -29689,7 +29801,7 @@ ${res.path}`);
       setActiveTab("spotify");
     };
     const handleAddTrackToSpotify = handleAddTracksToSpotify;
-    const [logs, setLogs] = useState30([
+    const [logs, setLogs] = useState31([
       { type: "info", text: "> CleanDJmix PRO v2.0 - Core Engine Initialized" },
       { type: "divider", text: "--------------------------------------------------" },
       { type: "success", text: "[ OK ] Audio Engine & Stream Router Online." },
