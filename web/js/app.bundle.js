@@ -4305,6 +4305,27 @@
     }
   ];
 
+  // web/js/shell/WorkspaceSlot.jsx
+  var { useRef: useRef6, memo } = React;
+  var FrozenWorkspace = memo(
+    ({ children }) => children,
+    (prev, next) => !prev.isActive && !next.isActive
+  );
+  var WorkspaceSlot = ({ isActive, className = "w-full h-full", children }) => {
+    const hasMountedRef = useRef6(false);
+    if (isActive) hasMountedRef.current = true;
+    if (!hasMountedRef.current) return null;
+    return /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        style: { display: isActive ? "flex" : "none" },
+        className,
+        "aria-hidden": !isActive
+      },
+      /* @__PURE__ */ React.createElement(FrozenWorkspace, { isActive }, children)
+    );
+  };
+
   // web/js/waveforms/waveformUtils.js
   var parseDurationMs = (dur) => {
     if (!dur || typeof dur !== "string") return 3e5;
@@ -4456,13 +4477,13 @@
   }
 
   // web/js/waveforms/TableHarmonicWaveform.jsx
-  var { useRef: useRef6, useEffect: useEffect6 } = React;
+  var { useRef: useRef7, useEffect: useEffect6 } = React;
   var TableHarmonicWaveform = React.memo(
     ({ track, duration = "05:00", onPlayTrack, isCurrentPlaying, onTogglePlay, playProgress = 0 }) => {
-      const canvasRef = useRef6(null);
-      const bgBitmapRef = useRef6(null);
-      const rafRef = useRef6(null);
-      const progressRef = useRef6(playProgress);
+      const canvasRef = useRef7(null);
+      const bgBitmapRef = useRef7(null);
+      const rafRef = useRef7(null);
+      const progressRef = useRef7(playProgress);
       const WIDTH = 112, HEIGHT = 28;
       const seed = getTrackHash(track);
       const handleClickScrub = (e) => {
@@ -4577,12 +4598,12 @@
   );
 
   // web/js/waveforms/FooterMasterWaveform.jsx
-  var { useEffect: useEffect7, useRef: useRef7, useCallback } = React;
+  var { useEffect: useEffect7, useRef: useRef8, useCallback } = React;
   var FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek, cues = NV2_COLORS2, t = (k) => k }) => {
-    const canvasRef = useRef7(null);
-    const containerRef = useRef7(null);
-    const bitmapRef = useRef7(null);
-    const rafRef = useRef7(null);
+    const canvasRef = useRef8(null);
+    const containerRef = useRef8(null);
+    const bitmapRef = useRef8(null);
+    const rafRef = useRef8(null);
     const seed = getTrackHash(track);
     const buildBitmap = useCallback((width) => {
       const height = 42;
@@ -4713,7 +4734,7 @@
   };
 
   // web/js/waveforms/CopilotSeratoWaveform.jsx
-  var { useState: useState5, useEffect: useEffect8, useRef: useRef8, useMemo } = React;
+  var { useState: useState5, useEffect: useEffect8, useRef: useRef9, useMemo } = React;
   var RB3BAND_HD_CACHE = /* @__PURE__ */ new Map();
   function decodeBase64ToU8(b64) {
     if (!b64 || typeof b64 !== "string") return null;
@@ -4806,9 +4827,9 @@
         status: isCurrentPlaying ? "PLAYING" : "LOADED"
       };
     }, [rawDeck, track, externalCues, duration, playProgress, isCurrentPlaying]);
-    const canvasRef = useRef8(null);
-    const minimapRef = useRef8(null);
-    const minimapCacheRef = useRef8(null);
+    const canvasRef = useRef9(null);
+    const minimapRef = useRef9(null);
+    const minimapCacheRef = useRef9(null);
     const [zoom, setZoom] = useState5(4);
     useEffect8(() => {
       if (typeof externalZoom === "number" && externalZoom > 0) setZoom(externalZoom);
@@ -4818,10 +4839,10 @@
     const [hdWave, setHdWave] = useState5(null);
     const initialProgress = typeof ((_a = deck == null ? void 0 : deck.play_progress) != null ? _a : 0) === "number" && !isNaN((_b = deck == null ? void 0 : deck.play_progress) != null ? _b : 0) ? (_c = deck == null ? void 0 : deck.play_progress) != null ? _c : 0 : 0;
     const [progress, setProgress] = useState5(initialProgress);
-    const progressRef = useRef8(initialProgress);
-    const isPlayingRef = useRef8(Boolean(deck == null ? void 0 : deck.is_playing));
-    const bpmRef = useRef8((deck == null ? void 0 : deck.bpm) || 130);
-    const durationSecRef = useRef8((deck == null ? void 0 : deck.duration_sec) || 390);
+    const progressRef = useRef9(initialProgress);
+    const isPlayingRef = useRef9(Boolean(deck == null ? void 0 : deck.is_playing));
+    const bpmRef = useRef9((deck == null ? void 0 : deck.bpm) || 130);
+    const durationSecRef = useRef9((deck == null ? void 0 : deck.duration_sec) || 390);
     const deckNum = side === "2" || side === 2 || (deck == null ? void 0 : deck.deck_num) === 2 ? 2 : 1;
     const trackFilePath = (deck == null ? void 0 : deck.filepath) || (deck == null ? void 0 : deck.file_path) || "";
     const isEmptyDeck = !deck || !(deck == null ? void 0 : deck.title) || !(deck == null ? void 0 : deck.bpm) || Number(deck == null ? void 0 : deck.bpm) <= 0 || (deck == null ? void 0 : deck.status) === "STANDBY (VAC\xCDO)";
@@ -5343,7 +5364,7 @@
   };
 
   // web/js/shell/hooks.js
-  var { useState: useState6, useEffect: useEffect9, useRef: useRef9, useCallback: useCallback2 } = React;
+  var { useState: useState6, useEffect: useEffect9, useRef: useRef10, useCallback: useCallback2 } = React;
   function useVirtualRows(items, containerRef, rowHeight = 40, overscan = 10) {
     const [range, setRange] = useState6({ start: 0, end: 60 });
     useEffect9(() => {
@@ -5478,7 +5499,7 @@
   }
 
   // web/js/workspaces/LibraryWorkspace.jsx
-  var { useState: useState7, useEffect: useEffect10, useRef: useRef10, useMemo: useMemo2, useCallback: useCallback3 } = React;
+  var { useState: useState7, useEffect: useEffect10, useRef: useRef11, useMemo: useMemo2, useCallback: useCallback3 } = React;
   var LibraryWorkspace = ({
     libraries: libraries2 = [],
     activeLibraryId,
@@ -7182,7 +7203,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
   };
 
   // web/js/modals/HotCueStudioModal.jsx
-  var { useState: useState8, useEffect: useEffect11, useRef: useRef11, useCallback: useCallback4 } = React;
+  var { useState: useState8, useEffect: useEffect11, useRef: useRef12, useCallback: useCallback4 } = React;
   var HotCueStudioModal = ({
     isOpen,
     onClose,
@@ -7917,7 +7938,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
   };
 
   // web/js/modals/UserAccountModal.jsx
-  var { useState: useState12, useEffect: useEffect13, useRef: useRef12, useCallback: useCallback5 } = React;
+  var { useState: useState12, useEffect: useEffect13, useRef: useRef13, useCallback: useCallback5 } = React;
   var UserAccountModal = ({
     isOpen,
     onClose,
@@ -8761,7 +8782,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
   };
 
   // web/js/modals/BitacoraModal.jsx
-  var { useState: useState13, useEffect: useEffect14, useRef: useRef13 } = React;
+  var { useState: useState13, useEffect: useEffect14, useRef: useRef14 } = React;
   var BitacoraDetailContent = ({ entry, onBack, onClose, onOpenBeatgridStudio, tracks = [] }) => {
     if (!entry) return null;
     const [copied, setCopied] = useState13(false);
@@ -9283,7 +9304,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
   };
 
   // web/js/modals/InteractiveManualModal.jsx
-  var { useState: useState15, useEffect: useEffect16, useRef: useRef14 } = React;
+  var { useState: useState15, useEffect: useEffect16, useRef: useRef15 } = React;
   var MANUAL_SECTIONS = {
     copilot: {
       id: "copilot",
@@ -9595,7 +9616,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const [simSpeed, setSimSpeed] = useState15(1);
     const [zoomFocus, setZoomFocus] = useState15(null);
     const [activeManualTab, setActiveManualTab] = useState15("all");
-    const canvasRef = useRef14(null);
+    const canvasRef = useRef15(null);
     useEffect16(() => {
       if (initialSection && MANUAL_SECTIONS[initialSection]) {
         setActiveSectionKey(initialSection);
@@ -10817,7 +10838,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
   };
 
   // web/js/workspaces/AuditWorkspace.jsx
-  var { useState: useState18, useEffect: useEffect19, useRef: useRef15, useCallback: useCallback6, useMemo: useMemo5 } = React;
+  var { useState: useState18, useEffect: useEffect19, useRef: useRef16, useCallback: useCallback6, useMemo: useMemo5 } = React;
   var CompactHotCuesSummary = ({ track, cues = NV2_COLORS2, onOpenStudio, onSelectCue, selectedCueId = 1, t = (k) => k }) => {
     const activeCues = cues && Array.isArray(cues) && cues.length > 0 ? cues.filter((c) => c && !c.is_empty && (c.pos_ms !== void 0 && c.pos_ms !== null || c.pct !== void 0 && c.pct !== null)) : [];
     return /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950/90 border border-djzinc-800 rounded-lg p-2.5 flex flex-col gap-2 shadow-md" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-djzinc-800 pb-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djcyan-400 shadow-[0_0_6px_#06b6d4]" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-bold text-djcyan-300 uppercase tracking-wider font-mono" }, "8 Hot Cues (Resumen)")), onOpenStudio && /* @__PURE__ */ React.createElement(
@@ -10966,10 +10987,10 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const [fsActiveTab, setFsActiveTab] = useState18("folders");
     const [fsLoading, setFsLoading] = useState18(false);
     const [camelotModalOpen, setCamelotModalOpen] = useState18(false);
-    const tapTimesRef = useRef15([]);
-    const tableScrollRef = useRef15(null);
-    const isProcessCancelledRef = useRef15(false);
-    const activeAbortControllerRef = useRef15(null);
+    const tapTimesRef = useRef16([]);
+    const tableScrollRef = useRef16(null);
+    const isProcessCancelledRef = useRef16(false);
+    const activeAbortControllerRef = useRef16(null);
     const [metricsCollapsed, setMetricsCollapsed] = useState18(() => {
       try {
         return localStorage.getItem("bw_metrics_collapsed") !== "false";
@@ -13186,7 +13207,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       }
       return tokenMap;
     }, [tracks]);
-    const searchBenchmarkRef = useRef15(0.2);
+    const searchBenchmarkRef = useRef16(0.2);
     const tracksFiltrados = useMemo5(() => {
       const benchStart = performance.now();
       const parsed = busqueda && busqueda.length > 2 ? parseAIDJQuery(busqueda) : null;
@@ -15671,7 +15692,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
   };
 
   // web/js/workspaces/HotCuesWorkspace.jsx
-  var { useState: useState20, useEffect: useEffect20, useRef: useRef16, useCallback: useCallback7, useMemo: useMemo7 } = React;
+  var { useState: useState20, useEffect: useEffect20, useRef: useRef17, useCallback: useCallback7, useMemo: useMemo7 } = React;
   var HotCuesWorkspace = ({
     tracks = [],
     setTracks,
@@ -15702,7 +15723,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       if (propsStudioMode) setStudioMode(propsStudioMode);
     }, [propsStudioMode]);
     const [tapTimes, setTapTimes] = useState20([]);
-    const autoLoadedColRef = useRef16(false);
+    const autoLoadedColRef = useRef17(false);
     useEffect20(() => {
       var _a2;
       if (autoLoadedColRef.current) return;
@@ -17368,7 +17389,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
   };
 
   // web/js/workspaces/SpotifyWorkspace.jsx
-  var { useState: useState21, useEffect: useEffect21, useRef: useRef17, useCallback: useCallback8, useMemo: useMemo8 } = React;
+  var { useState: useState21, useEffect: useEffect21, useRef: useRef18, useCallback: useCallback8, useMemo: useMemo8 } = React;
   var SpotifyWorkspace = ({
     tracks: externalTracks,
     setTracks: externalSetTracks,
@@ -19648,7 +19669,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
   };
 
   // web/js/workspaces/TaxonomyWorkspace.jsx
-  var { useState: useState22, useEffect: useEffect22, useRef: useRef18, useMemo: useMemo9, useCallback: useCallback9 } = React;
+  var { useState: useState22, useEffect: useEffect22, useRef: useRef19, useMemo: useMemo9, useCallback: useCallback9 } = React;
   var TaxonomyWorkspace = ({
     tracks = [],
     onTracksUpdated,
@@ -21236,7 +21257,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
   };
 
   // web/js/workspaces/ShazamWorkspace.jsx
-  var { useState: useState23, useEffect: useEffect23, useRef: useRef19, useCallback: useCallback10 } = React;
+  var { useState: useState23, useEffect: useEffect23, useRef: useRef20, useCallback: useCallback10 } = React;
   var MAX_UPLOAD_BYTES = 45 * 1024 * 1024;
   var ShazamWorkspace = ({
     onSendToSpotify,
@@ -21255,14 +21276,14 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     const [history, setHistory] = useState23([]);
     const [previewPlaying, setPreviewPlaying] = useState23(false);
     const [micLevel, setMicLevel] = useState23(0);
-    const audioRef = useRef19(new Audio());
-    const mediaRecorderRef = useRef19(null);
-    const audioStreamRef = useRef19(null);
-    const fileInputRef = useRef19(null);
+    const audioRef = useRef20(new Audio());
+    const mediaRecorderRef = useRef20(null);
+    const audioStreamRef = useRef20(null);
+    const fileInputRef = useRef20(null);
     const [fsBrowserOpen, setFsBrowserOpen] = useState23(false);
-    const timerRef = useRef19(null);
-    const animFrameRef = useRef19(null);
-    const audioCtxRef = useRef19(null);
+    const timerRef = useRef20(null);
+    const animFrameRef = useRef20(null);
+    const audioCtxRef = useRef20(null);
     const [dragOver, setDragOver] = useState23(false);
     const [selectedEngine, setSelectedEngine] = useState23(() => {
       try {
@@ -21279,7 +21300,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       }
     });
     const [radarEvent, setRadarEvent] = useState23(null);
-    const recognizerRef = useRef19(null);
+    const recognizerRef = useRef20(null);
     const [auddToken, setAuddToken] = useState23(() => {
       try {
         return localStorage.getItem("bw_audd_token") || "";
@@ -22995,7 +23016,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/SetBuilderWorkspace.jsx
-  var { useState: useState26, useEffect: useEffect25, useRef: useRef20, useMemo: useMemo11, useCallback: useCallback11 } = React;
+  var { useState: useState26, useEffect: useEffect25, useRef: useRef21, useMemo: useMemo11, useCallback: useCallback11 } = React;
   function parseCamelotKey(keyStr) {
     if (!keyStr || keyStr === "--" || keyStr === "?") return null;
     const match = String(keyStr).trim().toUpperCase().match(/^(\d{1,2})([AB])$/);
@@ -24609,7 +24630,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/MapWorkspace.jsx
-  var { useState: useState27, useEffect: useEffect26, useRef: useRef21, useMemo: useMemo12, useCallback: useCallback12 } = React;
+  var { useState: useState27, useEffect: useEffect26, useRef: useRef22, useMemo: useMemo12, useCallback: useCallback12 } = React;
   var MAP_CAMELOT_COLORS2 = {
     "1A": "#00e5ff",
     "1B": "#00b4d8",
@@ -24794,10 +24815,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [selectedTrack, setSelectedTrack] = useState27(null);
     const [selectedMapTracks, setSelectedMapTracks] = useState27([]);
     const [hoveredTrack, setHoveredTrack] = useState27(null);
-    const tooltipRef = useRef21(null);
-    const mousePosRef = useRef21({ x: -100, y: -100 });
-    const zoomThrottleRef = useRef21(null);
-    const zoomTrailingRef = useRef21(null);
+    const tooltipRef = useRef22(null);
+    const mousePosRef = useRef22({ x: -100, y: -100 });
+    const zoomThrottleRef = useRef22(null);
+    const zoomTrailingRef = useRef22(null);
     const [isCamelotWheelOpen, setIsCamelotWheelOpen] = useState27(true);
     const [isNavOverlayOpen, setIsNavOverlayOpen] = useState27(true);
     const [zoomDisplay, setZoomDisplay] = useState27(1);
@@ -24828,15 +24849,15 @@ Respuesta: ${qa.a}`).join("\n\n"),
       };
     }, []);
     const hasActiveFilters = filterMinEnergy > 0 || filterMinDance > 0 || filterMinIntensity > 0 || filterMinValence > 0 || filterQualityMode !== "ALL" || selectedKeyFilter !== "ALL" || Boolean(searchQuery);
-    const canvasRef = useRef21(null);
-    const containerRef = useRef21(null);
-    const animRef = useRef21(null);
-    const imageCacheRef = useRef21(/* @__PURE__ */ new Map());
-    const panTimerRef = useRef21(null);
-    const spatialGridRef = useRef21(/* @__PURE__ */ new Map());
-    const mouseRafRef = useRef21(null);
-    const activeLoadingCountRef = useRef21(0);
-    const pendingLoadQueueRef = useRef21([]);
+    const canvasRef = useRef22(null);
+    const containerRef = useRef22(null);
+    const animRef = useRef22(null);
+    const imageCacheRef = useRef22(/* @__PURE__ */ new Map());
+    const panTimerRef = useRef22(null);
+    const spatialGridRef = useRef22(/* @__PURE__ */ new Map());
+    const mouseRafRef = useRef22(null);
+    const activeLoadingCountRef = useRef22(0);
+    const pendingLoadQueueRef = useRef22([]);
     const processCoverQueue = () => {
       const MAX_CONCURRENT = 8;
       while (activeLoadingCountRef.current < MAX_CONCURRENT && pendingLoadQueueRef.current.length > 0) {
@@ -24882,7 +24903,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       processCoverQueue();
     };
     const radialView = projectionMode === "camelot_wheel" || projectionMode === "acoustic_clusters";
-    const transformRef = useRef21({
+    const transformRef = useRef22({
       scale: 1,
       panX: 0,
       panY: 0,
@@ -25028,12 +25049,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
       tr.isContinuousPanning = false;
       setZoomDisplay(finalScale);
     }, [radialView, selectedKeyFilter, searchQuery, hoveredTrack, selectedTrack, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
-    const selectionRef = useRef21({
+    const selectionRef = useRef22({
       isSelecting: false,
       points: [],
       boxStart: null
     });
-    const nodesRef = useRef21([]);
+    const nodesRef = useRef22([]);
     useEffect26(() => {
       const bpms = activeTracks.map((t) => parseFloat(t.bpm || t.b) || 126).filter((b) => b > 40 && b < 250);
       const minBpm = bpms.length > 0 ? Math.min(...bpms) : 120;
@@ -26206,7 +26227,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/KnowledgeWorkspace.jsx
-  var { useState: useState28, useEffect: useEffect27, useRef: useRef22, useMemo: useMemo13 } = React;
+  var { useState: useState28, useEffect: useEffect27, useRef: useRef23, useMemo: useMemo13 } = React;
   var KnowledgeWorkspace = ({ lang = "es" }) => {
     const [activeSection, setActiveSection] = useState28("courses");
     const [knowledgeData, setKnowledgeData] = useState28({
@@ -26485,8 +26506,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/CopilotMixerMirror.jsx
-  var { memo } = React;
-  var KnobSVG = memo(({
+  var { memo: memo2 } = React;
+  var KnobSVG = memo2(({
     label,
     value = 0.5,
     bipolar = true,
@@ -26590,7 +26611,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       )
     );
   });
-  var ChannelStrip = memo(({ deckNum, ch, touched = {}, directive = null }) => {
+  var ChannelStrip = memo2(({ deckNum, ch, touched = {}, directive = null }) => {
     var _a, _b, _c, _d, _e, _f;
     const isTargetLow = Boolean(
       directive && directive.deck === deckNum && directive.control === "low" && directive.status !== "RESOLVED"
@@ -26651,7 +26672,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       )
     ), /* @__PURE__ */ React.createElement("span", { className: "font-mono font-bold text-zinc-400", style: { fontSize: 8, marginTop: 2 } }, "VOL")));
   });
-  var CopilotMixerMirror = memo(({ mixer = null, audit = null }) => {
+  var CopilotMixerMirror = memo2(({ mixer = null, audit = null }) => {
     var _a, _b, _c, _d;
     const d1 = (mixer == null ? void 0 : mixer.deck_1) || { gain: 0.5, high: 0.5, mid: 0.5, low: 0.5, filter: 0.5, volume: 1 };
     const d2 = (mixer == null ? void 0 : mixer.deck_2) || { gain: 0.5, high: 0.5, mid: 0.5, low: 0.5, filter: 0.5, volume: 1 };
@@ -26724,8 +26745,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotCleanMixBanner.jsx
-  var { memo: memo2 } = React;
-  var CopilotCleanMixBanner = memo2(({
+  var { memo: memo3 } = React;
+  var CopilotCleanMixBanner = memo3(({
     antiMuddy = null,
     harmonic = null,
     controllerState = null,
@@ -26761,8 +26782,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotCenterMixer.jsx
-  var { useState: useState29, useEffect: useEffect28, useRef: useRef23, useMemo: useMemo14, memo: memo3 } = React;
-  var HardwareKnob = memo3(({
+  var { useState: useState29, useEffect: useEffect28, useRef: useRef24, useMemo: useMemo14, memo: memo4 } = React;
+  var HardwareKnob = memo4(({
     value = 0.5,
     color = "#00F0FF",
     label = "",
@@ -26840,7 +26861,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     { id: 7, key: "drop2", label: "DROP 2", time: "03:02", pos_sec: 182 },
     { id: 8, key: "outro", label: "OUTRO", time: "03:45", pos_sec: 225 }
   ];
-  var CopilotCenterMixer = memo3(({
+  var CopilotCenterMixer = memo4(({
     deck1 = null,
     deck2 = null,
     mixer = null,
@@ -27103,7 +27124,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotWorkspace.jsx
-  var { useState: useState30, useEffect: useEffect29, useRef: useRef24, useMemo: useMemo15, useCallback: useCallback13 } = React;
+  var { useState: useState30, useEffect: useEffect29, useRef: useRef25, useMemo: useMemo15, useCallback: useCallback13 } = React;
   var MASTER_TRACKS_POOL = [
     {
       id: "rec_1",
@@ -27715,7 +27736,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [lowEqApplied, setLowEqApplied] = useState30(false);
     const [manualPickerOpen, setManualPickerOpen] = useState30(false);
     const [manualSearchQuery, setManualSearchQuery] = useState30("");
-    const wsRef = useRef24(null);
+    const wsRef = useRef25(null);
     const handleApplyCorrection = () => {
       setLowEqApplied((prev) => {
         const next = !prev;
@@ -28668,16 +28689,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
   var CleanLineKineticStudioStage = () => {
     const [currentIndex, setCurrentIndex] = useState30(0);
     const [isHovered, setIsHovered] = useState30(false);
-    const slideRef = useRef24(null);
-    const titleRef = useRef24(null);
-    const subtitleRef = useRef24(null);
-    const badgeRef = useRef24(null);
-    const trailRef = useRef24(null);
-    const timersRef = useRef24([]);
-    const intervalsRef = useRef24([]);
-    const isHoveredRef = useRef24(false);
+    const slideRef = useRef25(null);
+    const titleRef = useRef25(null);
+    const subtitleRef = useRef25(null);
+    const badgeRef = useRef25(null);
+    const trailRef = useRef25(null);
+    const timersRef = useRef25([]);
+    const intervalsRef = useRef25([]);
+    const isHoveredRef = useRef25(false);
     isHoveredRef.current = isHovered;
-    const isTransitioningRef = useRef24(false);
+    const isTransitioningRef = useRef25(false);
     const clearAsync = () => {
       timersRef.current.forEach((t) => clearTimeout(t));
       intervalsRef.current.forEach((i) => clearInterval(i));
@@ -28892,8 +28913,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [selectedAlpha, setSelectedAlpha] = useState30(0.85);
     const [isMuted, setIsMuted] = useState30(false);
     const [isBassShaking, setIsBassShaking] = useState30(false);
-    const videoRef = useRef24(null);
-    const canvasRef = useRef24(null);
+    const videoRef = useRef25(null);
+    const canvasRef = useRef25(null);
     useEffect29(() => {
       const timer = setTimeout(() => {
         setVideoOpacity(1);
@@ -29128,7 +29149,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/app.jsx
-  var { useState: useState31, useEffect: useEffect30, useRef: useRef25, useMemo: useMemo16, useCallback: useCallback14, createContext, useContext } = React;
+  var { useState: useState31, useEffect: useEffect30, useRef: useRef26, useMemo: useMemo16, useCallback: useCallback14, createContext, useContext } = React;
   var PlayerContext = createContext({
     playProgressRef: { current: 0 },
     isPlaying: false,
@@ -29219,7 +29240,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [nowPlayingTrack, setNowPlayingTrack] = useState31(null);
     const [isPlaying, setIsPlaying] = useState31(false);
     const [loadTrackMenuOpen, setLoadTrackMenuOpen] = useState31(false);
-    const localAudioInputRef = useRef25(null);
+    const localAudioInputRef = useRef26(null);
     const handleLoadLocalAudioFile = (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -29259,13 +29280,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       setLoadTrackMenuOpen(false);
     };
-    const playProgressRef = useRef25(0);
+    const playProgressRef = useRef26(0);
     const setPlayProgress = useCallback14((pct) => {
       const safe = Math.max(0, Math.min(1, typeof pct === "number" ? pct : 0));
       playProgressRef.current = safe;
       window.dispatchEvent(new CustomEvent("bw:progress", { detail: { pct: safe } }));
     }, []);
-    const audioRef = useRef25(null);
+    const audioRef = useRef26(null);
     const [mobileProgress, setMobileProgress] = useState31(0);
     useEffect30(() => {
       const onProgress = (e) => setMobileProgress(e.detail.pct);
@@ -29716,8 +29737,8 @@ ${res.path}`);
       };
     }, [speakerLogoMode]);
     const [isLogoTechnoActive, setIsLogoTechnoActive] = useState31(false);
-    const logoTechnoTimerRef = useRef25(null);
-    const initialTechnoPlayedRef = useRef25(false);
+    const logoTechnoTimerRef = useRef26(null);
+    const initialTechnoPlayedRef = useRef26(false);
     const triggerLogoTechno = () => {
       setIsLogoTechnoActive(true);
       if (logoTechnoTimerRef.current) clearTimeout(logoTechnoTimerRef.current);
@@ -29807,8 +29828,8 @@ ${res.path}`);
       { type: "success", text: "[ OK ] Audio Engine & Stream Router Online." },
       { type: "success", text: "[ OK ] Serato Database XML Link Ready." }
     ]);
-    const synthAudioCtxRef = useRef25(null);
-    const synthIntervalRef = useRef25(null);
+    const synthAudioCtxRef = useRef26(null);
+    const synthIntervalRef = useRef26(null);
     const stopSynthPreview = () => {
       if (synthIntervalRef.current) {
         clearInterval(synthIntervalRef.current);
@@ -30504,7 +30525,7 @@ ${res.path}`);
         libraryCount: customLibraries.length,
         isLibraryOpen: activeTab === "library"
       }
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-1 min-w-0 min-h-0 flex-col" }, /* @__PURE__ */ React.createElement("main", { className: "flex-1 min-h-0 w-full overflow-hidden relative" }, /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "library" ? "flex" : "none" }, className: "w-full h-full flex flex-col" }, /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-1 min-w-0 min-h-0 flex-col" }, /* @__PURE__ */ React.createElement("main", { className: "flex-1 min-h-0 w-full overflow-hidden relative" }, /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "library", className: "w-full h-full flex flex-col" }, /* @__PURE__ */ React.createElement(
       LibraryWorkspace,
       {
         libraries: customLibraries,
@@ -30529,7 +30550,7 @@ ${res.path}`);
         setAuditTracks,
         setSelectedTrack
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "audit" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "audit", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       AuditWorkspace,
       {
         tracks: auditTracks,
@@ -30562,7 +30583,7 @@ ${res.path}`);
         onClearCrateFilter: () => setActiveCrateFilter(null),
         onOpenBeatgridStudio: handleOpenBeatgridStudio
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "hotcues" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "hotcues", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       HotCuesWorkspace,
       {
         tracks: auditTracks,
@@ -30589,7 +30610,7 @@ ${res.path}`);
         studioMode,
         onSetStudioMode: setStudioMode
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "spotify" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "spotify", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       SpotifyWorkspace,
       {
         tracks: spotifyTracks,
@@ -30604,7 +30625,7 @@ ${res.path}`);
         lang,
         t
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "shazam" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "shazam", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       ShazamWorkspace,
       {
         customLibraries,
@@ -30626,7 +30647,7 @@ ${res.path}`);
         onLoadFolderFromDisk: () => handleCargarDirectorioGlobal(),
         currentFolder
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "taxonomy" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "taxonomy", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       TaxonomyWorkspace,
       {
         tracks: auditTracks,
@@ -30661,7 +30682,7 @@ ${res.path}`);
         onAddTrackToSpotify: handleAddTracksToSpotify,
         onAddTracksToSpotify: handleAddTracksToSpotify
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "trends" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(TrendsWorkspace, { lang })), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "setbuilder" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "trends", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(TrendsWorkspace, { lang })), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "setbuilder", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       SetBuilderWorkspace,
       {
         setTracks: setBuilderTracks,
@@ -30678,7 +30699,7 @@ ${res.path}`);
         onNavigateTab: setActiveTab,
         lang
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "map" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "map", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       MapWorkspace,
       {
         tracks: auditTracks,
@@ -30699,7 +30720,7 @@ ${res.path}`);
         onSelectDirectory: () => handleCargarDirectorioGlobal(),
         lang
       }
-    )), /* @__PURE__ */ React.createElement("div", { style: { display: activeTab === "knowledge" ? "flex" : "none" }, className: "w-full h-full" }, /* @__PURE__ */ React.createElement(KnowledgeWorkspace, { lang })), activeTab === "copilot" && /* @__PURE__ */ React.createElement("div", { className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement(WorkspaceSlot, { isActive: activeTab === "knowledge", className: "w-full h-full" }, /* @__PURE__ */ React.createElement(KnowledgeWorkspace, { lang })), activeTab === "copilot" && /* @__PURE__ */ React.createElement("div", { className: "w-full h-full" }, /* @__PURE__ */ React.createElement(
       CopilotWorkspace,
       {
         onOpenPopOut: () => {
