@@ -25193,43 +25193,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const parsed = parseFloat(val);
       if (!isNaN(parsed)) {
         const tr = transformRef.current;
+        const oldScale = tr.targetScale || tr.scale || 1;
         const clamped = Math.max(MAP_ZOOM_MIN, Math.min(MAP_ZOOM_MAX, parsed));
+        const ratio = clamped / oldScale;
+        tr.isContinuousPanning = false;
+        tr.targetPanX = tr.targetPanX * ratio;
+        tr.targetPanY = tr.targetPanY * ratio;
         tr.targetScale = clamped;
-        const canvas = canvasRef.current;
-        const rect = canvas ? canvas.getBoundingClientRect() : null;
-        const w = rect ? rect.width : 1e3;
-        const h = rect ? rect.height : 700;
-        const side = radialView ? Math.min(w, h) : null;
-        const spanX = side || w;
-        const spanY = side || h;
-        const nodes = nodesRef.current || [];
-        if (nodes.length > 0) {
-          let focusX = 0.5;
-          let focusY = 0.5;
-          const activeRef = hoveredTrack || selectedTrack;
-          const refNode = activeRef ? nodes.find((n) => n.id === activeRef.id || n.track && n.track.id === activeRef.id) : null;
-          if (refNode) {
-            focusX = refNode.currX || refNode.targetX || 0.5;
-            focusY = refNode.currY || refNode.targetY || 0.5;
-          } else {
-            let minX = 1, maxX = 0, minY = 1, maxY = 0;
-            nodes.forEach((n) => {
-              const nx = n.currX || n.targetX || 0.5;
-              const ny = n.currY || n.targetY || 0.5;
-              if (nx < minX) minX = nx;
-              if (nx > maxX) maxX = nx;
-              if (ny < minY) minY = ny;
-              if (ny > maxY) maxY = ny;
-            });
-            focusX = (minX + maxX) / 2;
-            focusY = (minY + maxY) / 2;
-          }
-          tr.targetPanX = (0.5 - focusX) * spanX * clamped;
-          tr.targetPanY = (0.5 - focusY) * spanY * clamped;
-        } else {
-          tr.targetPanX = 0;
-          tr.targetPanY = 0;
-        }
         setZoomDisplay(clamped);
       }
     };
@@ -25273,8 +25243,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setZoomDisplay(1);
         return;
       }
-      const activeRef = hoveredTrack || selectedTrack;
-      const refNode = activeRef ? targetList.find((n) => n.id === activeRef.id || n.track && n.track.id === activeRef.id) : null;
+      const refNode = null;
       let focusX = 0.5;
       let focusY = 0.5;
       let autoScale = targetZoom;
@@ -25308,7 +25277,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       tr.targetPanY = (0.5 - focusY) * spanY * finalScale;
       tr.isContinuousPanning = false;
       setZoomDisplay(finalScale);
-    }, [radialView, selectedKeyFilter, searchQuery, hoveredTrack, selectedTrack, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
+    }, [radialView, selectedKeyFilter, searchQuery, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
     const selectionRef = useRef22({
       isSelecting: false,
       points: [],
@@ -25457,48 +25426,6 @@ Respuesta: ${qa.a}`).join("\n\n"),
         if (t.isContinuousPanning) {
           t.targetPanX += t.continuousDx;
           t.targetPanY += t.continuousDy;
-        }
-        const side = radialView ? Math.min(w, h) : null;
-        const spanX = side || w;
-        const spanY = side || h;
-        const effScale = t.targetScale || 1;
-        const currentNodes = nodesRef.current || [];
-        if (currentNodes.length > 0 && Number.isFinite(effScale) && effScale > 0) {
-          let minNx = 1, maxNx = 0, minNy = 1, maxNy = 0;
-          let validCount = 0;
-          for (let i = 0; i < currentNodes.length; i++) {
-            const cn = currentNodes[i];
-            if (Number.isFinite(cn.currX) && Number.isFinite(cn.currY)) {
-              if (cn.currX < minNx) minNx = cn.currX;
-              if (cn.currX > maxNx) maxNx = cn.currX;
-              if (cn.currY < minNy) minNy = cn.currY;
-              if (cn.currY > maxNy) maxNy = cn.currY;
-              validCount++;
-            }
-          }
-          if (validCount > 0 && minNx <= maxNx && minNy <= maxNy) {
-            const focusNx = (minNx + maxNx) * 0.5;
-            const focusNy = (minNy + maxNy) * 0.5;
-            const marginX = Math.min(w * 0.35, 160);
-            const marginY = Math.min(h * 0.35, 160);
-            const minAllowedPanX = marginX - w * 0.5 - (maxNx - 0.5) * spanX * effScale;
-            const maxAllowedPanX = w * 0.5 - marginX - (minNx - 0.5) * spanX * effScale;
-            const minAllowedPanY = marginY - h * 0.5 - (maxNy - 0.5) * spanY * effScale;
-            const maxAllowedPanY = h * 0.5 - marginY - (minNy - 0.5) * spanY * effScale;
-            if (minAllowedPanX <= maxAllowedPanX) {
-              t.targetPanX = Math.max(minAllowedPanX, Math.min(maxAllowedPanX, t.targetPanX));
-            } else {
-              t.targetPanX = (0.5 - focusNx) * spanX * effScale;
-            }
-            if (minAllowedPanY <= maxAllowedPanY) {
-              t.targetPanY = Math.max(minAllowedPanY, Math.min(maxAllowedPanY, t.targetPanY));
-            } else {
-              t.targetPanY = (0.5 - focusNy) * spanY * effScale;
-            }
-          }
-        } else if (currentNodes.length === 0) {
-          t.targetPanX = 0;
-          t.targetPanY = 0;
         }
         if (!Number.isFinite(t.targetPanX)) t.targetPanX = 0;
         if (!Number.isFinite(t.targetPanY)) t.targetPanY = 0;
