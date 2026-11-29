@@ -746,7 +746,7 @@
         setNewCrateName("");
       }
     });
-    const activeLib = (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0] || {
+    const activeLib2 = (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0] || {
       id: "lib_default",
       name: "Mi Colecci\xF3n Principal",
       folders: []
@@ -779,7 +779,7 @@
       /* @__PURE__ */ React.createElement(ShellIcons.Plus, { size: 15 }),
       /* @__PURE__ */ React.createElement("span", { className: "ws-btn-label" }, "Llevar a Colecci\xF3n"),
       /* @__PURE__ */ React.createElement(ShellIcons.ChevronDown, { size: 14, className: `transition-transform duration-200 ${open ? "rotate-180" : ""}` })
-    ), open && /* @__PURE__ */ React.createElement("div", { role: "menu", className: "ws-menu left-0 w-80 bw-fade-in z-50 shadow-2xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-3 py-2 border-b border-white/10" }, /* @__PURE__ */ React.createElement("span", { className: "ws-menu-heading !p-0" }, "Crate de Destino"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold" }, selectedCount, " ", selectedCount === 1 ? "pista" : "pistas")), /* @__PURE__ */ React.createElement("div", { className: "max-h-56 overflow-y-auto py-1" }, activeLib.folders && activeLib.folders.length > 0 ? activeLib.folders.map((folder) => {
+    ), open && /* @__PURE__ */ React.createElement("div", { role: "menu", className: "ws-menu left-0 w-80 bw-fade-in z-50 shadow-2xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-3 py-2 border-b border-white/10" }, /* @__PURE__ */ React.createElement("span", { className: "ws-menu-heading !p-0" }, "Crate de Destino"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950/80 border border-cyan-500/40 text-cyan-300 font-bold" }, selectedCount, " ", selectedCount === 1 ? "pista" : "pistas")), /* @__PURE__ */ React.createElement("div", { className: "max-h-56 overflow-y-auto py-1" }, activeLib2.folders && activeLib2.folders.length > 0 ? activeLib2.folders.map((folder) => {
       var _a;
       return /* @__PURE__ */ React.createElement(
         "button",
@@ -6375,6 +6375,26 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
       return Array.from(map.values());
     }, [currentLib2]);
     const activeFolder = (currentLib2.folders || []).find((f) => f.id === selectedFolderId);
+    const [visibleRowCount, setVisibleRowCount] = React.useState(80);
+    const loadMoreSentinelRef = React.useRef(null);
+    React.useEffect(() => {
+      setVisibleRowCount(80);
+    }, [selectedFolderId, activeLib == null ? void 0 : activeLib.id]);
+    React.useEffect(() => {
+      const el = loadMoreSentinelRef.current;
+      if (!el || typeof IntersectionObserver === "undefined") return;
+      const obs = new IntersectionObserver(
+        (entries) => {
+          var _a2;
+          if ((_a2 = entries[0]) == null ? void 0 : _a2.isIntersecting) {
+            setVisibleRowCount((prev) => prev + 80);
+          }
+        },
+        { rootMargin: "400px" }
+      );
+      obs.observe(el);
+      return () => obs.disconnect();
+    }, [visibleRowCount, selectedFolderId, activeLib == null ? void 0 : activeLib.id]);
     const displayedTracks = selectedFolderId === "__ALL__" || !selectedFolderId || !activeFolder ? allLibTracks.length > 0 ? allLibTracks : currentLib2.tracks || [] : (activeFolder == null ? void 0 : activeFolder.tracks) || [];
     const _filterSourceTracks = displayedTracks;
     const matchesTableFilter = (t, filterId) => {
@@ -6803,7 +6823,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
           ), !collapsedTrackFolders[fld.id] && /* @__PURE__ */ React.createElement("div", { className: "ml-3 pl-2 border-l border-zinc-800/90 space-y-1 py-1" }, (fld.tracks || []).length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "px-2 py-1 text-[10px] font-mono text-gray-500 italic" }, "Carpeta vac\xEDa") : (fld.tracks || []).map((trk, tIdx) => {
             var _a3;
             const coverUrl = getValidCover(
-              trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}` : trk.f ? `/cover?path=${encodeURIComponent(trk.f)}` : null)
+              trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}&thumb=96` : trk.f ? `/cover?path=${encodeURIComponent(trk.f)}&thumb=96` : null)
             );
             return /* @__PURE__ */ React.createElement(
               "div",
@@ -7089,7 +7109,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         placeholder: ">=70...",
         className: "w-full px-1.5 py-1 rounded bg-zinc-950 border border-zinc-800 focus:border-cyan-400 text-[10px] font-mono text-white placeholder-zinc-600 text-center outline-none"
       }
-    )))), /* @__PURE__ */ React.createElement("tbody", null, filteredTracks.map((tr, tIdx) => {
+    )))), /* @__PURE__ */ React.createElement("tbody", null, filteredTracks.slice(0, visibleRowCount).map((tr, tIdx) => {
       const trKey = tr.id || tr.file_path || tr.path || tIdx;
       const isSelected = selectedTrackKeys.has(trKey);
       const trTitle = tr.title || tr.t || tr.filename || (tr.path ? tr.path.split("/").pop() : "Desconocido");
@@ -7197,7 +7217,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
           /* @__PURE__ */ React.createElement(Icons.Close, { size: 12 })
         )))
       );
-    })))))), /* @__PURE__ */ React.createElement("div", { style: { backgroundColor: "#07080e", borderTop: "1px solid rgba(255, 255, 255, 0.08)" }, className: "px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono text-gray-400" }, /* @__PURE__ */ React.createElement(Icons.Lock, { size: 14, className: "inline-block align-[-2px]" }), " Los cambios quedan guardados autom\xE1ticamente para tu pr\xF3xima sesi\xF3n.")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(
+    }), filteredTracks.length > visibleRowCount && /* @__PURE__ */ React.createElement("tr", { ref: loadMoreSentinelRef }, /* @__PURE__ */ React.createElement("td", { colSpan: 20, className: "py-3 text-center text-[11px] font-mono text-cyan-400/70" }, "Mostrando ", visibleRowCount, " de ", filteredTracks.length, " pistas..."))))))), /* @__PURE__ */ React.createElement("div", { style: { backgroundColor: "#07080e", borderTop: "1px solid rgba(255, 255, 255, 0.08)" }, className: "px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono text-gray-400" }, /* @__PURE__ */ React.createElement(Icons.Lock, { size: 14, className: "inline-block align-[-2px]" }), " Los cambios quedan guardados autom\xE1ticamente para tu pr\xF3xima sesi\xF3n.")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -11257,11 +11277,11 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     };
     const handleCargarColeccionGuardada = (targetLibId = null) => {
       var _a2;
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
+      const activeLib2 = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
       const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
+      if (activeLib2 && activeLib2.folders) {
+        activeLib2.folders.forEach((f) => {
           (f.tracks || []).forEach((tr) => {
             const key = tr.path || tr.filepath || tr.f || tr.id;
             if (!seenKeys.has(key)) {
@@ -11287,14 +11307,14 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         setTimeout(() => setSaveFeedback(""), 3e3);
         return;
       }
-      const activeLib = (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0] || {
+      const activeLib2 = (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0] || {
         id: "lib_default",
         name: "Mi Colecci\xF3n Principal",
         tracks: [],
         folders: []
       };
       let chosenFolder = targetFolder;
-      let updatedFolders = [...activeLib.folders || []];
+      let updatedFolders = [...activeLib2.folders || []];
       if (newCrateName && newCrateName.trim()) {
         chosenFolder = {
           id: `f_${Date.now()}`,
@@ -11302,12 +11322,12 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           tracks: []
         };
         updatedFolders.push(chosenFolder);
-      } else if (!chosenFolder && activeLib.folders && activeLib.folders.length > 0) {
-        chosenFolder = activeLib.folders[0];
+      } else if (!chosenFolder && activeLib2.folders && activeLib2.folders.length > 0) {
+        chosenFolder = activeLib2.folders[0];
       }
       let addedCount = 0;
-      const existingRootPaths = new Set((activeLib.tracks || []).map((t2) => t2.path || t2.filepath || t2.f || t2.id));
-      const newRootTracks = [...activeLib.tracks || []];
+      const existingRootPaths = new Set((activeLib2.tracks || []).map((t2) => t2.path || t2.filepath || t2.f || t2.id));
+      const newRootTracks = [...activeLib2.tracks || []];
       sourceTracks.forEach((t2) => {
         const key = t2.path || t2.filepath || t2.f || t2.id;
         if (!existingRootPaths.has(key)) {
@@ -11328,7 +11348,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         });
         updatedFolders = updatedFolders.map((f) => f.id === chosenFolder.id ? { ...f, tracks: newFolderTracks } : f);
       }
-      const updatedLib = { ...activeLib, tracks: newRootTracks, folders: updatedFolders };
+      const updatedLib = { ...activeLib2, tracks: newRootTracks, folders: updatedFolders };
       const updatedLibs = customLibraries && customLibraries.length > 0 ? customLibraries.map((l) => l.id === updatedLib.id ? updatedLib : l) : [updatedLib];
       if (typeof onSaveCustomLibraries === "function") {
         onSaveCustomLibraries(updatedLibs, updatedLib.id);
@@ -15635,15 +15655,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     const [search, setSearch] = useState19("");
     const [collapsedFolders, setCollapsedFolders] = useState19({});
     const [dragOverFolderId, setDragOverFolderId] = useState19(null);
-    const activeLib = useMemo6(() => {
+    const activeLib2 = useMemo6(() => {
       if (!Array.isArray(customLibraries) || customLibraries.length === 0) return null;
       return customLibraries.find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries[0];
     }, [customLibraries, activeCustomLibId]);
     const { rootFolders, totalTracksCount, isLibraryBacked } = useMemo6(() => {
-      if (activeLib && Array.isArray(activeLib.folders) && activeLib.folders.length > 0) {
+      if (activeLib2 && Array.isArray(activeLib2.folders) && activeLib2.folders.length > 0) {
         return {
-          rootFolders: activeLib.folders,
-          totalTracksCount: countTracksRecursive(activeLib.folders),
+          rootFolders: activeLib2.folders,
+          totalTracksCount: countTracksRecursive(activeLib2.folders),
           isLibraryBacked: true
         };
       }
@@ -15675,7 +15695,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         totalTracksCount: (tracks || []).length,
         isLibraryBacked: false
       };
-    }, [activeLib, tracks]);
+    }, [activeLib2, tracks]);
     const toggleFolder = (folderId) => {
       setCollapsedFolders((prev) => ({ ...prev, [folderId]: !prev[folderId] }));
     };
@@ -15683,7 +15703,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       e.preventDefault();
       e.stopPropagation();
       setDragOverFolderId(null);
-      if (!isLibraryBacked || !activeLib || typeof onSaveCustomLibraries !== "function") return;
+      if (!isLibraryBacked || !activeLib2 || typeof onSaveCustomLibraries !== "function") return;
       try {
         const raw = e.dataTransfer.getData("application/json") || e.dataTransfer.getData("text/plain");
         if (!raw) return;
@@ -15692,13 +15712,13 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         const sourceFolderId2 = (parsed == null ? void 0 : parsed.sourceFolderId) || null;
         if (!trackObj || typeof trackObj !== "object") return;
         const updatedLibs = customLibraries.map((lib) => {
-          if (String(lib.id) !== String(activeLib.id)) return lib;
+          if (String(lib.id) !== String(activeLib2.id)) return lib;
           return {
             ...lib,
             folders: moveTrackInTree(lib.folders, sourceFolderId2, targetFolderId2, trackObj)
           };
         });
-        onSaveCustomLibraries(updatedLibs, activeLib.id);
+        onSaveCustomLibraries(updatedLibs, activeLib2.id);
       } catch (_) {
       }
     };
@@ -15796,7 +15816,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         }))
       ), !isCollapsed && renderedSubs.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, renderedSubs));
     };
-    return /* @__PURE__ */ React.createElement("aside", { className: `${className} shrink-0 border-r border-djzinc-800 bg-[#09090f] flex flex-col min-h-0 overflow-hidden select-none` }, /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-djzinc-800 bg-[#0c0c14] flex items-center justify-between gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "text-djcyan-400 shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-black uppercase tracking-wider text-white truncate", title: (activeLib == null ? void 0 : activeLib.name) || title }, (activeLib == null ? void 0 : activeLib.name) || title), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] font-mono text-djcyan-300 font-bold shrink-0" }, totalTracksCount)), onExploreFolder && /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("aside", { className: `${className} shrink-0 border-r border-djzinc-800 bg-[#09090f] flex flex-col min-h-0 overflow-hidden select-none` }, /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-djzinc-800 bg-[#0c0c14] flex items-center justify-between gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "text-djcyan-400 shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-black uppercase tracking-wider text-white truncate", title: (activeLib2 == null ? void 0 : activeLib2.name) || title }, (activeLib2 == null ? void 0 : activeLib2.name) || title), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] font-mono text-djcyan-300 font-bold shrink-0" }, totalTracksCount)), onExploreFolder && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -15865,11 +15885,11 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         autoLoadedColRef.current = true;
         return;
       }
-      const activeLib = (customLibraries || []).find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries && customLibraries[0];
-      if (!activeLib || !Array.isArray(activeLib.folders)) return;
+      const activeLib2 = (customLibraries || []).find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries && customLibraries[0];
+      if (!activeLib2 || !Array.isArray(activeLib2.folders)) return;
       const colTracks = [];
       const seen = /* @__PURE__ */ new Set();
-      activeLib.folders.forEach((f) => {
+      activeLib2.folders.forEach((f) => {
         (f.tracks || []).forEach((tr) => {
           const key = tr.path || tr.filepath || tr.f || tr.id;
           if (!seen.has(key)) {
@@ -16638,11 +16658,11 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     };
     const handleCargarColeccionGuardada = (targetLibId = null) => {
       var _a2;
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
+      const activeLib2 = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
       const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
+      if (activeLib2 && activeLib2.folders) {
+        activeLib2.folders.forEach((f) => {
           (f.tracks || []).forEach((tr) => {
             const key = tr.path || tr.filepath || tr.f || tr.id;
             if (!seenKeys.has(key)) {
@@ -17618,11 +17638,11 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     const tracks = externalTracks !== void 0 ? externalTracks : internalTracks;
     const setTracks = externalSetTracks !== void 0 ? externalSetTracks : setInternalTracks;
     const handleCargarColeccion = (targetLibId = null) => {
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
+      const activeLib2 = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
       const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
+      if (activeLib2 && activeLib2.folders) {
+        activeLib2.folders.forEach((f) => {
           (f.tracks || []).forEach((tr) => {
             const key = tr.path || tr.filepath || tr.f || tr.id;
             if (!seenKeys.has(key)) {
@@ -21987,10 +22007,10 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     };
     const handleImportarColeccionRadar = async (targetLibId = null) => {
       setFsBrowserOpen(false);
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
+      const activeLib2 = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       let foundTrack = null;
-      if (activeLib && activeLib.folders) {
-        for (const f of activeLib.folders) {
+      if (activeLib2 && activeLib2.folders) {
+        for (const f of activeLib2.folders) {
           if (f.tracks && f.tracks.length > 0) {
             foundTrack = f.tracks[0];
             break;
@@ -23628,11 +23648,11 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setTimeout(() => setExportStatus(null), 4e3);
     };
     const handleCargarColeccion = (targetLibId = null) => {
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
+      const activeLib2 = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
       const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
+      if (activeLib2 && activeLib2.folders) {
+        activeLib2.folders.forEach((f) => {
           (f.tracks || []).forEach((tr) => {
             const key = tr.path || tr.filepath || tr.f || tr.id;
             if (!seenKeys.has(key)) {
@@ -23671,7 +23691,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
             return merged;
           });
         }
-        setExportStatus({ type: "success", msg: `\u2713 Se han a\xF1adido ${formattedTracks.length} pistas al Set desde la Colecci\xF3n "${activeLib.name || "Colecci\xF3n"}"` });
+        setExportStatus({ type: "success", msg: `\u2713 Se han a\xF1adido ${formattedTracks.length} pistas al Set desde la Colecci\xF3n "${activeLib2.name || "Colecci\xF3n"}"` });
       } else {
         setExportStatus({ type: "error", msg: "La colecci\xF3n seleccionada est\xE1 vac\xEDa." });
       }
@@ -24989,11 +25009,11 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const activeTracks = rawTracks && rawTracks.length > 0 ? rawTracks : useDemo ? DEMO_MAP_TRACKS2 : [];
     const [fsBrowserOpen, setFsBrowserOpen] = useState27(false);
     const handleCargarColeccion = (targetLibId = null) => {
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
+      const activeLib2 = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
       const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
+      if (activeLib2 && activeLib2.folders) {
+        activeLib2.folders.forEach((f) => {
           (f.tracks || []).forEach((tr) => {
             const key = tr.path || tr.filepath || tr.f || tr.id;
             if (!seenKeys.has(key)) {

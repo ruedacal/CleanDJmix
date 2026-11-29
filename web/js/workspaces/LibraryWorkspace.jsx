@@ -1356,6 +1356,26 @@ export const LibraryWorkspace = ({
 
     const activeFolder = (currentLib.folders || []).find(f => f.id === selectedFolderId);
 
+    const [visibleRowCount, setVisibleRowCount] = React.useState(80);
+    const loadMoreSentinelRef = React.useRef(null);
+    React.useEffect(() => {
+        setVisibleRowCount(80);
+    }, [selectedFolderId, activeLib?.id]);
+    React.useEffect(() => {
+        const el = loadMoreSentinelRef.current;
+        if (!el || typeof IntersectionObserver === 'undefined') return;
+        const obs = new IntersectionObserver(
+            (entries) => {
+                if (entries[0]?.isIntersecting) {
+                    setVisibleRowCount((prev) => prev + 80);
+                }
+            },
+            { rootMargin: '400px' }
+        );
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, [visibleRowCount, selectedFolderId, activeLib?.id]);
+
     const displayedTracks = (selectedFolderId === '__ALL__' || !selectedFolderId || !activeFolder)
         ? (allLibTracks.length > 0 ? allLibTracks : (currentLib.tracks || []))
         : (activeFolder?.tracks || []);
@@ -1843,7 +1863,7 @@ export const LibraryWorkspace = ({
                                                     ) : (
                                                         (fld.tracks || []).map((trk, tIdx) => {
                                                             const coverUrl = getValidCover(
-                                                                trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}` : (trk.f ? `/cover?path=${encodeURIComponent(trk.f)}` : null))
+                                                                trk.cover || (trk.path ? `/cover?path=${encodeURIComponent(trk.path)}&thumb=96` : (trk.f ? `/cover?path=${encodeURIComponent(trk.f)}&thumb=96` : null))
                                                             );
                                                             return (
                                                                 <div
@@ -2252,7 +2272,7 @@ export const LibraryWorkspace = ({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredTracks.map((tr, tIdx) => {
+                                    {filteredTracks.slice(0, visibleRowCount).map((tr, tIdx) => {
                                         const trKey = tr.id || tr.file_path || tr.path || tIdx;
                                         const isSelected = selectedTrackKeys.has(trKey);
                                         const trTitle = tr.title || tr.t || tr.filename || (tr.path ? tr.path.split('/').pop() : 'Desconocido');
@@ -2426,6 +2446,13 @@ export const LibraryWorkspace = ({
                                             </tr>
                                         );
                                     })}
+                                                                    {filteredTracks.length > visibleRowCount && (
+                                        <tr ref={loadMoreSentinelRef}>
+                                            <td colSpan={20} className="py-3 text-center text-[11px] font-mono text-cyan-400/70">
+                                                Mostrando {visibleRowCount} de {filteredTracks.length} pistas...
+                                            </td>
+                                        </tr>
+                                    )}
                                 </tbody>
                             </table>
                         )}
