@@ -4569,8 +4569,290 @@
     return { bass, drums, vocals, treble, isBreak, energy, archetype };
   }
 
+  // web/js/waveforms/TableHarmonicWaveform.jsx
+  var { useRef: useRef7, useEffect: useEffect6 } = React;
+  var TableHarmonicWaveform = React.memo(
+    ({ track, duration = "05:00", onPlayTrack, isCurrentPlaying, onTogglePlay, playProgress = 0 }) => {
+      const canvasRef = useRef7(null);
+      const bgBitmapRef = useRef7(null);
+      const rafRef = useRef7(null);
+      const progressRef = useRef7(playProgress);
+      const WIDTH = 112, HEIGHT = 28;
+      const seed = getTrackHash(track);
+      const handleClickScrub = (e) => {
+        e.stopPropagation();
+        if (isCurrentPlaying && onTogglePlay) {
+          onTogglePlay();
+          return;
+        }
+        if (!canvasRef.current || !onPlayTrack) return;
+        const rect = canvasRef.current.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        onPlayTrack(track, pct, true);
+      };
+      useEffect6(() => {
+        let offscreen;
+        try {
+          offscreen = new OffscreenCanvas(WIDTH, HEIGHT);
+        } catch (_) {
+          offscreen = document.createElement("canvas");
+          offscreen.width = WIDTH;
+          offscreen.height = HEIGHT;
+        }
+        const ctx = offscreen.getContext("2d");
+        const centerY = HEIGHT / 2;
+        ctx.fillStyle = "#07080b";
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+        const amp = HEIGHT * 0.47;
+        {
+          for (let x = 0; x < WIDTH; x++) {
+            const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
+            const dim = isBreak ? 0.55 : 1;
+            const hl = Math.max(1, amp * Math.min(1, bass * 0.78 + drums * 0.35) * dim);
+            const hm = Math.max(0.5, amp * Math.min(1, vocals * 0.65 + drums * 0.3) * 0.82 * dim);
+            const hh = Math.max(0.5, amp * Math.min(1, treble * 0.9 + drums * 0.15) * 0.52 * dim);
+            ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
+            ctx.fillRect(x, centerY - hl, 1, hl * 2);
+            ctx.fillStyle = "rgba(245, 158, 11, 0.90)";
+            ctx.fillRect(x, centerY - hm, 1, hm * 2);
+            ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
+            ctx.fillRect(x, centerY - hh, 1, hh * 2);
+          }
+        }
+        ctx.strokeStyle = "rgba(6, 182, 212, 0.25)";
+        ctx.lineWidth = 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, centerY);
+        ctx.lineTo(WIDTH, centerY);
+        ctx.stroke();
+        if (typeof offscreen.transferToImageBitmap === "function") {
+          bgBitmapRef.current = offscreen.transferToImageBitmap();
+        } else {
+          bgBitmapRef.current = offscreen;
+        }
+      }, [seed, track]);
+      useEffect6(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = WIDTH * dpr;
+        canvas.height = HEIGHT * dpr;
+        const ctx = canvas.getContext("2d");
+        ctx.scale(dpr, dpr);
+      }, []);
+      useEffect6(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const draw = () => {
+          if (!bgBitmapRef.current) return;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(bgBitmapRef.current, 0, 0, WIDTH, HEIGHT);
+          if (isCurrentPlaying) {
+            const px = WIDTH * Math.min(1, Math.max(0, progressRef.current));
+            ctx.fillStyle = "rgba(7, 8, 11, 0.55)";
+            ctx.fillRect(0, 0, px, HEIGHT);
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(Math.round(px) - 0.5, 0, 1, HEIGHT);
+          }
+        };
+        if (isCurrentPlaying) {
+          const loop = () => {
+            if (!document.hidden) draw();
+            rafRef.current = requestAnimationFrame(loop);
+          };
+          rafRef.current = requestAnimationFrame(loop);
+        } else {
+          draw();
+          if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+          }
+        }
+        return () => {
+          if (rafRef.current) {
+            cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+          }
+        };
+      }, [isCurrentPlaying, seed]);
+      useEffect6(() => {
+        if (!isCurrentPlaying) {
+          progressRef.current = 0;
+          return;
+        }
+        const onProgress = (e) => {
+          if (e && e.detail && typeof e.detail.pct === "number") {
+            progressRef.current = e.detail.pct;
+          }
+        };
+        window.addEventListener("bw:progress", onProgress);
+        return () => window.removeEventListener("bw:progress", onProgress);
+      }, [isCurrentPlaying]);
+      return /* @__PURE__ */ React.createElement("div", { onClick: handleClickScrub, className: "ws-wave w-28 h-7 relative overflow-hidden group cursor-pointer flex items-center justify-center" }, /* @__PURE__ */ React.createElement("canvas", { ref: canvasRef, style: { width: "112px", height: "28px", display: "block" } }), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-1 text-[9px] font-mono tabular-nums text-[var(--bw-text-2)] opacity-70 group-hover:opacity-100" }, duration), isCurrentPlaying && /* @__PURE__ */ React.createElement("span", { className: "absolute top-1 left-1 ws-dot ws-dot-live", "aria-hidden": "true" }));
+    },
+    // ── Función de comparación (areEqual): evita re-renders innecesarios ────────
+    (prev, next) => {
+      if ((prev.track && prev.track.id) !== (next.track && next.track.id)) return false;
+      if (prev.isCurrentPlaying !== next.isCurrentPlaying) return false;
+      if (prev.isCurrentPlaying && Math.abs(prev.playProgress - next.playProgress) > 0.02) return false;
+      if (prev.onPlayTrack !== next.onPlayTrack) return false;
+      if (prev.onTogglePlay !== next.onTogglePlay) return false;
+      if (prev.duration !== next.duration) return false;
+      return true;
+    }
+  );
+
+  // web/js/waveforms/FooterMasterWaveform.jsx
+  var { useEffect: useEffect7, useRef: useRef8, useCallback } = React;
+  var FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek, cues = NV2_COLORS2, t = (k) => k }) => {
+    const canvasRef = useRef8(null);
+    const containerRef = useRef8(null);
+    const bitmapRef = useRef8(null);
+    const rafRef = useRef8(null);
+    const seed = getTrackHash(track);
+    const buildBitmap = useCallback((width) => {
+      const height = 42;
+      let offscreen;
+      try {
+        offscreen = new OffscreenCanvas(width, height);
+      } catch (_) {
+        offscreen = document.createElement("canvas");
+        offscreen.width = width;
+        offscreen.height = height;
+      }
+      const ctx = offscreen.getContext("2d");
+      const centerY = height / 2;
+      ctx.fillStyle = "#050507";
+      ctx.fillRect(0, 0, width, height);
+      const barStep = 2;
+      const amp = height * 0.47;
+      for (let x = 0; x < width; x += barStep) {
+        const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / width, seed, track);
+        const dim = isBreak ? 0.55 : 1;
+        const low = Math.min(1, bass * 0.75 + drums * 0.35) * dim;
+        const mid = Math.min(1, vocals * 0.6 + drums * 0.3) * 0.78 * dim;
+        const high = Math.min(1, treble * 0.9 + drums * 0.15) * 0.48 * dim;
+        const hl = Math.max(1, amp * low), hm = Math.max(0.5, amp * mid), hh = Math.max(0.5, amp * high);
+        ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
+        ctx.fillRect(x, centerY - hl, barStep - 0.6, hl * 2);
+        ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
+        ctx.fillRect(x, centerY - hm, barStep - 0.6, hm * 2);
+        ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
+        ctx.fillRect(x, centerY - hh, barStep - 0.6, hh * 2);
+      }
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, centerY);
+      ctx.lineTo(width, centerY);
+      ctx.stroke();
+      if (typeof offscreen.transferToImageBitmap === "function") {
+        bitmapRef.current = offscreen.transferToImageBitmap();
+      } else {
+        bitmapRef.current = offscreen;
+      }
+    }, [seed, track]);
+    useEffect7(() => {
+      if (!track || !containerRef.current) {
+        bitmapRef.current = null;
+        return;
+      }
+      const el = containerRef.current;
+      const w = el.clientWidth || 640;
+      buildBitmap(w);
+      const ro = new ResizeObserver((entries) => {
+        var _a;
+        const newW = ((_a = entries[0]) == null ? void 0 : _a.contentRect.width) | 0;
+        if (newW > 0) buildBitmap(newW);
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    }, [track, buildBitmap]);
+    useEffect7(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      if (!track) {
+        const ctx2 = canvas.getContext("2d");
+        ctx2.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      const dpr = window.devicePixelRatio || 1;
+      const height = 42;
+      let lastPx = -1;
+      let width = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
+      const ctx = canvas.getContext("2d");
+      const syncSize = () => {
+        const nextW = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
+        width = nextW;
+        if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
+          canvas.width = width * dpr;
+          canvas.height = height * dpr;
+          lastPx = -1;
+        }
+      };
+      syncSize();
+      let ro = null;
+      if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+        ro = new ResizeObserver(syncSize);
+        ro.observe(canvas.parentElement);
+      }
+      const loop = () => {
+        rafRef.current = requestAnimationFrame(loop);
+        if (document.hidden) return;
+        const bitmap = bitmapRef.current;
+        if (!bitmap) return;
+        const pct = playProgressRef ? playProgressRef.current : 0;
+        const px = Math.round(width * Math.min(1, Math.max(0, pct)));
+        if (px === lastPx) return;
+        lastPx = px;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        if (bitmap.width && bitmap.height) {
+          ctx.drawImage(bitmap, 0, 0, width, height);
+        }
+        ctx.fillStyle = "rgba(7, 8, 11, 0.55)";
+        ctx.fillRect(0, 0, px, height);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(px - 0.5, 0, 1, height);
+        ctx.beginPath();
+        ctx.moveTo(px - 4, 0);
+        ctx.lineTo(px + 4, 0);
+        ctx.lineTo(px, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(px - 4, height);
+        ctx.lineTo(px + 4, height);
+        ctx.lineTo(px, height - 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+      rafRef.current = requestAnimationFrame(loop);
+      return () => {
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        if (ro) ro.disconnect();
+      };
+    }, [track, playProgressRef]);
+    if (!track) {
+      return /* @__PURE__ */ React.createElement("div", { className: "flex-1 h-11 bg-[#060609]/70 rounded-lg border border-djzinc-850/80 mx-6 flex items-center justify-center select-none shadow-inner" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 text-[10px] font-mono text-gray-500 uppercase tracking-widest" }, /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-gray-600" }), /* @__PURE__ */ React.createElement("span", null, t("deck_standby_ready_hint") || "DECK 1 STANDBY \u2022 COMENTARIO T\xC1CTICO & WAVEFORM LISTOS")));
+    }
+    const handleScrub = (e) => {
+      if (!containerRef.current || !onSeek || !track) return;
+      const rect = containerRef.current.getBoundingClientRect();
+      const clickX = e.clientX - rect.left;
+      const pct = Math.max(0, Math.min(1, clickX / rect.width));
+      onSeek(pct);
+    };
+    return /* @__PURE__ */ React.createElement("div", { ref: containerRef, onClick: handleScrub, className: "ws-wave flex-1 h-11 relative overflow-hidden group cursor-pointer flex items-center mx-6" }, /* @__PURE__ */ React.createElement("canvas", { ref: canvasRef, style: { width: "100%", height: "42px", display: "block" } }), cues.map((cue, idx) => {
+      const leftPos = cue.pct !== void 0 ? cue.pct * 100 : Math.min(96, Math.max(3, idx * 12.4 + 2.5));
+      return /* @__PURE__ */ React.createElement("div", { key: cue.id || idx, className: "absolute top-0 bottom-0 flex flex-col items-center pointer-events-none z-10", style: { left: `${leftPos}%` } }, /* @__PURE__ */ React.createElement("div", { className: "w-3.5 h-3 rounded-b text-[8px] font-mono font-black text-black flex items-center justify-center shadow", style: { backgroundColor: cue.color || "#ef4444" } }, cue.id || idx + 1), /* @__PURE__ */ React.createElement("div", { className: "w-[1px] h-full opacity-50", style: { backgroundColor: cue.color || "#ef4444" } }));
+    }));
+  };
+
   // web/js/waveforms/CopilotSeratoWaveform.jsx
-  var { useState: useState5, useEffect: useEffect6, useRef: useRef7, useMemo } = React;
+  var { useState: useState5, useEffect: useEffect8, useRef: useRef9, useMemo } = React;
   var RB3BAND_HD_CACHE = /* @__PURE__ */ new Map();
   function decodeBase64ToU8(b64) {
     if (!b64 || typeof b64 !== "string") return null;
@@ -4660,23 +4942,23 @@
         cues: Array.isArray(propCues) ? propCues : track.cues || track.hot_cues || []
       };
     }, [rawDeck, track, propCues, duration, playProgress, isCurrentPlaying]);
-    const canvasRef = useRef7(null);
-    const minimapRef = useRef7(null);
-    const minimapCacheRef = useRef7(null);
+    const canvasRef = useRef9(null);
+    const minimapRef = useRef9(null);
+    const minimapCacheRef = useRef9(null);
     const [zoom, setZoom] = useState5(4);
     const [showTacticalAids, setShowTacticalAids] = useState5(true);
     const [hoveredMilestone, setHoveredMilestone] = useState5(null);
     const [hdWave, setHdWave] = useState5(null);
     const initialProgress = typeof ((_a = deck == null ? void 0 : deck.play_progress) != null ? _a : 0) === "number" && !isNaN((_b = deck == null ? void 0 : deck.play_progress) != null ? _b : 0) ? (_c = deck == null ? void 0 : deck.play_progress) != null ? _c : 0 : 0;
     const [progress, setProgress] = useState5(initialProgress);
-    const progressRef = useRef7(initialProgress);
-    const isPlayingRef = useRef7(Boolean(deck == null ? void 0 : deck.is_playing));
-    const bpmRef = useRef7((deck == null ? void 0 : deck.bpm) || 130);
-    const durationSecRef = useRef7((deck == null ? void 0 : deck.duration_sec) || 390);
+    const progressRef = useRef9(initialProgress);
+    const isPlayingRef = useRef9(Boolean(deck == null ? void 0 : deck.is_playing));
+    const bpmRef = useRef9((deck == null ? void 0 : deck.bpm) || 130);
+    const durationSecRef = useRef9((deck == null ? void 0 : deck.duration_sec) || 390);
     const deckNum = side === "2" || side === 2 || (deck == null ? void 0 : deck.deck_num) === 2 ? 2 : 1;
     const trackFilePath = (deck == null ? void 0 : deck.filepath) || (deck == null ? void 0 : deck.file_path) || "";
     const isEmptyDeck = !deck || !(deck == null ? void 0 : deck.title) || !(deck == null ? void 0 : deck.bpm) || Number(deck == null ? void 0 : deck.bpm) <= 0 || (deck == null ? void 0 : deck.status) === "STANDBY (VAC\xCDO)";
-    useEffect6(() => {
+    useEffect8(() => {
       const onGlobalProgress = (ev) => {
         var _a2, _b2;
         const detail = (ev == null ? void 0 : ev.detail) || {};
@@ -4692,7 +4974,7 @@
       window.addEventListener("bw:progress", onGlobalProgress);
       return () => window.removeEventListener("bw:progress", onGlobalProgress);
     }, [track == null ? void 0 : track.id, deck == null ? void 0 : deck.id]);
-    useEffect6(() => {
+    useEffect8(() => {
       var _a2;
       const nextProg = typeof playProgress === "number" && !isNaN(playProgress) ? playProgress : (_a2 = deck == null ? void 0 : deck.play_progress) != null ? _a2 : 0;
       if (nextProg > 0) {
@@ -4704,7 +4986,7 @@
       durationSecRef.current = parseFloat(deck == null ? void 0 : deck.duration_sec) || 390;
     }, [playProgress, (_d = deck == null ? void 0 : deck.play_progress) != null ? _d : 0, deck == null ? void 0 : deck.is_playing, deck == null ? void 0 : deck.bpm, deck == null ? void 0 : deck.duration_sec]);
     const hdTrackKey = isEmptyDeck || isStandaloneTrack ? "" : `${deckNum}|${trackFilePath || (deck == null ? void 0 : deck.title)}|${(deck == null ? void 0 : deck.artist) || ""}|${(deck == null ? void 0 : deck.duration_sec) || 0}`;
-    useEffect6(() => {
+    useEffect8(() => {
       if (!hdTrackKey) {
         setHdWave(null);
         return;
@@ -4760,7 +5042,7 @@
         cancelled = true;
       };
     }, [deckNum, hdTrackKey]);
-    useEffect6(() => {
+    useEffect8(() => {
       let animId;
       let lastTime = performance.now();
       let lastUiUpdate = 0;
@@ -4838,7 +5120,7 @@
     const timeToNextCue = nextCue ? Math.max(0, (nextCue.pct - progress) * durSec) : 0;
     const bothPlaying = Boolean((deck == null ? void 0 : deck.is_playing) && partnerDeck && (partnerDeck == null ? void 0 : partnerDeck.is_playing));
     const isBassClashDanger = bothPlaying && antiMuddy && antiMuddy.status === "danger" && ((deck == null ? void 0 : deck.low_ratio) || 0) >= 44;
-    useEffect6(() => {
+    useEffect8(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
@@ -5212,307 +5494,6 @@
         }
       )
     ));
-  };
-
-  // web/js/waveforms/TableHarmonicWaveform.jsx
-  var { useRef: useRef8, useEffect: useEffect7 } = React;
-  var TableHarmonicWaveform = React.memo(
-    ({ track, duration = "05:00", onPlayTrack, isCurrentPlaying, onTogglePlay, playProgress = 0 }) => {
-      const canvasRef = useRef8(null);
-      const bgBitmapRef = useRef8(null);
-      const rafRef = useRef8(null);
-      const progressRef = useRef8(playProgress);
-      const WIDTH = 112, HEIGHT = 28;
-      const seed = getTrackHash(track);
-      const handleClickScrub = (e) => {
-        e.stopPropagation();
-        if (isCurrentPlaying && onTogglePlay) {
-          onTogglePlay();
-          return;
-        }
-        if (!canvasRef.current || !onPlayTrack) return;
-        const rect = canvasRef.current.getBoundingClientRect();
-        const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        onPlayTrack(track, pct, true);
-      };
-      useEffect7(() => {
-        let offscreen;
-        try {
-          offscreen = new OffscreenCanvas(WIDTH, HEIGHT);
-        } catch (_) {
-          offscreen = document.createElement("canvas");
-          offscreen.width = WIDTH;
-          offscreen.height = HEIGHT;
-        }
-        const ctx = offscreen.getContext("2d");
-        const centerY = HEIGHT / 2;
-        ctx.fillStyle = "#07080b";
-        ctx.fillRect(0, 0, WIDTH, HEIGHT);
-        const amp = HEIGHT * 0.47;
-        const trackKey = (track == null ? void 0 : track.path) || (track == null ? void 0 : track.file_path) || (track == null ? void 0 : track.f) || "";
-        const cachedHd = trackKey ? RB3BAND_HD_CACHE.get(trackKey) : null;
-        if (cachedHd && cachedHd.bands && cachedHd.totalCols > 0) {
-          const { bands, totalCols } = cachedHd;
-          for (let x = 0; x < WIDTH; x++) {
-            const idx = Math.min(totalCols - 1, Math.floor(x / WIDTH * totalCols)) * 3;
-            const l = bands[idx] / 255;
-            const m = bands[idx + 1] / 255;
-            const h = bands[idx + 2] / 255;
-            const hl = Math.max(1, amp * l);
-            const hm = Math.max(0.5, amp * m * 0.85);
-            const hh = Math.max(0.5, amp * h * 0.62);
-            ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
-            ctx.fillRect(x, centerY - hl, 1, hl * 2);
-            ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
-            ctx.fillRect(x, centerY - hm, 1, hm * 2);
-            ctx.fillStyle = "rgba(240, 253, 255, 0.95)";
-            ctx.fillRect(x, centerY - hh, 1, hh * 2);
-          }
-        } else {
-          for (let x = 0; x < WIDTH; x++) {
-            const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
-            const dim = isBreak ? 0.55 : 1;
-            const hl = Math.max(1, amp * Math.min(1, bass * 0.78 + drums * 0.35) * dim);
-            const hm = Math.max(0.5, amp * Math.min(1, vocals * 0.65 + drums * 0.3) * 0.82 * dim);
-            const hh = Math.max(0.5, amp * Math.min(1, treble * 0.9 + drums * 0.15) * 0.52 * dim);
-            ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
-            ctx.fillRect(x, centerY - hl, 1, hl * 2);
-            ctx.fillStyle = "rgba(245, 158, 11, 0.90)";
-            ctx.fillRect(x, centerY - hm, 1, hm * 2);
-            ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
-            ctx.fillRect(x, centerY - hh, 1, hh * 2);
-          }
-        }
-        ctx.strokeStyle = "rgba(6, 182, 212, 0.25)";
-        ctx.lineWidth = 0.5;
-        ctx.beginPath();
-        ctx.moveTo(0, centerY);
-        ctx.lineTo(WIDTH, centerY);
-        ctx.stroke();
-        if (typeof offscreen.transferToImageBitmap === "function") {
-          bgBitmapRef.current = offscreen.transferToImageBitmap();
-        } else {
-          bgBitmapRef.current = offscreen;
-        }
-      }, [seed, track]);
-      useEffect7(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const dpr = window.devicePixelRatio || 1;
-        canvas.width = WIDTH * dpr;
-        canvas.height = HEIGHT * dpr;
-        const ctx = canvas.getContext("2d");
-        ctx.scale(dpr, dpr);
-      }, []);
-      useEffect7(() => {
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const draw = () => {
-          if (!bgBitmapRef.current) return;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(bgBitmapRef.current, 0, 0, WIDTH, HEIGHT);
-          if (isCurrentPlaying) {
-            const px = WIDTH * Math.min(1, Math.max(0, progressRef.current));
-            ctx.fillStyle = "rgba(7, 8, 11, 0.55)";
-            ctx.fillRect(0, 0, px, HEIGHT);
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(Math.round(px) - 0.5, 0, 1, HEIGHT);
-          }
-        };
-        if (isCurrentPlaying) {
-          const loop = () => {
-            if (!document.hidden) draw();
-            rafRef.current = requestAnimationFrame(loop);
-          };
-          rafRef.current = requestAnimationFrame(loop);
-        } else {
-          draw();
-          if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-          }
-        }
-        return () => {
-          if (rafRef.current) {
-            cancelAnimationFrame(rafRef.current);
-            rafRef.current = null;
-          }
-        };
-      }, [isCurrentPlaying, seed]);
-      useEffect7(() => {
-        if (!isCurrentPlaying) {
-          progressRef.current = 0;
-          return;
-        }
-        const onProgress = (e) => {
-          if (e && e.detail && typeof e.detail.pct === "number") {
-            progressRef.current = e.detail.pct;
-          }
-        };
-        window.addEventListener("bw:progress", onProgress);
-        return () => window.removeEventListener("bw:progress", onProgress);
-      }, [isCurrentPlaying]);
-      return /* @__PURE__ */ React.createElement("div", { onClick: handleClickScrub, className: "ws-wave w-28 h-7 relative overflow-hidden group cursor-pointer flex items-center justify-center" }, /* @__PURE__ */ React.createElement("canvas", { ref: canvasRef, style: { width: "112px", height: "28px", display: "block" } }), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-1 text-[9px] font-mono tabular-nums text-[var(--bw-text-2)] opacity-70 group-hover:opacity-100" }, duration), isCurrentPlaying && /* @__PURE__ */ React.createElement("span", { className: "absolute top-1 left-1 ws-dot ws-dot-live", "aria-hidden": "true" }));
-    },
-    // ── Función de comparación (areEqual): evita re-renders innecesarios ────────
-    (prev, next) => {
-      if ((prev.track && prev.track.id) !== (next.track && next.track.id)) return false;
-      if (prev.isCurrentPlaying !== next.isCurrentPlaying) return false;
-      if (prev.isCurrentPlaying && Math.abs(prev.playProgress - next.playProgress) > 0.02) return false;
-      if (prev.onPlayTrack !== next.onPlayTrack) return false;
-      if (prev.onTogglePlay !== next.onTogglePlay) return false;
-      if (prev.duration !== next.duration) return false;
-      return true;
-    }
-  );
-
-  // web/js/waveforms/FooterMasterWaveform.jsx
-  var { useEffect: useEffect8, useRef: useRef9, useCallback } = React;
-  var FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek, cues = NV2_COLORS2, t = (k) => k }) => {
-    const canvasRef = useRef9(null);
-    const containerRef = useRef9(null);
-    const bitmapRef = useRef9(null);
-    const rafRef = useRef9(null);
-    const seed = getTrackHash(track);
-    const buildBitmap = useCallback((width) => {
-      const height = 42;
-      let offscreen;
-      try {
-        offscreen = new OffscreenCanvas(width, height);
-      } catch (_) {
-        offscreen = document.createElement("canvas");
-        offscreen.width = width;
-        offscreen.height = height;
-      }
-      const ctx = offscreen.getContext("2d");
-      const centerY = height / 2;
-      ctx.fillStyle = "#07080b";
-      ctx.fillRect(0, 0, width, height);
-      const barStep = 2;
-      const amp = height * 0.47;
-      for (let x = 0; x < width; x += barStep) {
-        const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / width, seed, track);
-        const dim = isBreak ? 0.55 : 1;
-        const low = Math.min(1, bass * 0.75 + drums * 0.35) * dim;
-        const mid = Math.min(1, vocals * 0.6 + drums * 0.3) * 0.78 * dim;
-        const high = Math.min(1, treble * 0.9 + drums * 0.15) * 0.48 * dim;
-        const hl = Math.max(1, amp * low), hm = Math.max(0.5, amp * mid), hh = Math.max(0.5, amp * high);
-        ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
-        ctx.fillRect(x, centerY - hl, barStep - 0.6, hl * 2);
-        ctx.fillStyle = "rgba(34, 211, 238, 0.95)";
-        ctx.fillRect(x, centerY - hm, barStep - 0.6, hm * 2);
-        ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
-        ctx.fillRect(x, centerY - hh, barStep - 0.6, hh * 2);
-      }
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, centerY);
-      ctx.lineTo(width, centerY);
-      ctx.stroke();
-      if (typeof offscreen.transferToImageBitmap === "function") {
-        bitmapRef.current = offscreen.transferToImageBitmap();
-      } else {
-        bitmapRef.current = offscreen;
-      }
-    }, [seed, track]);
-    useEffect8(() => {
-      if (!track || !containerRef.current) {
-        bitmapRef.current = null;
-        return;
-      }
-      const el = containerRef.current;
-      const w = el.clientWidth || 640;
-      buildBitmap(w);
-      const ro = new ResizeObserver((entries) => {
-        var _a;
-        const newW = ((_a = entries[0]) == null ? void 0 : _a.contentRect.width) | 0;
-        if (newW > 0) buildBitmap(newW);
-      });
-      ro.observe(el);
-      return () => ro.disconnect();
-    }, [track, buildBitmap]);
-    useEffect8(() => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      if (!track) {
-        const ctx2 = canvas.getContext("2d");
-        ctx2.clearRect(0, 0, canvas.width, canvas.height);
-        return;
-      }
-      const dpr = window.devicePixelRatio || 1;
-      const height = 42;
-      let lastPx = -1;
-      let width = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
-      const ctx = canvas.getContext("2d");
-      const syncSize = () => {
-        const nextW = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
-        width = nextW;
-        if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-          canvas.width = width * dpr;
-          canvas.height = height * dpr;
-          lastPx = -1;
-        }
-      };
-      syncSize();
-      let ro = null;
-      if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
-        ro = new ResizeObserver(syncSize);
-        ro.observe(canvas.parentElement);
-      }
-      const loop = () => {
-        rafRef.current = requestAnimationFrame(loop);
-        if (document.hidden) return;
-        const bitmap = bitmapRef.current;
-        if (!bitmap) return;
-        const pct = playProgressRef ? playProgressRef.current : 0;
-        const px = Math.round(width * Math.min(1, Math.max(0, pct)));
-        if (px === lastPx) return;
-        lastPx = px;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.save();
-        ctx.scale(dpr, dpr);
-        if (bitmap.width && bitmap.height) {
-          ctx.drawImage(bitmap, 0, 0, width, height);
-        }
-        ctx.fillStyle = "rgba(7, 8, 11, 0.55)";
-        ctx.fillRect(0, 0, px, height);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(px - 0.5, 0, 1, height);
-        ctx.beginPath();
-        ctx.moveTo(px - 4, 0);
-        ctx.lineTo(px + 4, 0);
-        ctx.lineTo(px, 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.beginPath();
-        ctx.moveTo(px - 4, height);
-        ctx.lineTo(px + 4, height);
-        ctx.lineTo(px, height - 4);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      };
-      rafRef.current = requestAnimationFrame(loop);
-      return () => {
-        if (rafRef.current) cancelAnimationFrame(rafRef.current);
-        if (ro) ro.disconnect();
-      };
-    }, [track, playProgressRef]);
-    if (!track) {
-      return /* @__PURE__ */ React.createElement("div", { className: "flex-1 h-11 bg-[#060609]/70 rounded-lg border border-djzinc-850/80 mx-6 flex items-center justify-center select-none shadow-inner" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 text-[10px] font-mono text-gray-500 uppercase tracking-widest" }, /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-gray-600" }), /* @__PURE__ */ React.createElement("span", null, t("deck_standby_ready_hint") || "DECK 1 STANDBY \u2022 COMENTARIO T\xC1CTICO & WAVEFORM LISTOS")));
-    }
-    const handleScrub = (e) => {
-      if (!containerRef.current || !onSeek || !track) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const clickX = e.clientX - rect.left;
-      const pct = Math.max(0, Math.min(1, clickX / rect.width));
-      onSeek(pct);
-    };
-    return /* @__PURE__ */ React.createElement("div", { ref: containerRef, onClick: handleScrub, className: "ws-wave flex-1 h-11 relative overflow-hidden group cursor-pointer flex items-center mx-6" }, /* @__PURE__ */ React.createElement("canvas", { ref: canvasRef, style: { width: "100%", height: "42px", display: "block" } }), cues.map((cue, idx) => {
-      const leftPos = cue.pct !== void 0 ? cue.pct * 100 : Math.min(96, Math.max(3, idx * 12.4 + 2.5));
-      return /* @__PURE__ */ React.createElement("div", { key: cue.id || idx, className: "absolute top-0 bottom-0 flex flex-col items-center pointer-events-none z-10", style: { left: `${leftPos}%` } }, /* @__PURE__ */ React.createElement("div", { className: "w-3.5 h-3 rounded-b text-[8px] font-mono font-black text-black flex items-center justify-center shadow", style: { backgroundColor: cue.color || "#ef4444" } }, cue.id || idx + 1), /* @__PURE__ */ React.createElement("div", { className: "w-[1px] h-full opacity-50", style: { backgroundColor: cue.color || "#ef4444" } }));
-    }));
   };
 
   // web/js/shell/hooks.js
@@ -31151,25 +31132,14 @@ ${res.path}`);
         },
         className: "h-11 w-11 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
       }
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 flex-1 gap-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white truncate", title: nowPlayingTrack.t || nowPlayingTrack.title }, nowPlayingTrack.t || nowPlayingTrack.title), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-cyan-300 truncate", title: nowPlayingTrack.a || nowPlayingTrack.artist }, nowPlayingTrack.a || nowPlayingTrack.artist), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-white shrink-0" }, nowPlayingTrack.b || nowPlayingTrack.bpm || "--", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500" }, " BPM")), /* @__PURE__ */ React.createElement("span", { className: "bw-key-chip shrink-0" }, nowPlayingTrack.k || nowPlayingTrack.key || "--")))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: handleCue, className: "bw-deck-btn" }, "CUE"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: togglePlayPause, className: "bw-deck-play", "aria-label": isPlaying ? "Pausar" : "Reproducir" }, isPlaying ? /* @__PURE__ */ React.createElement(Icons2.Pause, { size: 18 }) : /* @__PURE__ */ React.createElement(Icons2.Play, { size: 18 })), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: () => handleFooterSeek(0.22), className: "bw-deck-btn hidden sm:inline-flex" }, "SYNC")), nowPlayingTrack && (nowPlayingTrack.comment || nowPlayingTrack.comentario) && /* @__PURE__ */ React.createElement("div", { className: "hidden xl:flex items-center gap-2 max-w-xs shrink-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5", title: nowPlayingTrack.comment || nowPlayingTrack.comentario }, /* @__PURE__ */ React.createElement(Icons2.MessageSquare, { size: 14, className: "text-cyan-300" }), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-zinc-300 truncate" }, nowPlayingTrack.comment || nowPlayingTrack.comentario)), /* @__PURE__ */ React.createElement("div", { className: "hidden md:flex flex-1 min-w-0" }, nowPlayingTrack ? /* @__PURE__ */ React.createElement("div", { className: "w-full min-w-0" }, /* @__PURE__ */ React.createElement(
-      CopilotSeratoWaveform2,
-      {
-        track: nowPlayingTrack,
-        duration: nowPlayingTrack.duration || "05:00",
-        isCurrentPlaying: isPlaying,
-        playProgress: playProgressRef ? playProgressRef.current : 0,
-        onSeekTrack: (_trk, pct) => handleFooterSeek(pct),
-        cues: nowPlayingTrack.cues && nowPlayingTrack.cues.length > 0 ? nowPlayingTrack.cues : currentTrack && currentTrack.cues && currentTrack.cues.length > 0 ? currentTrack.cues : NV2_COLORS2,
-        isCompact: true
-      }
-    )) : /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 flex-1 gap-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white truncate", title: nowPlayingTrack.t || nowPlayingTrack.title }, nowPlayingTrack.t || nowPlayingTrack.title), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-cyan-300 truncate", title: nowPlayingTrack.a || nowPlayingTrack.artist }, nowPlayingTrack.a || nowPlayingTrack.artist), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-white shrink-0" }, nowPlayingTrack.b || nowPlayingTrack.bpm || "--", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500" }, " BPM")), /* @__PURE__ */ React.createElement("span", { className: "bw-key-chip shrink-0" }, nowPlayingTrack.k || nowPlayingTrack.key || "--")))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: handleCue, className: "bw-deck-btn" }, "CUE"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: togglePlayPause, className: "bw-deck-play", "aria-label": isPlaying ? "Pausar" : "Reproducir" }, isPlaying ? /* @__PURE__ */ React.createElement(Icons2.Pause, { size: 18 }) : /* @__PURE__ */ React.createElement(Icons2.Play, { size: 18 })), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: () => handleFooterSeek(0.22), className: "bw-deck-btn hidden sm:inline-flex" }, "SYNC")), nowPlayingTrack && (nowPlayingTrack.comment || nowPlayingTrack.comentario) && /* @__PURE__ */ React.createElement("div", { className: "hidden xl:flex items-center gap-2 max-w-xs shrink-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5", title: nowPlayingTrack.comment || nowPlayingTrack.comentario }, /* @__PURE__ */ React.createElement(Icons2.MessageSquare, { size: 14, className: "text-cyan-300" }), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-zinc-300 truncate" }, nowPlayingTrack.comment || nowPlayingTrack.comentario)), /* @__PURE__ */ React.createElement("div", { className: "hidden md:flex flex-1 min-w-0" }, /* @__PURE__ */ React.createElement(
       FooterMasterWaveform,
       {
-        track: null,
-        isPlaying: false,
+        track: nowPlayingTrack,
+        isPlaying,
         playProgressRef,
         onSeek: handleFooterSeek,
-        cues: NV2_COLORS2,
+        cues: nowPlayingTrack && nowPlayingTrack.cues && nowPlayingTrack.cues.length > 0 ? nowPlayingTrack.cues : currentTrack && currentTrack.cues && currentTrack.cues.length > 0 ? currentTrack.cues : NV2_COLORS2,
         t
       }
     ))))), /* @__PURE__ */ React.createElement(

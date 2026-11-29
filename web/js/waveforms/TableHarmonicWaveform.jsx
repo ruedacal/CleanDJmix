@@ -1,6 +1,5 @@
 const { useRef, useEffect } = React;
 import { getTrackHash, computeTrackStructuralBands } from './waveformUtils.js';
-import { RB3BAND_HD_CACHE } from './CopilotSeratoWaveform.jsx';
 
 // ─── PERF: TableHarmonicWaveform ─────────────────────────────────────────────
 // 1. React.memo + comparación de props: solo re-renderiza si cambia la pista,
@@ -44,23 +43,7 @@ export const TableHarmonicWaveform = React.memo(
 
         // Motor unificado Rekordbox 3-Band (idéntico a CopilotSeratoWaveform): usa caché HD si existe
         const amp = HEIGHT * 0.47;
-        const trackKey = track?.path || track?.file_path || track?.f || "";
-        const cachedHd = trackKey ? RB3BAND_HD_CACHE.get(trackKey) : null;
-        if (cachedHd && cachedHd.bands && cachedHd.totalCols > 0) {
-            const { bands, totalCols } = cachedHd;
-            for (let x = 0; x < WIDTH; x++) {
-                const idx = Math.min(totalCols - 1, Math.floor((x / WIDTH) * totalCols)) * 3;
-                const l = bands[idx] / 255.0;
-                const m = bands[idx + 1] / 255.0;
-                const h = bands[idx + 2] / 255.0;
-                const hl = Math.max(1, amp * l);
-                const hm = Math.max(0.5, amp * m * 0.85);
-                const hh = Math.max(0.5, amp * h * 0.62);
-                ctx.fillStyle = "rgba(37, 99, 235, 0.95)";  ctx.fillRect(x, centerY - hl, 1, hl * 2);
-                ctx.fillStyle = "rgba(245, 158, 11, 0.92)"; ctx.fillRect(x, centerY - hm, 1, hm * 2);
-                ctx.fillStyle = "rgba(240, 253, 255, 0.95)"; ctx.fillRect(x, centerY - hh, 1, hh * 2);
-            }
-        } else {
+        {
             for (let x = 0; x < WIDTH; x++) {
                 const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
                 const dim = isBreak ? 0.55 : 1;

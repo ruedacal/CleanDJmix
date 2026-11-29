@@ -1926,29 +1926,14 @@ const App = () => {
                 )}
 
                 <div className="hidden md:flex flex-1 min-w-0">
-                    {nowPlayingTrack ? (
-                        <div className="w-full min-w-0">
-                            <CopilotSeratoWaveform
-                                track={nowPlayingTrack}
-                                duration={nowPlayingTrack.duration || "05:00"}
-                                isCurrentPlaying={isPlaying}
-                                playProgress={playProgressRef ? playProgressRef.current : 0}
-                                onSeekTrack={(_trk, pct) => handleFooterSeek(pct)}
-                                cues={(nowPlayingTrack.cues && nowPlayingTrack.cues.length > 0) ? nowPlayingTrack.cues : ((currentTrack && currentTrack.cues && currentTrack.cues.length > 0) ? currentTrack.cues : NV2_COLORS)}
-                                isCompact={true}
-                                overviewOnly={true}
-                            />
-                        </div>
-                    ) : (
-                        <FooterMasterWaveform 
-                            track={null} 
-                            isPlaying={false} 
-                            playProgressRef={playProgressRef} 
-                            onSeek={handleFooterSeek} 
-                            cues={NV2_COLORS} 
-                            t={t}
-                        />
-                    )}
+                    <FooterMasterWaveform 
+                        track={nowPlayingTrack} 
+                        isPlaying={isPlaying} 
+                        playProgressRef={playProgressRef} 
+                        onSeek={handleFooterSeek} 
+                        cues={(nowPlayingTrack && nowPlayingTrack.cues && nowPlayingTrack.cues.length > 0) ? nowPlayingTrack.cues : ((currentTrack && currentTrack.cues && currentTrack.cues.length > 0) ? currentTrack.cues : NV2_COLORS)} 
+                        t={t}
+                    />
                 </div>
             </footer>
                 </div>
