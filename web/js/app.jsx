@@ -1918,13 +1918,6 @@ const App = () => {
                     <button type="button" disabled={!nowPlayingTrack} onClick={() => handleFooterSeek(0.22)} className="bw-deck-btn hidden sm:inline-flex">SYNC</button>
                 </div>
 
-                {(nowPlayingTrack && (nowPlayingTrack.comment || nowPlayingTrack.comentario)) && (
-                    <div className="hidden xl:flex items-center gap-2 max-w-xs shrink-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5" title={nowPlayingTrack.comment || nowPlayingTrack.comentario}>
-                        <Icons.MessageSquare size={14} className="text-cyan-300" />
-                        <span className="font-mono text-xs text-zinc-300 truncate">{nowPlayingTrack.comment || nowPlayingTrack.comentario}</span>
-                    </div>
-                )}
-
                 <div className="hidden md:flex flex-1 min-w-0">
                     <FooterMasterWaveform 
                         track={nowPlayingTrack} 

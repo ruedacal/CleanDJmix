@@ -41,17 +41,19 @@ export const TableHarmonicWaveform = React.memo(
         ctx.fillStyle = "#07080b";
         ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-        // DS 3.0 three-band split (lows / mids / highs), mirrored around center.
+        // Motor unificado Rekordbox 3-Band (idéntico a CopilotSeratoWaveform): usa caché HD si existe
         const amp = HEIGHT * 0.47;
-        for (let x = 0; x < WIDTH; x += 2) {
-            const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
-            const dim = isBreak ? 0.55 : 1;
-            const hl = Math.max(1, amp * Math.min(1, bass * 0.75 + drums * 0.35) * dim);
-            const hm = Math.max(0.5, amp * Math.min(1, vocals * 0.6 + drums * 0.3) * 0.78 * dim);
-            const hh = Math.max(0.5, amp * Math.min(1, treble * 0.9 + drums * 0.15) * 0.48 * dim);
-            ctx.fillStyle = "rgba(37, 99, 235, 0.95)";  ctx.fillRect(x, centerY - hl, 1.4, hl * 2);
-            ctx.fillStyle = "rgba(34, 211, 238, 0.95)"; ctx.fillRect(x, centerY - hm, 1.4, hm * 2);
-            ctx.fillStyle = "rgba(240, 253, 255, 0.92)"; ctx.fillRect(x, centerY - hh, 1.4, hh * 2);
+        {
+            for (let x = 0; x < WIDTH; x++) {
+                const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
+                const dim = isBreak ? 0.55 : 1;
+                const hl = Math.max(1, amp * Math.min(1, bass * 0.78 + drums * 0.35) * dim);
+                const hm = Math.max(0.5, amp * Math.min(1, vocals * 0.65 + drums * 0.3) * 0.82 * dim);
+                const hh = Math.max(0.5, amp * Math.min(1, treble * 0.9 + drums * 0.15) * 0.52 * dim);
+                ctx.fillStyle = "rgba(37, 99, 235, 0.95)";  ctx.fillRect(x, centerY - hl, 1, hl * 2);
+                ctx.fillStyle = "rgba(245, 158, 11, 0.90)"; ctx.fillRect(x, centerY - hm, 1, hm * 2);
+                ctx.fillStyle = "rgba(240, 253, 255, 0.92)"; ctx.fillRect(x, centerY - hh, 1, hh * 2);
+            }
         }
 
         // Línea central tenue en cian corporativo
@@ -97,7 +99,7 @@ export const TableHarmonicWaveform = React.memo(
             }
         };
         if (isCurrentPlaying) {
-            const loop = () => { draw(); rafRef.current = requestAnimationFrame(loop); };
+            const loop = () => { if (!document.hidden) draw(); rafRef.current = requestAnimationFrame(loop); };
             rafRef.current = requestAnimationFrame(loop);
         } else {
             draw();

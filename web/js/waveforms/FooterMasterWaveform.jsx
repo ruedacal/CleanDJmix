@@ -24,7 +24,7 @@ export const FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek
         }
         const ctx = offscreen.getContext("2d");
         const centerY = height / 2;
-        ctx.fillStyle = "#07080b";
+        ctx.fillStyle = "#050507";
         ctx.fillRect(0, 0, width, height);
 
         // DS 3.0 three-band split: lows (deep blue) → mids (cyan) → highs (white core), mirrored around center.
@@ -39,7 +39,7 @@ export const FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek
             const hl = Math.max(1, amp * low), hm = Math.max(0.5, amp * mid), hh = Math.max(0.5, amp * high);
             ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
             ctx.fillRect(x, centerY - hl, barStep - 0.6, hl * 2);
-            ctx.fillStyle = "rgba(34, 211, 238, 0.95)";
+            ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
             ctx.fillRect(x, centerY - hm, barStep - 0.6, hm * 2);
             ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
             ctx.fillRect(x, centerY - hh, barStep - 0.6, hh * 2);

@@ -4604,18 +4604,20 @@
         ctx.fillStyle = "#07080b";
         ctx.fillRect(0, 0, WIDTH, HEIGHT);
         const amp = HEIGHT * 0.47;
-        for (let x = 0; x < WIDTH; x += 2) {
-          const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
-          const dim = isBreak ? 0.55 : 1;
-          const hl = Math.max(1, amp * Math.min(1, bass * 0.75 + drums * 0.35) * dim);
-          const hm = Math.max(0.5, amp * Math.min(1, vocals * 0.6 + drums * 0.3) * 0.78 * dim);
-          const hh = Math.max(0.5, amp * Math.min(1, treble * 0.9 + drums * 0.15) * 0.48 * dim);
-          ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
-          ctx.fillRect(x, centerY - hl, 1.4, hl * 2);
-          ctx.fillStyle = "rgba(34, 211, 238, 0.95)";
-          ctx.fillRect(x, centerY - hm, 1.4, hm * 2);
-          ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
-          ctx.fillRect(x, centerY - hh, 1.4, hh * 2);
+        {
+          for (let x = 0; x < WIDTH; x++) {
+            const { bass, drums, vocals, treble, isBreak } = computeTrackStructuralBands(x / WIDTH, seed, track);
+            const dim = isBreak ? 0.55 : 1;
+            const hl = Math.max(1, amp * Math.min(1, bass * 0.78 + drums * 0.35) * dim);
+            const hm = Math.max(0.5, amp * Math.min(1, vocals * 0.65 + drums * 0.3) * 0.82 * dim);
+            const hh = Math.max(0.5, amp * Math.min(1, treble * 0.9 + drums * 0.15) * 0.52 * dim);
+            ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
+            ctx.fillRect(x, centerY - hl, 1, hl * 2);
+            ctx.fillStyle = "rgba(245, 158, 11, 0.90)";
+            ctx.fillRect(x, centerY - hm, 1, hm * 2);
+            ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
+            ctx.fillRect(x, centerY - hh, 1, hh * 2);
+          }
         }
         ctx.strokeStyle = "rgba(6, 182, 212, 0.25)";
         ctx.lineWidth = 0.5;
@@ -4655,7 +4657,7 @@
         };
         if (isCurrentPlaying) {
           const loop = () => {
-            draw();
+            if (!document.hidden) draw();
             rafRef.current = requestAnimationFrame(loop);
           };
           rafRef.current = requestAnimationFrame(loop);
@@ -4720,7 +4722,7 @@
       }
       const ctx = offscreen.getContext("2d");
       const centerY = height / 2;
-      ctx.fillStyle = "#07080b";
+      ctx.fillStyle = "#050507";
       ctx.fillRect(0, 0, width, height);
       const barStep = 2;
       const amp = height * 0.47;
@@ -4733,7 +4735,7 @@
         const hl = Math.max(1, amp * low), hm = Math.max(0.5, amp * mid), hh = Math.max(0.5, amp * high);
         ctx.fillStyle = "rgba(37, 99, 235, 0.95)";
         ctx.fillRect(x, centerY - hl, barStep - 0.6, hl * 2);
-        ctx.fillStyle = "rgba(34, 211, 238, 0.95)";
+        ctx.fillStyle = "rgba(245, 158, 11, 0.92)";
         ctx.fillRect(x, centerY - hm, barStep - 0.6, hm * 2);
         ctx.fillStyle = "rgba(240, 253, 255, 0.92)";
         ctx.fillRect(x, centerY - hh, barStep - 0.6, hh * 2);
@@ -31130,7 +31132,7 @@ ${res.path}`);
         },
         className: "h-11 w-11 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
       }
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 flex-1 gap-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white truncate", title: nowPlayingTrack.t || nowPlayingTrack.title }, nowPlayingTrack.t || nowPlayingTrack.title), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-cyan-300 truncate", title: nowPlayingTrack.a || nowPlayingTrack.artist }, nowPlayingTrack.a || nowPlayingTrack.artist), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-white shrink-0" }, nowPlayingTrack.b || nowPlayingTrack.bpm || "--", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500" }, " BPM")), /* @__PURE__ */ React.createElement("span", { className: "bw-key-chip shrink-0" }, nowPlayingTrack.k || nowPlayingTrack.key || "--")))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: handleCue, className: "bw-deck-btn" }, "CUE"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: togglePlayPause, className: "bw-deck-play", "aria-label": isPlaying ? "Pausar" : "Reproducir" }, isPlaying ? /* @__PURE__ */ React.createElement(Icons2.Pause, { size: 18 }) : /* @__PURE__ */ React.createElement(Icons2.Play, { size: 18 })), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: () => handleFooterSeek(0.22), className: "bw-deck-btn hidden sm:inline-flex" }, "SYNC")), nowPlayingTrack && (nowPlayingTrack.comment || nowPlayingTrack.comentario) && /* @__PURE__ */ React.createElement("div", { className: "hidden xl:flex items-center gap-2 max-w-xs shrink-0 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-1.5", title: nowPlayingTrack.comment || nowPlayingTrack.comentario }, /* @__PURE__ */ React.createElement(Icons2.MessageSquare, { size: 14, className: "text-cyan-300" }), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-zinc-300 truncate" }, nowPlayingTrack.comment || nowPlayingTrack.comentario)), /* @__PURE__ */ React.createElement("div", { className: "hidden md:flex flex-1 min-w-0" }, /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 flex-1 gap-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white truncate", title: nowPlayingTrack.t || nowPlayingTrack.title }, nowPlayingTrack.t || nowPlayingTrack.title), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs text-cyan-300 truncate", title: nowPlayingTrack.a || nowPlayingTrack.artist }, nowPlayingTrack.a || nowPlayingTrack.artist), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-xs text-white shrink-0" }, nowPlayingTrack.b || nowPlayingTrack.bpm || "--", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500" }, " BPM")), /* @__PURE__ */ React.createElement("span", { className: "bw-key-chip shrink-0" }, nowPlayingTrack.k || nowPlayingTrack.key || "--")))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: handleCue, className: "bw-deck-btn" }, "CUE"), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: togglePlayPause, className: "bw-deck-play", "aria-label": isPlaying ? "Pausar" : "Reproducir" }, isPlaying ? /* @__PURE__ */ React.createElement(Icons2.Pause, { size: 18 }) : /* @__PURE__ */ React.createElement(Icons2.Play, { size: 18 })), /* @__PURE__ */ React.createElement("button", { type: "button", disabled: !nowPlayingTrack, onClick: () => handleFooterSeek(0.22), className: "bw-deck-btn hidden sm:inline-flex" }, "SYNC")), /* @__PURE__ */ React.createElement("div", { className: "hidden md:flex flex-1 min-w-0" }, /* @__PURE__ */ React.createElement(
       FooterMasterWaveform,
       {
         track: nowPlayingTrack,
