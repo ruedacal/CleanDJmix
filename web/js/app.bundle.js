@@ -11609,12 +11609,31 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const flacUpgradeTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => isFlacUpgradeCandidate(t2));
     }, [tracks]);
+    const isMissingMetaTrack = (t2) => {
+      const title = String((t2 == null ? void 0 : t2.title) || (t2 == null ? void 0 : t2.t) || "").toLowerCase().trim();
+      const artist = String((t2 == null ? void 0 : t2.artist) || (t2 == null ? void 0 : t2.a) || "").toLowerCase().trim();
+      return !title || title === "untitled" || !artist || artist === "desconocido";
+    };
+    const hasTrackCues = (t2) => {
+      if (Array.isArray(t2 == null ? void 0 : t2.cues) && t2.cues.length > 0) return true;
+      if (Array.isArray(t2 == null ? void 0 : t2.hotcues)) return t2.hotcues.length > 0;
+      return Boolean(t2 == null ? void 0 : t2.hotcues);
+    };
+    const isMissingBpmKeyTrack = (t2) => (t2 == null ? void 0 : t2.b) === "--" || (t2 == null ? void 0 : t2.k) === "--";
     const missingMetaTracks = useMemo6(() => {
-      return (tracks || []).filter((t2) => !(t2 == null ? void 0 : t2.title) || !(t2 == null ? void 0 : t2.t) || String((t2 == null ? void 0 : t2.title) || (t2 == null ? void 0 : t2.t)).toLowerCase().trim() === "untitled" || !(t2 == null ? void 0 : t2.artist) || !(t2 == null ? void 0 : t2.a) || String((t2 == null ? void 0 : t2.artist) || (t2 == null ? void 0 : t2.a)).toLowerCase().trim() === "desconocido");
+      return (tracks || []).filter((t2) => isMissingMetaTrack(t2));
     }, [tracks]);
     const missingCuesTracks = useMemo6(() => {
-      return (tracks || []).filter((t2) => !(t2 == null ? void 0 : t2.cues) || Array.isArray(t2 == null ? void 0 : t2.cues) && (t2 == null ? void 0 : t2.cues.length) === 0 || !(t2 == null ? void 0 : t2.hotcues));
+      return (tracks || []).filter((t2) => !hasTrackCues(t2));
     }, [tracks]);
+    const healthPct = useMemo6(() => {
+      const list = tracks || [];
+      const total = metrics.total || list.length;
+      if (!total) return 100;
+      const problemTracks = list.filter((t2) => isBadQualityTrack(t2) || isMissingBpmKeyTrack(t2) || isMissingMetaTrack(t2)).length;
+      const problems = problemTracks + (metrics.duplicates || 0);
+      return Math.max(0, Math.min(100, Math.round((total - problems) / total * 100)));
+    }, [tracks, metrics.total, metrics.duplicates]);
     const trimmedSilenceTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => Boolean((t2 == null ? void 0 : t2.trim_start_ms) && (t2 == null ? void 0 : t2.trim_start_ms) > 0 || (t2 == null ? void 0 : t2.silence_trimmed) || (t2 == null ? void 0 : t2.zero_cross_trim)));
     }, [tracks]);
@@ -13491,8 +13510,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         if (filtro === "missing_title") return Boolean((t2 == null ? void 0 : t2.missing_title) || !(t2 == null ? void 0 : t2.title) || (t2 == null ? void 0 : t2.title.toLowerCase().trim()) === "untitled");
         if (filtro === "missing_artist") return Boolean((t2 == null ? void 0 : t2.missing_artist) || !(t2 == null ? void 0 : t2.artist) || (t2 == null ? void 0 : t2.artist.toLowerCase().trim()) === "desconocido");
         if (filtro === "missing_cover") return Boolean((t2 == null ? void 0 : t2.missing_cover) === true || !(t2 == null ? void 0 : t2.cover) && !(t2 == null ? void 0 : t2.has_cover));
-        if (filtro === "missing_meta") return !(t2 == null ? void 0 : t2.title) || !(t2 == null ? void 0 : t2.t) || String((t2 == null ? void 0 : t2.title) || (t2 == null ? void 0 : t2.t)).toLowerCase().trim() === "untitled" || !(t2 == null ? void 0 : t2.artist) || !(t2 == null ? void 0 : t2.a) || String((t2 == null ? void 0 : t2.artist) || (t2 == null ? void 0 : t2.a)).toLowerCase().trim() === "desconocido";
-        if (filtro === "missing_cues") return !(t2 == null ? void 0 : t2.cues) || Array.isArray(t2 == null ? void 0 : t2.cues) && (t2 == null ? void 0 : t2.cues.length) === 0 || !(t2 == null ? void 0 : t2.hotcues);
+        if (filtro === "missing_meta") return isMissingMetaTrack(t2);
+        if (filtro === "missing_cues") return !hasTrackCues(t2);
         if (filtro === "silences_trimmed") return Boolean((t2 == null ? void 0 : t2.trim_start_ms) && (t2 == null ? void 0 : t2.trim_start_ms) > 0 || (t2 == null ? void 0 : t2.silence_trimmed) || (t2 == null ? void 0 : t2.zero_cross_trim));
         if (filtro === "excellent_quality") return !isBadQualityTrack(t2) && ((t2 == null ? void 0 : t2.format) === "FLAC" || (t2 == null ? void 0 : t2.format) === "WAV" || (t2 == null ? void 0 : t2.format) === "AIFF" || (t2 == null ? void 0 : t2.bitrate_kbps) && (t2 == null ? void 0 : t2.bitrate_kbps) >= 320);
         if (filtro === "high_energy") return Number((t2 == null ? void 0 : t2.e) || (t2 == null ? void 0 : t2.energy) || 0) >= 75;
@@ -13744,16 +13763,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       },
       /* @__PURE__ */ React.createElement(Icons.PanelLeft, { size: 14, "aria-hidden": "true", className: "rotate-180" }),
       /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, t("btn_inspector") || "Inspector")
-    )), (isAuditing || isLoadingDir || isInjecting || isExporting || batchProgress > 0) && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: handleCancelarProceso,
-        className: "bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-800/60 px-2.5 py-1 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer shadow-md transition-all active:scale-95 font-mono shrink-0",
-        title: "Detener el proceso actual inmediatamente"
-      },
-      /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }),
-      /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, t("btn_cancel") || "Cancelar")
-    ))), /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar select-none", role: "toolbar", "aria-label": "Acciones de biblioteca" }, /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar-group" }, /* @__PURE__ */ React.createElement(WsButton, { variant: "primary", icon: Icons.Folder, label: "Cargar Colecci\xF3n", onClick: handleExplorar, title: "Cargar carpetas completas o pistas desde el explorador" }), /* @__PURE__ */ React.createElement(WsButton, { icon: Icons.Layers, label: "Colecci\xF3n", onClick: handleCargarColeccionGuardada, title: "Cargar la colecci\xF3n guardada en la app en la tabla de auditor\xEDa" }), /* @__PURE__ */ React.createElement(
+    )))), /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar select-none", role: "toolbar", "aria-label": "Acciones de biblioteca" }, /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar-group" }, /* @__PURE__ */ React.createElement(WsButton, { variant: "primary", icon: Icons.Folder, label: "Cargar Colecci\xF3n", onClick: handleExplorar, title: "Cargar carpetas completas o pistas desde el explorador" }), /* @__PURE__ */ React.createElement(WsButton, { icon: Icons.Layers, label: "Colecci\xF3n", onClick: handleCargarColeccionGuardada, title: "Cargar la colecci\xF3n guardada en la app en la tabla de auditor\xEDa" }), /* @__PURE__ */ React.createElement(
       AddToCollectionMenu,
       {
         customLibraries,
@@ -13844,7 +13854,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         className: "bg-emerald-500 h-full transition-all duration-200 ease-out shadow-lg shadow-emerald-500/50",
         style: { width: `${Math.min(100, Math.max(0, batchProgress))}%` }
       }
-    ))), metricsCollapsed ? /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-[#08080d] border-b border-djzinc-800 flex items-center justify-between text-xs font-mono shrink-0 select-none shadow-inner" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 overflow-x-auto no-scrollbar" }, /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djcyan-400" }), (metrics.total || 0).toLocaleString(), " pistas"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-bold" }, metrics.total > 0 ? Math.max(0, Math.min(100, Math.round((metrics.total - (badQualityTracks.length + metrics.missing + metrics.duplicates)) / metrics.total * 100))) : 100, "% Salud"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: badQualityTracks.length > 0 ? "text-amber-400 font-bold" : "text-gray-400" }, badQualityTracks.length.toLocaleString(), " ", t("kpi_bad_quality") || "mala calidad"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, (metrics.missing || 0).toLocaleString(), " ", t("kpi_missing_bpm_key") || "falta BPM/Key"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold" }, tracks.filter((t2) => t2.cutoff_khz && !String(t2.status || "").includes("Fake")).length, " Lossless")), /* @__PURE__ */ React.createElement(
+    ))), metricsCollapsed ? /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-[#08080d] border-b border-djzinc-800 flex items-center justify-between text-xs font-mono shrink-0 select-none shadow-inner" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 overflow-x-auto no-scrollbar" }, /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djcyan-400" }), (metrics.total || 0).toLocaleString(), " pistas"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-bold" }, healthPct, "% Salud"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: badQualityTracks.length > 0 ? "text-amber-400 font-bold" : "text-gray-400" }, badQualityTracks.length.toLocaleString(), " ", t("kpi_bad_quality") || "mala calidad"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, (metrics.missing || 0).toLocaleString(), " ", t("kpi_missing_bpm_key") || "falta BPM/Key"), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold" }, excellentQualityTracks.length.toLocaleString(), " calidad excelente")), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -13857,14 +13867,32 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     )) : /* @__PURE__ */ React.createElement("div", { className: "relative group shrink-0 bg-[#07070c] border-b border-djzinc-800/90 p-2.5" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-audit-table", className: "grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2" }, /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "todos",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro("todos"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "todos" ? "bg-djcyan-950/30 border-djcyan-500/50 shadow-md shadow-djcyan-500/10" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
-      /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono font-bold uppercase text-gray-400" }, /* @__PURE__ */ React.createElement("span", null, t("kpi_health") || "Salud Global"), /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-bold" }, metrics.total > 0 ? Math.max(0, Math.min(100, Math.round((metrics.total - (badQualityTracks.length + metrics.missing + metrics.duplicates)) / metrics.total * 100))) : 100, "%")),
+      /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono font-bold uppercase text-gray-400" }, /* @__PURE__ */ React.createElement("span", null, t("kpi_health") || "Salud Global"), /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-bold" }, healthPct, "%")),
       /* @__PURE__ */ React.createElement("div", { className: "flex items-baseline justify-between mt-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-lg font-mono font-black text-white" }, (metrics.total || 0).toLocaleString()), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-500" }, t("hud_subtitle_tracks") || "pistas"))
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "missing_meta",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "missing_meta" ? "todos" : "missing_meta"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "missing_meta" ? "bg-amber-950/40 border-amber-500/60 shadow-md" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
@@ -13873,6 +13901,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "missing",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "missing" ? "todos" : "missing"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "missing" ? "bg-amber-950/40 border-amber-500/60 shadow-md shadow-amber-500/10" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
@@ -13881,6 +13918,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "missing_cover",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "missing_cover" ? "todos" : "missing_cover"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "missing_cover" ? "bg-amber-950/40 border-amber-500/60 shadow-md" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
@@ -13889,6 +13935,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "missing_cues",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "missing_cues" ? "todos" : "missing_cues"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "missing_cues" ? "bg-amber-950/40 border-amber-500/60 shadow-md" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
@@ -13897,6 +13952,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "silences_trimmed",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "silences_trimmed" ? "todos" : "silences_trimmed"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "silences_trimmed" ? "bg-djcyan-950/40 border-djcyan-500/60 shadow-md" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
@@ -13905,6 +13969,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "bad_quality",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "bad_quality" ? "todos" : "bad_quality"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "bad_quality" ? "bg-rose-950/40 border-rose-500/60 shadow-md shadow-rose-500/10" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },
@@ -13913,6 +13986,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ), /* @__PURE__ */ React.createElement(
       "div",
       {
+        role: "button",
+        tabIndex: 0,
+        "aria-pressed": filtro === "excellent_quality",
+        onKeyDown: (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            e.currentTarget.click();
+          }
+        },
         onClick: () => setFiltro(filtro === "excellent_quality" ? "todos" : "excellent_quality"),
         className: `p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${filtro === "excellent_quality" ? "bg-emerald-950/40 border-emerald-500/60 shadow-md" : "bg-djzinc-900/60 border-djzinc-800 hover:bg-djzinc-850/70 hover:border-djzinc-700"}`
       },

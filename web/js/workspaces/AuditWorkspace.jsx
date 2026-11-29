@@ -1212,13 +1212,38 @@ export const AuditWorkspace = ({
         return (tracks || []).filter(t => isFlacUpgradeCandidate(t));
     }, [tracks]);
 
+    // Tracks store title/artist under either `title`/`artist` or the short `t`/`a` keys; either one is enough.
+    const isMissingMetaTrack = (t) => {
+        const title = String(t?.title || t?.t || '').toLowerCase().trim();
+        const artist = String(t?.artist || t?.a || '').toLowerCase().trim();
+        return !title || title === 'untitled' || !artist || artist === 'desconocido';
+    };
+
+    const hasTrackCues = (t) => {
+        if (Array.isArray(t?.cues) && t.cues.length > 0) return true;
+        if (Array.isArray(t?.hotcues)) return t.hotcues.length > 0;
+        return Boolean(t?.hotcues);
+    };
+
+    const isMissingBpmKeyTrack = (t) => t?.b === '--' || t?.k === '--';
+
     const missingMetaTracks = useMemo(() => {
-        return (tracks || []).filter(t => !t?.title || !t?.t || String(t?.title || t?.t).toLowerCase().trim() === 'untitled' || !t?.artist || !t?.a || String(t?.artist || t?.a).toLowerCase().trim() === 'desconocido');
+        return (tracks || []).filter(t => isMissingMetaTrack(t));
     }, [tracks]);
 
     const missingCuesTracks = useMemo(() => {
-        return (tracks || []).filter(t => !t?.cues || (Array.isArray(t?.cues) && t?.cues.length === 0) || !t?.hotcues);
+        return (tracks || []).filter(t => !hasTrackCues(t));
     }, [tracks]);
+
+    // Each problem track counts once, even if it has several issues; duplicates come from the backend as a separate count.
+    const healthPct = useMemo(() => {
+        const list = tracks || [];
+        const total = metrics.total || list.length;
+        if (!total) return 100;
+        const problemTracks = list.filter(t => isBadQualityTrack(t) || isMissingBpmKeyTrack(t) || isMissingMetaTrack(t)).length;
+        const problems = problemTracks + (metrics.duplicates || 0);
+        return Math.max(0, Math.min(100, Math.round(((total - problems) / total) * 100)));
+    }, [tracks, metrics.total, metrics.duplicates]);
 
     const trimmedSilenceTracks = useMemo(() => {
         return (tracks || []).filter(t => Boolean((t?.trim_start_ms && t?.trim_start_ms > 0) || t?.silence_trimmed || t?.zero_cross_trim));
@@ -3215,8 +3240,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             if (filtro === 'missing_title') return Boolean(t?.missing_title || !t?.title || t?.title.toLowerCase().trim() === 'untitled');
             if (filtro === 'missing_artist') return Boolean(t?.missing_artist || !t?.artist || t?.artist.toLowerCase().trim() === 'desconocido');
             if (filtro === 'missing_cover') return Boolean(t?.missing_cover === true || (!t?.cover && !t?.has_cover));
-            if (filtro === 'missing_meta') return !t?.title || !t?.t || String(t?.title || t?.t).toLowerCase().trim() === 'untitled' || !t?.artist || !t?.a || String(t?.artist || t?.a).toLowerCase().trim() === 'desconocido';
-            if (filtro === 'missing_cues') return !t?.cues || (Array.isArray(t?.cues) && t?.cues.length === 0) || !t?.hotcues;
+            if (filtro === 'missing_meta') return isMissingMetaTrack(t);
+            if (filtro === 'missing_cues') return !hasTrackCues(t);
             if (filtro === 'silences_trimmed') return Boolean((t?.trim_start_ms && t?.trim_start_ms > 0) || t?.silence_trimmed || t?.zero_cross_trim);
             if (filtro === 'excellent_quality') return !isBadQualityTrack(t) && (t?.format === 'FLAC' || t?.format === 'WAV' || t?.format === 'AIFF' || (t?.bitrate_kbps && t?.bitrate_kbps >= 320));
             if (filtro === 'high_energy') return Number(t?.e || t?.energy || 0) >= 75;
@@ -3539,18 +3564,6 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <span className="hidden sm:inline">{t('btn_inspector') || 'Inspector'}</span>
                             </button>
                         </div>
-
-                        {/* Cancelación de Proceso */}
-                        {(isAuditing || isLoadingDir || isInjecting || isExporting || batchProgress > 0) && (
-                            <button 
-                                onClick={handleCancelarProceso}
-                                className="bg-red-950/80 hover:bg-red-900 text-red-300 border border-red-800/60 px-2.5 py-1 rounded-lg font-bold text-xs flex items-center gap-1 cursor-pointer shadow-md transition-all active:scale-95 font-mono shrink-0"
-                                title="Detener el proceso actual inmediatamente"
-                            >
-                                <Icons.Close size={14} className="inline-block align-[-2px]" />
-                                <span className="hidden sm:inline">{t('btn_cancel') || 'Cancelar'}</span>
-                            </button>
-                        )}
                     </div>
                 </div>
 
@@ -3682,7 +3695,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </span>
                             <span className="text-djzinc-600">•</span>
                             <span className="text-emerald-400 font-bold">
-                                {metrics.total > 0 ? Math.max(0, Math.min(100, Math.round(((metrics.total - (badQualityTracks.length + metrics.missing + metrics.duplicates)) / metrics.total) * 100))) : 100}% Salud
+                                {healthPct}% Salud
                             </span>
                             <span className="text-djzinc-600">•</span>
                             <span className={badQualityTracks.length > 0 ? "text-amber-400 font-bold" : "text-gray-400"}>
@@ -3692,7 +3705,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             <span className="text-amber-300">{(metrics.missing || 0).toLocaleString()} {t('kpi_missing_bpm_key') || 'falta BPM/Key'}</span>
                             <span className="text-djzinc-600">•</span>
                             <span className="text-djcyan-400 font-bold">
-                                {tracks.filter(t => t.cutoff_khz && !String(t.status || '').includes('Fake')).length} Lossless
+                                {excellentQualityTracks.length.toLocaleString()} calidad excelente
                             </span>
                         </div>
                         <button 
@@ -3710,6 +3723,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         <div data-tour="tour-audit-table" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                             {/* KPI 1: Health Score Global */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'todos'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro('todos')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'todos' 
@@ -3720,7 +3737,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-gray-400">
                                     <span>{t('kpi_health') || 'Salud Global'}</span>
                                     <span className="text-emerald-400 font-bold">
-                                        {metrics.total > 0 ? Math.max(0, Math.min(100, Math.round(((metrics.total - (badQualityTracks.length + metrics.missing + metrics.duplicates)) / metrics.total) * 100))) : 100}%
+                                        {healthPct}%
                                     </span>
                                 </div>
                                 <div className="flex items-baseline justify-between mt-1">
@@ -3731,6 +3748,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 2: Falta Artista / Título (Unificado) */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'missing_meta'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'missing_meta' ? 'todos' : 'missing_meta')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'missing_meta' 
@@ -3749,6 +3770,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 3: Falta BPM / Key */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'missing'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'missing' ? 'todos' : 'missing')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'missing' 
@@ -3765,6 +3790,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 4: Falta Cover */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'missing_cover'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'missing_cover' ? 'todos' : 'missing_cover')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'missing_cover' 
@@ -3781,6 +3810,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 5: Faltan Cues */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'missing_cues'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'missing_cues' ? 'todos' : 'missing_cues')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'missing_cues' 
@@ -3799,6 +3832,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 6: Silencios Corregidos */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'silences_trimmed'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'silences_trimmed' ? 'todos' : 'silences_trimmed')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'silences_trimmed' 
@@ -3817,6 +3854,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 7: Mala Calidad / Fakes */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'bad_quality'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'bad_quality' ? 'todos' : 'bad_quality')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'bad_quality' 
@@ -3838,6 +3879,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                             {/* KPI 8: Calidad Excelente */}
                             <div 
+                                role="button"
+                                tabIndex={0}
+                                aria-pressed={filtro === 'excellent_quality'}
+                                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.currentTarget.click(); } }}
                                 onClick={() => setFiltro(filtro === 'excellent_quality' ? 'todos' : 'excellent_quality')} 
                                 className={`p-2.5 rounded-xl border flex flex-col justify-between cursor-pointer transition-all ${
                                     filtro === 'excellent_quality' 
