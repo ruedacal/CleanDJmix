@@ -25981,6 +25981,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const handleClick = () => {
       if (hoveredTrack) {
         setSelectedTrack(hoveredTrack);
+        if (onPlayTrack) {
+          onPlayTrack(hoveredTrack, 0, false);
+        }
       }
     };
     const handleResetZoom = () => {
@@ -30187,6 +30190,21 @@ ${res.path}`);
       };
       setNowPlayingTrack(trackWithCover);
       window.__bwCurrentTrack = trackWithCover;
+      if (!autoPlay) {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+        }
+        setIsPlaying(false);
+        setPlayProgress(seekPct > 0 ? Math.min(0.99, seekPct) : 0);
+        if (typeof apiClient !== "undefined" && apiClient.rpc) {
+          apiClient.rpc("detener_audio_mac").catch(() => {
+          });
+        }
+        return;
+      }
       if (autoPlay) {
         const audio = audioRef.current;
         if (audio) {

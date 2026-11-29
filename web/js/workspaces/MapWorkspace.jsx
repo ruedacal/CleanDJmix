@@ -1290,6 +1290,9 @@ export const MapWorkspace = ({
     const handleClick = () => {
         if (hoveredTrack) {
             setSelectedTrack(hoveredTrack);
+            if (onPlayTrack) {
+                onPlayTrack(hoveredTrack, 0, false);
+            }
         }
     };
 
