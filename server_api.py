@@ -1105,7 +1105,7 @@ async def _safe_json(request: Request) -> Dict[str, Any]:
         return {}
 
 
-_LIB_LOAD_CACHE: Dict[str, Any] = {"mtime": None, "bytes": None}
+_LIB_LOAD_CACHE: Dict[str, Any] = {"mtime": None, "bytes": None, "gzip_bytes": None}
 
 
 def _dedupe_folder_tree(folders: Any, track_keys: set) -> Any:
@@ -1135,16 +1135,24 @@ def _dedupe_folder_tree(folders: Any, track_keys: set) -> Any:
 
 
 @app.get("/api/biblioteca/cargar")
-async def api_biblioteca_cargar():
-    """Carga la biblioteca persistida con caché mtime y desduplicación de folders[].tracks."""
+async def api_biblioteca_cargar(request: Request):
+    """Carga la biblioteca persistida con caché mtime pre-comprimida (GZip) y desduplicación de folders[].tracks."""
+    import gzip
     from fastapi import Response
     try:
         file_path = os.path.join(BASE_DIR, "data", "saved_library.json")
         if not os.path.exists(file_path):
             return {"status": "empty", "data": None}
 
+        accepts_gzip = "gzip" in request.headers.get("accept-encoding", "").lower()
         mtime = os.path.getmtime(file_path)
         if _LIB_LOAD_CACHE["mtime"] == mtime and _LIB_LOAD_CACHE["bytes"] is not None:
+            if accepts_gzip and _LIB_LOAD_CACHE["gzip_bytes"] is not None:
+                return Response(
+                    content=_LIB_LOAD_CACHE["gzip_bytes"],
+                    media_type="application/json",
+                    headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+                )
             return Response(content=_LIB_LOAD_CACHE["bytes"], media_type="application/json")
 
         with open(file_path, "r", encoding="utf-8") as f:
@@ -1174,8 +1182,16 @@ async def api_biblioteca_cargar():
             ensure_ascii=False,
             separators=(",", ":"),
         ).encode("utf-8")
+        gzip_bytes = gzip.compress(raw_bytes, compresslevel=6)
         _LIB_LOAD_CACHE["mtime"] = mtime
         _LIB_LOAD_CACHE["bytes"] = raw_bytes
+        _LIB_LOAD_CACHE["gzip_bytes"] = gzip_bytes
+        if accepts_gzip:
+            return Response(
+                content=gzip_bytes,
+                media_type="application/json",
+                headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"},
+            )
         return Response(content=raw_bytes, media_type="application/json")
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
