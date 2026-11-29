@@ -85,22 +85,35 @@ export const FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek
         const dpr    = window.devicePixelRatio || 1;
         const height = 42;
         let lastPx   = -1;
+        let width    = canvas.parentElement ? (canvas.parentElement.clientWidth || 640) : 640;
+        const ctx    = canvas.getContext("2d");
 
-        const loop = () => {
-            rafRef.current = requestAnimationFrame(loop);
-            const bitmap = bitmapRef.current;
-            if (!bitmap) return;
-            const width  = canvas.parentElement ? (canvas.parentElement.clientWidth || 640) : 640;
-            // Resize canvas si cambia el layout
+        const syncSize = () => {
+            const nextW = canvas.parentElement ? (canvas.parentElement.clientWidth || 640) : 640;
+            width = nextW;
             if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
                 canvas.width  = width * dpr;
                 canvas.height = height * dpr;
+                lastPx = -1;
             }
+        };
+        syncSize();
+
+        let ro = null;
+        if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+            ro = new ResizeObserver(syncSize);
+            ro.observe(canvas.parentElement);
+        }
+
+        const loop = () => {
+            rafRef.current = requestAnimationFrame(loop);
+            if (document.hidden) return;
+            const bitmap = bitmapRef.current;
+            if (!bitmap) return;
             const pct = playProgressRef ? playProgressRef.current : 0;
             const px  = Math.round(width * Math.min(1, Math.max(0, pct)));
             if (px === lastPx) return; // evitar redibujado innecesario
             lastPx = px;
-            const ctx = canvas.getContext("2d");
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.save(); ctx.scale(dpr, dpr);
             // Dibuja el bitmap precalculado
@@ -118,7 +131,10 @@ export const FooterMasterWaveform = ({ track, isPlaying, playProgressRef, onSeek
             ctx.restore();
         };
         rafRef.current = requestAnimationFrame(loop);
-        return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+        return () => {
+            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+            if (ro) ro.disconnect();
+        };
     }, [track, playProgressRef]);
 
     if (!track) {
