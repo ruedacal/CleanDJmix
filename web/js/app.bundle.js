@@ -29673,14 +29673,34 @@ Respuesta: ${qa.a}`).join("\n\n"),
           if (r.ok) {
             const res = await r.json();
             if (res && res.status === "success" && res.data && Array.isArray(res.data.libraries) && res.data.libraries.length > 0) {
-              const cleaned = res.data.libraries.map((l) => ({
-                ...l,
-                tracks: l.tracks || [],
-                folders: (l.folders || []).filter((f) => {
-                  var _a;
-                  return !((_a = f.id) == null ? void 0 : _a.startsWith("f_default_")) || f.tracks && f.tracks.length > 0;
-                })
-              }));
+              const cleaned = res.data.libraries.map((l) => {
+                var _a, _b, _c;
+                const tracksArr = l.tracks || [];
+                const trackMap = /* @__PURE__ */ new Map();
+                for (let i = 0; i < tracksArr.length; i++) {
+                  const tr = tracksArr[i];
+                  if (tr && typeof tr === "object") {
+                    const k = String((_c = (_b = (_a = tr.id) != null ? _a : tr.path) != null ? _b : tr.f) != null ? _c : "");
+                    if (k) trackMap.set(k, tr);
+                  }
+                }
+                const hydrateFolder = (f) => {
+                  if (!f || typeof f !== "object") return f;
+                  const hydratedTracks = Array.isArray(f.tracks) ? f.tracks.map((t2) => t2 && typeof t2 === "object" && t2.__ref !== void 0 ? trackMap.get(String(t2.__ref)) || t2 : t2) : f.tracks;
+                  const out = { ...f, tracks: hydratedTracks };
+                  if (Array.isArray(f.subfolders)) out.subfolders = f.subfolders.map(hydrateFolder);
+                  if (Array.isArray(f.children)) out.children = f.children.map(hydrateFolder);
+                  return out;
+                };
+                return {
+                  ...l,
+                  tracks: tracksArr,
+                  folders: (l.folders || []).map(hydrateFolder).filter((f) => {
+                    var _a2;
+                    return !((_a2 = f.id) == null ? void 0 : _a2.startsWith("f_default_")) || f.tracks && f.tracks.length > 0;
+                  })
+                };
+              });
               setCustomLibraries(cleaned);
               if (res.data.active_id) {
                 setActiveCustomLibId(res.data.active_id);

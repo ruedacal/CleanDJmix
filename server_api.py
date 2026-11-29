@@ -1105,16 +1105,78 @@ async def _safe_json(request: Request) -> Dict[str, Any]:
         return {}
 
 
+_LIB_LOAD_CACHE: Dict[str, Any] = {"mtime": None, "bytes": None}
+
+
+def _dedupe_folder_tree(folders: Any, track_keys: set) -> Any:
+    if not isinstance(folders, list):
+        return folders
+    out = []
+    for f in folders:
+        if not isinstance(f, dict):
+            out.append(f)
+            continue
+        nf = dict(f)
+        if isinstance(nf.get("tracks"), list):
+            deduped = []
+            for t in nf["tracks"]:
+                if isinstance(t, dict):
+                    k = str(t.get("id") or t.get("path") or t.get("f") or "")
+                    deduped.append({"__ref": k} if (k and k in track_keys) else t)
+                else:
+                    deduped.append(t)
+            nf["tracks"] = deduped
+        if isinstance(nf.get("subfolders"), list):
+            nf["subfolders"] = _dedupe_folder_tree(nf["subfolders"], track_keys)
+        if isinstance(nf.get("children"), list):
+            nf["children"] = _dedupe_folder_tree(nf["children"], track_keys)
+        out.append(nf)
+    return out
+
+
 @app.get("/api/biblioteca/cargar")
 async def api_biblioteca_cargar():
-    """Carga la biblioteca persistida del usuario sin depender de Bottle/Eel."""
+    """Carga la biblioteca persistida con caché mtime y desduplicación de folders[].tracks."""
+    from fastapi import Response
     try:
         file_path = os.path.join(BASE_DIR, "data", "saved_library.json")
-        if os.path.exists(file_path):
-            with open(file_path, "r", encoding="utf-8") as f:
-                payload = json.load(f)
-            return {"status": "success", "data": payload}
-        return {"status": "empty", "data": None}
+        if not os.path.exists(file_path):
+            return {"status": "empty", "data": None}
+
+        mtime = os.path.getmtime(file_path)
+        if _LIB_LOAD_CACHE["mtime"] == mtime and _LIB_LOAD_CACHE["bytes"] is not None:
+            return Response(content=_LIB_LOAD_CACHE["bytes"], media_type="application/json")
+
+        with open(file_path, "r", encoding="utf-8") as f:
+            payload = json.load(f)
+
+        if isinstance(payload, dict) and isinstance(payload.get("libraries"), list):
+            opt_libs = []
+            for lib in payload["libraries"]:
+                if not isinstance(lib, dict):
+                    opt_libs.append(lib)
+                    continue
+                nlib = dict(lib)
+                tracks = nlib.get("tracks") or []
+                track_keys = {
+                    str(t.get("id") or t.get("path") or t.get("f") or "")
+                    for t in tracks if isinstance(t, dict)
+                }
+                track_keys.discard("")
+                if isinstance(nlib.get("folders"), list) and track_keys:
+                    nlib["folders"] = _dedupe_folder_tree(nlib["folders"], track_keys)
+                opt_libs.append(nlib)
+            payload = dict(payload)
+            payload["libraries"] = opt_libs
+
+        raw_bytes = json.dumps(
+            {"status": "success", "data": payload},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        _LIB_LOAD_CACHE["mtime"] = mtime
+        _LIB_LOAD_CACHE["bytes"] = raw_bytes
+        return Response(content=raw_bytes, media_type="application/json")
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
 

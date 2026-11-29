@@ -370,11 +370,34 @@ const App = () => {
                 if (r.ok) {
                     const res = await r.json();
                     if (res && res.status === 'success' && res.data && Array.isArray(res.data.libraries) && res.data.libraries.length > 0) {
-                        const cleaned = res.data.libraries.map(l => ({
-                            ...l,
-                            tracks: l.tracks || [],
-                            folders: (l.folders || []).filter(f => !f.id?.startsWith('f_default_') || (f.tracks && f.tracks.length > 0))
-                        }));
+                        const cleaned = res.data.libraries.map(l => {
+                            const tracksArr = l.tracks || [];
+                            const trackMap = new Map();
+                            for (let i = 0; i < tracksArr.length; i++) {
+                                const tr = tracksArr[i];
+                                if (tr && typeof tr === 'object') {
+                                    const k = String(tr.id ?? tr.path ?? tr.f ?? '');
+                                    if (k) trackMap.set(k, tr);
+                                }
+                            }
+                            const hydrateFolder = (f) => {
+                                if (!f || typeof f !== 'object') return f;
+                                const hydratedTracks = Array.isArray(f.tracks)
+                                    ? f.tracks.map(t => (t && typeof t === 'object' && t.__ref !== undefined ? (trackMap.get(String(t.__ref)) || t) : t))
+                                    : f.tracks;
+                                const out = { ...f, tracks: hydratedTracks };
+                                if (Array.isArray(f.subfolders)) out.subfolders = f.subfolders.map(hydrateFolder);
+                                if (Array.isArray(f.children)) out.children = f.children.map(hydrateFolder);
+                                return out;
+                            };
+                            return {
+                                ...l,
+                                tracks: tracksArr,
+                                folders: (l.folders || [])
+                                    .map(hydrateFolder)
+                                    .filter(f => !f.id?.startsWith('f_default_') || (f.tracks && f.tracks.length > 0))
+                            };
+                        });
                         setCustomLibraries(cleaned);
                         if (res.data.active_id) {
                             setActiveCustomLibId(res.data.active_id);
