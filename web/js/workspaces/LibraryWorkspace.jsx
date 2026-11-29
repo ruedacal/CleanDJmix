@@ -1360,7 +1360,7 @@ export const LibraryWorkspace = ({
     const loadMoreSentinelRef = React.useRef(null);
     React.useEffect(() => {
         setVisibleRowCount(80);
-    }, [selectedFolderId, activeLib?.id]);
+    }, [selectedFolderId, currentLib?.id]);
     React.useEffect(() => {
         const el = loadMoreSentinelRef.current;
         if (!el || typeof IntersectionObserver === 'undefined') return;
@@ -1374,7 +1374,7 @@ export const LibraryWorkspace = ({
         );
         obs.observe(el);
         return () => obs.disconnect();
-    }, [visibleRowCount, selectedFolderId, activeLib?.id]);
+    }, [visibleRowCount, selectedFolderId, currentLib?.id]);
 
     const displayedTracks = (selectedFolderId === '__ALL__' || !selectedFolderId || !activeFolder)
         ? (allLibTracks.length > 0 ? allLibTracks : (currentLib.tracks || []))
