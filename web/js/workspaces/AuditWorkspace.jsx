@@ -67,7 +67,7 @@ const CompactHotCuesSummary = ({ track, cues = NV2_COLORS, onOpenStudio, onSelec
                     <button
                         type="button"
                         onClick={onOpenStudio}
-                        className="px-2 py-0.5 text-[9px] font-mono font-bold bg-djcyan-500/20 hover:bg-djcyan-500 text-djcyan-300 hover:text-black rounded border border-djcyan-500/40 cursor-pointer shadow transition-all flex items-center gap-1 active:scale-95 group"
+                        className="px-2 py-0.5 text-[10px] font-mono font-bold bg-djcyan-500/20 hover:bg-djcyan-500 text-djcyan-300 hover:text-black rounded border border-djcyan-500/40 cursor-pointer shadow transition-all flex items-center gap-1 active:scale-95 group"
                         title="Abrir en el Estudio Completo de Hot Cues con Waveform Ampliado y Scroll Horizontal"
                     >
                         <span><Icons.Sliders size={14} className="inline-block align-[-2px]" /> Abrir Estudio</span>
@@ -101,7 +101,7 @@ const CompactHotCuesSummary = ({ track, cues = NV2_COLORS, onOpenStudio, onSelec
                                     P{padNum} {cue.short_name || cue.name || `Cue ${padNum}`}
                                 </span>
                             </div>
-                            <span className="text-djcyan-400 font-mono text-[9px] shrink-0 font-semibold ml-1">
+                            <span className="text-djcyan-400 font-mono text-[10px] shrink-0 font-semibold ml-1">
                                 {cue.time || "00:00.00"}
                             </span>
                         </div>
@@ -281,7 +281,7 @@ const HotCueEditorPanel = ({
                         <button
                             type="button"
                             onClick={onOpenStudio}
-                            className="px-2 py-1 text-[9px] font-mono font-bold bg-djcyan-950 hover:bg-djcyan-900 text-djcyan-400 rounded border border-djcyan-700/60 cursor-pointer shadow active:scale-95 transition-all"
+                            className="px-2 py-1 text-[10px] font-mono font-bold bg-djcyan-950 hover:bg-djcyan-900 text-djcyan-400 rounded border border-djcyan-700/60 cursor-pointer shadow active:scale-95 transition-all"
                             title="Abrir modal espacioso con reproductor y guardado por pista"
                         >
                             ⛶ Estudio
@@ -290,7 +290,7 @@ const HotCueEditorPanel = ({
                     <button
                         type="button"
                         onClick={onAutoPhraseCues}
-                        className="px-2 py-1 text-[9px] font-mono font-bold bg-djcyan-500/20 hover:bg-djcyan-500/30 text-djcyan-400 rounded border border-djcyan-500/40 cursor-pointer shadow active:scale-95 transition-all"
+                        className="px-2 py-1 text-[10px] font-mono font-bold bg-djcyan-500/20 hover:bg-djcyan-500/30 text-djcyan-400 rounded border border-djcyan-500/40 cursor-pointer shadow active:scale-95 transition-all"
                         title="Auto-calcular 8 Hot Cues por frases musicales (16/32 compases) anclados al Beatgrid 1.0.0"
                     >
                         <Icons.Zap size={14} className="inline-block align-[-2px]" /> Auto-Frasear 16/32b
@@ -299,7 +299,7 @@ const HotCueEditorPanel = ({
                         <button
                             type="button"
                             onClick={onGuardarTrack}
-                            className="px-2 py-1 text-[9px] font-mono font-bold bg-djgreen-950 hover:bg-djgreen-900 text-djgreen-400 rounded border border-djgreen-700/60 cursor-pointer shadow active:scale-95 transition-all"
+                            className="px-2 py-1 text-[10px] font-mono font-bold bg-djgreen-950 hover:bg-djgreen-900 text-djgreen-400 rounded border border-djgreen-700/60 cursor-pointer shadow active:scale-95 transition-all"
                             title="Guardar cues modificados en archivo de disco"
                         >
                             <Icons.Save size={14} className="inline-block align-[-2px]" /> Guardar
@@ -309,20 +309,20 @@ const HotCueEditorPanel = ({
             </div>
 
             {/* CÓDIGOS DE COLOR DE FORMA DE ONDA & PADS */}
-            <div className="bg-[#040407] p-2 rounded border border-djzinc-800/80 space-y-1.5">
-                <div className="flex justify-between items-center text-[9px] font-mono font-bold text-gray-400">
+            <div className="bg-djzinc-950 p-2 rounded border border-djzinc-800/80 space-y-1.5">
+                <div className="flex justify-between items-center text-[10px] font-mono font-bold text-gray-400">
                     <span className="text-gray-300 flex items-center gap-1">
                         <Icons.Wand size={14} className="inline-block align-[-2px]" /> CÓDIGOS DE COLOR DE FORMA DE ONDA (FRECUENCIAS)
                     </span>
-                    <span className="text-[8px] text-gray-400">Pioneer DJ RGB Standard</span>
+                    <span className="text-[10px] text-gray-400">Pioneer DJ RGB Standard</span>
                 </div>
-                <div className="grid grid-cols-4 gap-1.5 text-[8px] font-mono">
+                <div className="grid grid-cols-4 gap-1.5 text-[10px] font-mono">
                     {WAVEFORM_COLOR_LEGEND.map(stem => (
                         <div key={stem.name} className="flex items-center gap-1.5 p-1 rounded bg-djzinc-900 border border-djzinc-800" title={stem.desc}>
                             <span className="w-2.5 h-2.5 rounded-full shrink-0 shadow" style={{ backgroundColor: stem.color }}></span>
                             <div className="min-w-0">
                                 <span className={`font-bold block truncate ${stem.text}`}>{stem.name}</span>
-                                <span className="text-gray-400 text-[7px]">{stem.hex}</span>
+                                <span className="text-gray-400 text-[10px]">{stem.hex}</span>
                             </div>
                         </div>
                     ))}
@@ -333,7 +333,7 @@ const HotCueEditorPanel = ({
             <div>
                 <div className="flex justify-between items-center text-[10px] font-mono text-gray-400 mb-1 px-0.5">
                     <span className="font-semibold text-gray-300">PADS 1 - 8 (Clic para editar • ▶ para reproducir)</span>
-                    <span className="text-[9px] text-djcyan-400">Imantación al Grid: {snapToGrid ? 'ACTIVA' : 'LIBRE'}</span>
+                    <span className="text-[10px] text-djcyan-400">Imantación al Grid: {snapToGrid ? 'ACTIVA' : 'LIBRE'}</span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {activeCues.map((c, idx) => {
@@ -351,12 +351,12 @@ const HotCueEditorPanel = ({
                                 <div className="flex justify-between items-center mb-1">
                                     <div className="flex items-center gap-1">
                                         <span 
-                                            className="text-[9px] font-mono font-black px-1.5 py-0.2 rounded text-black shadow-sm"
+                                            className="text-[10px] font-mono font-black px-1.5 py-0.2 rounded text-black shadow-sm"
                                             style={{ backgroundColor: c.color || '#ef4444' }}
                                         >
                                             PAD {cueId}
                                         </span>
-                                        <span className="text-[7px] font-mono text-gray-400">
+                                        <span className="text-[10px] font-mono text-gray-400">
                                             {c.color || '#ef4444'}
                                         </span>
                                     </div>
@@ -366,7 +366,7 @@ const HotCueEditorPanel = ({
                                             e.stopPropagation();
                                             if (onPlayTrack) onPlayTrack(track, cuePct, true);
                                         }}
-                                        className="w-4 h-4 rounded bg-djzinc-900 hover:bg-djcyan-500 hover:text-black text-djcyan-400 flex items-center justify-center text-[8px] font-bold border border-djzinc-700 transition-colors shadow"
+                                        className="w-4 h-4 rounded bg-djzinc-900 hover:bg-djcyan-500 hover:text-black text-djcyan-400 flex items-center justify-center text-[10px] font-bold border border-djzinc-700 transition-colors shadow"
                                         title={`Reproducir desde ${c.time || '00:00.0'}`}
                                     >
                                         <Icons.Play size={14} className="inline-block align-[-2px]" />
@@ -375,7 +375,7 @@ const HotCueEditorPanel = ({
                                 <span className={`text-[10px] font-bold truncate ${c.text || 'text-gray-200'}`}>
                                     {c.short_name || c.name || `Cue ${cueId}`}
                                 </span>
-                                <div className="flex justify-between items-center text-[8px] font-mono text-gray-400 mt-1 pt-1 border-t border-djzinc-800">
+                                <div className="flex justify-between items-center text-[10px] font-mono text-gray-400 mt-1 pt-1 border-t border-djzinc-800">
                                     <span className="text-gray-300 font-semibold">{c.time || '00:00.0'}</span>
                                     <span>{c.bar_str || `Bar ${c.bar || ((idx * 16) + 1)}`}</span>
                                 </div>
@@ -386,11 +386,11 @@ const HotCueEditorPanel = ({
             </div>
 
             {/* EDITOR DETALLADO DEL PAD SELECCIONADO */}
-            <div className="bg-[#050509] p-2.5 rounded border border-djcyan-500/30 space-y-2">
+            <div className="bg-djzinc-950 p-2.5 rounded border border-djcyan-500/30 space-y-2">
                 <div className="flex justify-between items-center text-[10px] font-mono border-b border-djzinc-800 pb-1.5">
                     <div className="flex items-center gap-2">
                         <span 
-                            className="px-2 py-0.5 rounded text-[9px] font-black font-mono text-black shadow" 
+                            className="px-2 py-0.5 rounded text-[10px] font-black font-mono text-black shadow" 
                             style={{ backgroundColor: currentCue.color || '#ef4444' }}
                         >
                             PAD {currentCue.id || 1}
@@ -398,7 +398,7 @@ const HotCueEditorPanel = ({
                         <span className="font-bold text-gray-200">
                             Editando: <span className="text-djcyan-400">{currentCue.name || `Cue ${currentCue.id || 1}`}</span>
                         </span>
-                        <span className="text-[9px] text-gray-400 font-mono">
+                        <span className="text-[10px] text-gray-400 font-mono">
                             ({currentCue.color || '#ef4444'})
                         </span>
                     </div>
@@ -406,7 +406,7 @@ const HotCueEditorPanel = ({
                         <button
                             type="button"
                             onClick={handleSetToPlayhead}
-                            className="px-2 py-0.5 bg-djzinc-850 hover:bg-djzinc-750 text-gray-200 text-[8px] font-mono rounded border border-djzinc-700 cursor-pointer shadow active:scale-95 transition-colors"
+                            className="px-2 py-0.5 bg-djzinc-850 hover:bg-djzinc-750 text-gray-200 text-[10px] font-mono rounded border border-djzinc-700 cursor-pointer shadow active:scale-95 transition-colors"
                             title="Mover este cue a la posición actual de reproducción"
                         >
                             <Icons.Pin size={14} className="inline-block align-[-2px]" /> Fijar en Playhead
@@ -414,7 +414,7 @@ const HotCueEditorPanel = ({
                         <button
                             type="button"
                             onClick={handleSnapCurrentCue}
-                            className="px-2 py-0.5 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 text-[8px] font-mono rounded border border-emerald-800/60 cursor-pointer shadow active:scale-95 transition-colors"
+                            className="px-2 py-0.5 bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 text-[10px] font-mono rounded border border-emerald-800/60 cursor-pointer shadow active:scale-95 transition-colors"
                             title="Alinear magnéticamente al beatgrid más próximo"
                         >
                             <Icons.Link size={14} className="inline-block align-[-2px]" /> Snap a Beat
@@ -425,7 +425,7 @@ const HotCueEditorPanel = ({
                 {/* Edición de tiempo y Nudge */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     <div>
-                        <div className="flex justify-between items-center text-[9px] font-mono text-gray-400 mb-0.5">
+                        <div className="flex justify-between items-center text-[10px] font-mono text-gray-400 mb-0.5">
                             <span className="font-semibold text-gray-300">TIEMPO EXACTO (mm:ss.ms)</span>
                             <span className="text-gray-400 font-mono">{currentCue.pos_ms || 0} ms</span>
                         </div>
@@ -452,7 +452,7 @@ const HotCueEditorPanel = ({
                     </div>
 
                     <div>
-                        <div className="flex justify-between items-center text-[9px] font-mono text-gray-400 mb-0.5">
+                        <div className="flex justify-between items-center text-[10px] font-mono text-gray-400 mb-0.5">
                             <span className="font-semibold text-gray-300">NOMBRE DEL CUE / FRASE</span>
                             <span className="text-gray-400">{currentCue.bar_str || 'Bar 1'}</span>
                         </div>
@@ -468,7 +468,7 @@ const HotCueEditorPanel = ({
 
                 {/* Botones de Nudge rápido (Compás, Beat, 10ms) */}
                 <div className="flex flex-wrap items-center justify-between gap-1 pt-1 border-t border-djzinc-850">
-                    <div className="flex items-center gap-1 text-[9px] font-mono">
+                    <div className="flex items-center gap-1 text-[10px] font-mono">
                         <span className="text-gray-400 mr-0.5">Ajuste Fino:</span>
                         <button
                             type="button"
@@ -521,7 +521,7 @@ const HotCueEditorPanel = ({
                     </div>
 
                     {/* Presets rápidos de nombre de Cue */}
-                    <div className="flex items-center gap-1 text-[8px] font-mono">
+                    <div className="flex items-center gap-1 text-[10px] font-mono">
                         <span className="text-gray-400">Presets:</span>
                         {['Kick', 'Hi-Hats', 'Bass', 'Break', 'Drop 1', 'Drop 2', 'Outro'].map(p => (
                             <button
@@ -538,7 +538,7 @@ const HotCueEditorPanel = ({
 
                 {/* Selector de Color RGB del Pad con Código Hexadecimal Explícito */}
                 <div className="pt-1 border-t border-djzinc-850">
-                    <div className="flex justify-between items-center text-[9px] font-mono text-gray-400 mb-1">
+                    <div className="flex justify-between items-center text-[10px] font-mono text-gray-400 mb-1">
                         <span className="font-semibold text-gray-300">ASIGNAR COLOR DE PAD (PIONEER DJ / NUMARK RGB)</span>
                         <span className="text-gray-400">Actual: <span className="font-mono text-white font-bold">{currentCue.color || '#ef4444'}</span></span>
                     </div>
@@ -550,7 +550,7 @@ const HotCueEditorPanel = ({
                                     key={pal.color}
                                     type="button"
                                     onClick={() => handleColorChange(pal)}
-                                    className={`px-1.5 py-1 rounded text-[8px] font-mono font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
+                                    className={`px-1.5 py-1 rounded text-[10px] font-mono font-bold flex items-center gap-1.5 border transition-all cursor-pointer ${
                                         isCurrentColor 
                                             ? 'ring-2 ring-white border-white scale-105 shadow-md bg-djzinc-800' 
                                             : 'bg-djzinc-900 border-djzinc-750 hover:border-gray-500'
@@ -3049,7 +3049,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     };
 
     const renderSortArrowAudit = (field) => {
-        if (auditSortField !== field) return <span className="text-gray-600 ml-1 text-[9px]">↕</span>;
+        if (auditSortField !== field) return <span className="text-gray-600 ml-1 text-[10px]">↕</span>;
         return <span className="text-djcyan-400 ml-1 font-bold text-[10px]">{auditSortDir === 'asc' ? '▲' : '▼'}</span>;
     };
 
@@ -3444,7 +3444,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         <div className="flex w-full h-full overflow-hidden">
             <div className="flex-1 flex flex-col min-w-0">
                 {/* 1. TOP BAR TÁCTICA: Ingesta, Contexto de Colección, Crear Biblioteca & Vista y Herramientas */}
-                <div className="px-3.5 py-2 border-b border-djzinc-800 bg-[#09090f]/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20">
+                <div className="px-3.5 py-2 border-b border-djzinc-800 bg-djzinc-950/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20">
                     {/* IZQUIERDA: Contexto Activo de Biblioteca & Crear Biblioteca */}
                     <div data-tour="tour-audit-select" className="flex items-center gap-3 shrink-0">
                         <SectionTitle icon={Icons.AuditEye} title="Biblioteca" accent="Auditoría" />
@@ -3527,9 +3527,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 }`}
                                 title="Abrir Centro de Personalización de Columnas y Vistas"
                             >
-                                <Icons.Gear size={14} className="inline-block align-[-2px]" />
-                                <span>Columnas</span>
-                                <span className="text-[10px] text-djcyan-400 font-mono font-bold">
+                                <Icons.Gear size={14} className="inline-block align-[-2px]" aria-hidden="true" />
+                                <span className="sr-only xl:not-sr-only">Columnas</span>
+                                <span className="hidden xl:inline text-[10px] text-djcyan-400 font-mono font-bold">
                                     ({Object.values(visibleColumns).filter(Boolean).length}/{Object.keys(visibleColumns).length})
                                 </span>
                             </button>
@@ -3546,8 +3546,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 title={!metricsCollapsed ? "Plegar HUD de métricas completas (Tecla M)" : "Desplegar HUD analítico completo (Tecla M)"}
                             >
                                 <Icons.Activity size={14} aria-hidden="true" />
-                                <span className="hidden xl:inline">HUD</span>
-                                <kbd className="text-[9px] bg-black/50 px-1 rounded border border-djzinc-700">M</kbd>
+                                <span className="sr-only xl:not-sr-only">HUD</span>
+                                <kbd className="text-[10px] bg-black/50 px-1 rounded border border-djzinc-700">M</kbd>
                             </button>
 
                             {/* Toggle de Inspector */}
@@ -3561,7 +3561,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 title={sidebarOpen ? "Ocultar panel inspector" : "Mostrar panel inspector"}
                             >
                                 <Icons.PanelLeft size={14} aria-hidden="true" className="rotate-180" />
-                                <span className="hidden sm:inline">{t('btn_inspector') || 'Inspector'}</span>
+                                <span className="sr-only xl:not-sr-only">{t('btn_inspector') || 'Inspector'}</span>
                             </button>
                         </div>
                     </div>
@@ -3687,7 +3687,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                 {/* UX CABINA & PRECISION HUD: Métricas Inteligentes y Health Score Global */}
                 {metricsCollapsed ? (
-                    <div className="px-4 py-2 bg-[#08080d] border-b border-djzinc-800 flex items-center justify-between text-xs font-mono shrink-0 select-none shadow-inner">
+                    <div className="px-4 py-2 bg-djzinc-950 border-b border-djzinc-800 flex items-center justify-between text-xs font-mono shrink-0 select-none shadow-inner">
                         <div className="flex items-center gap-3 overflow-x-auto no-scrollbar">
                             <span className="text-white font-bold flex items-center gap-1.5">
                                 <span className="w-2 h-2 rounded-full bg-djcyan-400"></span>
@@ -3715,11 +3715,11 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             title="Desplegar el HUD de métricas y salud de cabina (Tecla M)"
                         >
                             <span>{t('hud_expand') || '▼ Desplegar HUD'}</span>
-                            <kbd className="text-[9px] bg-djzinc-900 border border-djzinc-700 px-1 rounded font-bold">M</kbd>
+                            <kbd className="text-[10px] bg-djzinc-900 border border-djzinc-700 px-1 rounded font-bold">M</kbd>
                         </button>
                     </div>
                 ) : (
-                    <div className="relative group shrink-0 bg-[#07070c] border-b border-djzinc-800/90 p-2.5">
+                    <div className="relative group shrink-0 bg-djzinc-950 border-b border-djzinc-800/90 p-2.5">
                         <div data-tour="tour-audit-table" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                             {/* KPI 1: Health Score Global */}
                             <div 
@@ -3867,7 +3867,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             >
                                 <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase text-gray-400">
                                     <span>{t('kpi_bad_quality') || 'Mala Calidad'}</span>
-                                    {badQualityTracks.length > 0 && <span className="text-[9px] bg-rose-900 text-rose-200 px-1 rounded font-mono font-bold">FAKES</span>}
+                                    {badQualityTracks.length > 0 && <span className="text-[10px] bg-rose-900 text-rose-200 px-1 rounded font-mono font-bold">FAKES</span>}
                                 </div>
                                 <div className="flex items-baseline justify-between mt-1">
                                     <span className={`text-lg font-mono font-black ${badQualityTracks.length > 0 ? 'text-rose-400' : 'text-gray-400'}`}>
@@ -3908,7 +3908,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             title="Plegar HUD de métricas para maximizar espacio vertical (Tecla M)"
                         >
                             <span>{t('hud_collapse') || '▲ Plegar HUD'}</span>
-                            <kbd className="text-[8px] bg-black px-1 rounded border border-djzinc-700">M</kbd>
+                            <kbd className="text-[10px] bg-black px-1 rounded border border-djzinc-700">M</kbd>
                         </button>
                     </div>
                 )}
@@ -3921,18 +3921,12 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         const isSelBass = currentTrack && String(currentTrack.id) !== String(nowPlayingTrack.id) && ((currentTrack.low_ratio || 33) >= 44 || currentTrack.acoustic_role === 'Bass Driver');
                         if (isNowBass && isSelBass) {
                             return (
-                                <div className="px-4 py-2 bg-gradient-to-r from-red-950 via-red-900/60 to-red-950 border-b border-red-600/70 flex items-center justify-between text-xs font-mono shadow-lg animate-pulse shrink-0">
-                                    <div className="flex items-center gap-2.5">
-                                        <Icons.Alert size={14} className="inline-block align-[-2px]" />
-                                        <span className="font-black text-red-200 uppercase tracking-wide">
-                                            Anti-Muddy Live Guardian: ¡Conflicto de Sub-Graves Detectado!
-                                        </span>
-                                        <span className="hidden md:inline text-red-300/90 font-normal">
-                                            Ambos temas ({nowPlayingTrack.t || nowPlayingTrack.title} & {currentTrack.t || currentTrack.title}) dominan el subgrave ({'>'}44%). Corta EQ Low -6dB en canal entrante para evitar empaste en la sala.
-                                        </span>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded bg-red-600 text-white font-black text-[10px] shrink-0">
+                                <div role="status" className="px-3.5 py-1.5 bg-red-950/40 border-b border-red-900/60 flex items-center gap-2 text-[11px] font-mono shrink-0 min-w-0">
+                                    <span className="px-1.5 py-0.5 rounded bg-red-900/70 text-red-200 font-bold text-[10px] shrink-0">
                                         BASS CLASH
+                                    </span>
+                                    <span className="text-red-200/90 truncate" title={`${nowPlayingTrack.t || nowPlayingTrack.title} y ${currentTrack.t || currentTrack.title} superan el 44% de subgrave. Corta EQ Low -6dB en el canal entrante.`}>
+                                        La pista en reproducción y la seleccionada dominan el subgrave. Corta EQ Low -6dB en el canal entrante.
                                     </span>
                                 </div>
                             );
@@ -3941,20 +3935,24 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     })()
                 )}
 
-                <div className="px-3.5 py-2 bg-[#0a0a10] border-b border-djzinc-800 flex items-center justify-between shrink-0 gap-3">
+                <div className="px-3.5 py-2 bg-djzinc-950 border-b border-djzinc-800 flex items-center justify-between shrink-0 gap-3">
                     <div className="flex items-center gap-2 flex-1 min-w-0">
                         {/* Buscador de Cabina con Soporte AI DJ Query */}
                         <div className="relative flex items-center flex-1 max-w-md">
                             <Icons.Search size={14} className="inline-block align-[-2px] absolute left-3 text-gray-500  pointer-events-none" />
+                            <label htmlFor="audit-search" className="sr-only">{lang === 'en' ? 'Search tracks' : 'Buscar pistas'}</label>
                             <input 
-                                type="text" 
+                                id="audit-search"
+                                type="search" 
                                 value={busqueda} 
                                 onChange={(e) => setBusqueda(e.target.value)} 
                                 placeholder={t('search_placeholder') || "Buscar pista, BPM, Camelot, estilo o rol acústico..."} 
-                                className="w-full bg-djzinc-950 border border-djzinc-750 focus:border-djcyan-400 rounded-lg pl-8 pr-3 py-1.5 text-xs text-gray-200 outline-none font-mono transition-colors shadow-inner" 
+                                className="w-full bg-djzinc-950 border border-djzinc-750 focus:border-djcyan-400 rounded-lg pl-8 pr-8 py-1.5 text-xs text-gray-200 outline-none font-mono transition-colors shadow-inner [&::-webkit-search-cancel-button]:hidden" 
                             />
                             {busqueda && (
                                 <button 
+                                    type="button"
+                                    aria-label={lang === 'en' ? 'Clear search' : 'Borrar búsqueda'}
                                     onClick={() => setBusqueda('')} 
                                     className="absolute right-2.5 text-gray-500 hover:text-gray-300 text-xs cursor-pointer"
                                 >
@@ -3980,7 +3978,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             return (
                                 <div className="hidden lg:flex items-center gap-1.5 flex-wrap">
                                     {p.tokens.map((tok, tIdx) => (
-                                        <span key={tIdx} className="px-2 py-0.5 rounded-full text-[9px] font-mono font-bold bg-djcyan-950 text-djcyan-300 border border-djcyan-500/50 shadow-sm animate-fadeIn">
+                                        <span key={tIdx} className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-djcyan-950 text-djcyan-300 border border-djcyan-500/50 shadow-sm animate-fadeIn">
                                             {tok.label}
                                         </span>
                                     ))}
@@ -4076,7 +4074,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 </div>
 
                 <div className="flex-1 min-h-0 flex overflow-hidden relative">
-                    <div ref={tableScrollRef} className="flex-1 min-w-0 overflow-auto bg-[#0f0f13] flex flex-col">
+                    <div ref={tableScrollRef} className="flex-1 min-w-0 overflow-auto bg-djzinc-925 flex flex-col">
                         {/* Banner Informativo de Crate Virtual Activo procedente de Librería */}
                         {activeCrateFilter && (
                             <div className="px-4 py-2 bg-gradient-to-r from-cyan-950/90 via-[#0d1527] to-[#09090f] border-b border-cyan-500/50 flex items-center justify-between gap-3 text-xs font-mono shrink-0 select-none animate-fadeIn">
@@ -4143,7 +4141,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                 className="accent-djcyan-500 cursor-pointer w-3.5 h-3.5 rounded"
                                                 title="Seleccionar / deseleccionar todas las pistas visibles"
                                             />
-                                            <span onClick={() => handleSortAudit('id')} className="cursor-pointer hover:text-white text-[9px] font-mono">#</span>
+                                            <span onClick={() => handleSortAudit('id')} className="cursor-pointer hover:text-white text-[10px] font-mono">#</span>
                                             {renderSortArrowAudit('id')}
                                         </div>
                                     </th>
@@ -4286,7 +4284,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </tr>
                             <tr className="bg-djzinc-950/90 border-b border-djzinc-800 text-[10px] lowercase font-sans">
                                 {visibleColumns.id && (
-                                    <th className="p-1 text-center font-mono text-[9px] text-gray-500">
+                                    <th className="p-1 text-center font-mono text-[10px] text-gray-500">
                                         {hasActiveHeaderFilters ? (
                                             <button 
                                                 onClick={handleResetAllHeaderFilters}
@@ -4543,7 +4541,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         <select 
                                             value={filterHeaderAcousticRole} 
                                             onChange={(e) => setFilterHeaderAcousticRole(e.target.value)}
-                                            className="bg-djzinc-900 border border-djzinc-750 rounded px-1 py-0.5 text-[9.5px] text-djcyan-300 outline-none font-mono"
+                                            className="bg-djzinc-900 border border-djzinc-750 rounded px-1 py-0.5 text-[10px] text-djcyan-300 outline-none font-mono"
                                         >
                                             <option value="ALL">Todos Roles</option>
                                             <option value="Bass Driver">🔴 Bass</option>
@@ -4698,7 +4696,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                         <span className="font-semibold text-djcyan-400 text-xs truncate max-w-[210px] flex items-center gap-1.5" title={row.t || row.title || row.f}>
                                                             <span className="truncate">{row.t || row.title || row.f || 'Desconocido'}</span>
                                                             {row.version_type && row.version_type !== 'standard' && (
-                                                                <span className="px-1 py-0.2 rounded text-[8px] font-mono font-black uppercase bg-purple-950 text-purple-300 border border-purple-700/60 shrink-0">
+                                                                <span className="px-1 py-0.2 rounded text-[10px] font-mono font-black uppercase bg-purple-950 text-purple-300 border border-purple-700/60 shrink-0">
                                                                     {row.version_type}
                                                                 </span>
                                                             )}
@@ -4759,7 +4757,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {visibleColumns.calidad && (
                                             <td className="py-2 px-2 text-center">
                                                 <div className="flex flex-col items-center justify-center gap-1">
-                                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border ${
+                                                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${
                                                         isFake ? 'bg-red-950 text-red-400 border-red-800' :
                                                         (String(row.calidad || '').includes('Alta') || String(row.calidad || '').includes('Hi-Res')) ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800' :
                                                         String(row.calidad || '').includes('Media') ? 'bg-amber-950/80 text-amber-400 border-amber-800' :
@@ -4774,7 +4772,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                                 e.stopPropagation();
                                                                 handleBuscarReemplazosSpotify([row]);
                                                             }}
-                                                            className="px-1.5 py-0.5 rounded text-[8.5px] font-mono font-black bg-gradient-to-r from-cyan-950 to-purple-950 hover:from-cyan-900 hover:to-purple-900 text-cyan-300 border border-cyan-500/70 cursor-pointer shadow-sm flex items-center justify-center gap-1 transition-all active:scale-95"
+                                                            className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-gradient-to-r from-cyan-950 to-purple-950 hover:from-cyan-900 hover:to-purple-900 text-cyan-300 border border-cyan-500/70 cursor-pointer shadow-sm flex items-center justify-center gap-1 transition-all active:scale-95"
                                                             title="FLAC no cumple estándares lossless o es de calidad media/fake. Buscar master oficial en Catálogo Global (SuperFLAC)"
                                                         >
                                                             <Icons.Gem size={14} className="inline-block align-[-2px]" />
@@ -4786,7 +4784,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                                 e.stopPropagation();
                                                                 handleBuscarReemplazosSpotify([row]);
                                                             }}
-                                                            className="px-1.5 py-0.5 rounded text-[8px] font-mono font-black bg-amber-950/90 hover:bg-amber-900 text-amber-300 border border-amber-600/70 cursor-pointer shadow flex items-center justify-center gap-1 transition-all active:scale-95"
+                                                            className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-amber-950/90 hover:bg-amber-900 text-amber-300 border border-amber-600/70 cursor-pointer shadow flex items-center justify-center gap-1 transition-all active:scale-95"
                                                             title="Buscar versión oficial en el Record Pool para sustituir este track"
                                                         >
                                                             <Icons.Refresh size={14} className="inline-block align-[-2px]" />
@@ -4832,7 +4830,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                     <span className={`text-[10px] font-bold ${row.lufs > -7 ? 'text-amber-400' : (row.lufs && row.lufs <= -14) ? 'text-cyan-400' : 'text-emerald-400'}`}>
                                                         {row.lufs !== undefined ? `${row.lufs} LUFS` : '-9.0 LUFS'}
                                                     </span>
-                                                    <span className={`text-[9px] ${row.clipping ? 'text-red-400 font-black animate-pulse' : 'text-gray-500'}`} title={row.clipping ? 'Clipping detectado: pico real supera 0.0 dBFS' : 'Pico inter-sample en rango'}>
+                                                    <span className={`text-[10px] ${row.clipping ? 'text-red-400 font-black animate-pulse' : 'text-gray-500'}`} title={row.clipping ? 'Clipping detectado: pico real supera 0.0 dBFS' : 'Pico inter-sample en rango'}>
                                                         {row.clipping ? '⚠️ CLIP' : `${row.true_peak !== undefined ? (row.true_peak > 0 ? `+${row.true_peak}` : row.true_peak) : '-0.1'}dB`}
                                                     </span>
                                                 </div>
@@ -4917,7 +4915,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                             setCueStudioModalOpen(true);
                                                         }
                                                     }}
-                                                    className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-pink-950/80 hover:bg-pink-900 text-pink-300 border border-pink-800/60 transition-all shadow active:scale-95 cursor-pointer"
+                                                    className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-pink-950/80 hover:bg-pink-900 text-pink-300 border border-pink-800/60 transition-all shadow active:scale-95 cursor-pointer"
                                                     title="Abrir Estudio de Hot Cues a pantalla completa con reproductor"
                                                 >
                                                     <Icons.Sliders size={14} className="inline-block align-[-2px]" /> 8 Cues
@@ -4930,7 +4928,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                             onAddTrackToSet(row);
                                                         }
                                                     }}
-                                                    className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-djcyan-950/80 hover:bg-djcyan-900 text-djcyan-300 border border-djcyan-800/60 transition-all shadow active:scale-95 cursor-pointer ml-1"
+                                                    className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-djcyan-950/80 hover:bg-djcyan-900 text-djcyan-300 border border-djcyan-800/60 transition-all shadow active:scale-95 cursor-pointer ml-1"
                                                     title="Añadir pista a Set-Builder & Energy Flow Canvas"
                                                 >
                                                     <Icons.Plus size={14} className="inline-block align-[-2px]" /> Set
@@ -4942,7 +4940,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {visibleColumns.e && (
                                             <td className="py-2 px-2 text-center">
                                                 <div className="flex flex-col items-center justify-center gap-0.5 w-16 mx-auto">
-                                                    <div className="flex items-center justify-between w-full text-[9px] font-mono">
+                                                    <div className="flex items-center justify-between w-full text-[10px] font-mono">
                                                         <Icons.Zap size={14} className="inline-block align-[-2px] text-gray-400" />
                                                         <span className={`font-bold ${row.e >= 82 ? 'text-red-400' : row.e >= 68 ? 'text-amber-400' : 'text-djcyan-400'}`}>{row.e || 80}%</span>
                                                     </div>
@@ -4960,7 +4958,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {visibleColumns.dance && (
                                             <td className="py-2 px-2 text-center">
                                                 <div className="flex flex-col items-center justify-center gap-0.5 w-16 mx-auto">
-                                                    <div className="flex items-center justify-between w-full text-[9px] font-mono">
+                                                    <div className="flex items-center justify-between w-full text-[10px] font-mono">
                                                         <Icons.Activity size={14} className="inline-block align-[-2px] text-gray-400" />
                                                         <span className="font-bold text-purple-300">{row.dance || row.danceability || 80}%</span>
                                                     </div>
@@ -4978,7 +4976,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {visibleColumns.intensity && (
                                             <td className="py-2 px-2 text-center">
                                                 <div className="flex flex-col items-center justify-center gap-0.5 w-16 mx-auto">
-                                                    <div className="flex items-center justify-between w-full text-[9px] font-mono">
+                                                    <div className="flex items-center justify-between w-full text-[10px] font-mono">
                                                         <span className="text-[10px]">🔥</span>
                                                         <span className="font-bold text-emerald-400">{row.arousal || row.intensity || Math.round((row.e || 80) * 0.95)}%</span>
                                                     </div>
@@ -4996,7 +4994,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {visibleColumns.valence && (
                                             <td className="py-2 px-2 text-center">
                                                 <div className="flex flex-col items-center justify-center gap-0.5 w-16 mx-auto">
-                                                    <div className="flex items-center justify-between w-full text-[9px] font-mono">
+                                                    <div className="flex items-center justify-between w-full text-[10px] font-mono">
                                                         <span className="text-[10px]">✨</span>
                                                         <span className="font-bold text-cyan-300">{row.valence != null ? row.valence : (row.key && row.key.includes('B') ? 65 : 45)}%</span>
                                                     </div>
@@ -5030,7 +5028,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                         'CALMA': '☕'
                                                     };
                                                     return (
-                                                        <span className={`px-2 py-0.5 rounded text-[9px] font-mono font-bold border inline-flex items-center gap-1 ${colorMap[badge] || 'bg-djzinc-800 text-gray-300 border-djzinc-700'}`} title={row.fase_dj || row.recomendacion_dj || row.mood}>
+                                                        <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border inline-flex items-center gap-1 ${colorMap[badge] || 'bg-djzinc-800 text-gray-300 border-djzinc-700'}`} title={row.fase_dj || row.recomendacion_dj || row.mood}>
                                                             <span>{iconMap[badge] || '🎵'}</span>
                                                             <span>{badge}</span>
                                                         </span>
@@ -5043,7 +5041,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {visibleColumns.acoustic_role && (
                                             <td className="py-2 px-2 text-center">
                                                 <div className="flex flex-col items-center gap-1">
-                                                    <span className={`px-2 py-0.5 rounded text-[9.5px] font-mono font-bold border ${
+                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
                                                         row.acoustic_role === 'Bass Driver' 
                                                             ? 'bg-rose-950/80 text-rose-300 border-rose-700/80' 
                                                             : row.acoustic_role === 'Vocal / Lead'
@@ -5062,13 +5060,13 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                             const isRowBass = (row.low_ratio || 33) >= 45 || row.acoustic_role === 'Bass Driver';
                                                             if (isCurBass && isRowBass) {
                                                                 return (
-                                                                    <span className="text-[8px] font-mono px-1 py-0.2 rounded bg-red-950 text-red-300 border border-red-700/80 animate-pulse" title="Riesgo de colisión en subgraves 30-80 Hz">
+                                                                    <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-red-950 text-red-300 border border-red-700/80 animate-pulse" title="Riesgo de colisión en subgraves 30-80 Hz">
                                                                         <Icons.Warning size={14} className="inline-block align-[-2px]" /> Colisión Bass
                                                                     </span>
                                                                 );
                                                             } else if ((isCurBass && (row.acoustic_role === 'Vocal / Lead' || row.acoustic_role === 'Percussive Tool')) || (isRowBass && (currentTrack.acoustic_role === 'Vocal / Lead' || currentTrack.acoustic_role === 'Percussive Tool'))) {
                                                                 return (
-                                                                    <span className="text-[8px] font-mono px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/80" title="Frecuencias complementarias: Mezcla limpia garantizada">
+                                                                    <span className="text-[10px] font-mono px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/80" title="Frecuencias complementarias: Mezcla limpia garantizada">
                                                                         <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 " aria-hidden="true" /> Anti-Muddy Compl.
                                                                     </span>
                                                                 );
@@ -5213,7 +5211,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             <p className="text-[11px] text-djcyan-400 font-medium truncate" title={row.a || row.artist}>
                                                 {row.a || row.artist || 'Artista Desconocido'}
                                             </p>
-                                            <p className="text-[9.5px] text-gray-500 font-mono truncate">
+                                            <p className="text-[10px] text-gray-500 font-mono truncate">
                                                 {row.f || ''}
                                             </p>
                                         </div>
@@ -5228,10 +5226,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         }`}>
                                             {isFake ? '⚠️ FLAC FALSO' : (row.format || 'FLAC')}
                                         </span>
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#0d0d16] text-djcyan-400 border border-djzinc-750">
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-djzinc-925 text-djcyan-400 border border-djzinc-750">
                                             {row.b ? `${parseFloat(row.b).toFixed(1)} BPM` : (row.bpm ? `${parseFloat(row.bpm).toFixed(1)} BPM` : '-- BPM')}
                                         </span>
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-[#130d1e] text-purple-300 border border-purple-800/60">
+                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-djzinc-900 text-purple-300 border border-purple-800/60">
                                             {row.k || row.key || '--'}
                                         </span>
                                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono text-gray-300 bg-djzinc-850 border border-djzinc-750">
@@ -5241,12 +5239,12 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             {row.cutoff_khz ? `FFT ${row.cutoff_khz}k` : '--'}
                                         </span>
                                         {row.fase_badge && (
-                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-black uppercase bg-cyan-950 text-cyan-300 border border-cyan-800/60">
+                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black uppercase bg-cyan-950 text-cyan-300 border border-cyan-800/60">
                                                 {row.fase_badge}
                                             </span>
                                         )}
                                         {row.e && (
-                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-black bg-amber-950/60 text-amber-300 border border-amber-800/60">
+                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-black bg-amber-950/60 text-amber-300 border border-amber-800/60">
                                                 <Icons.Zap size={14} className="inline-block align-[-2px]" /> {row.e}%
                                             </span>
                                         )}
@@ -5257,7 +5255,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                     setSelectedTrack(row.id);
                                                     if (onNavigateTab) onNavigateTab('hotcues');
                                                 }}
-                                                className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-pink-950/80 text-pink-300 border border-pink-800/60 cursor-pointer"
+                                                className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-pink-950/80 text-pink-300 border border-pink-800/60 cursor-pointer"
                                             >
                                                 <Icons.Sliders size={14} className="inline-block align-[-2px]" /> Cues
                                             </button>
@@ -5266,7 +5264,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                 onClick={() => {
                                                     if (onAddTrackToSet) onAddTrackToSet(row);
                                                 }}
-                                                className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-djcyan-950/80 text-djcyan-300 border border-djcyan-800/60 cursor-pointer"
+                                                className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-djcyan-950/80 text-djcyan-300 border border-djcyan-800/60 cursor-pointer"
                                             >
                                                 <Icons.Plus size={14} className="inline-block align-[-2px]" /> Set
                                             </button>
@@ -5333,7 +5331,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     <aside 
                         key={currentTrack ? currentTrack.id : "none"} 
                         style={{ width: '100%', maxWidth: `${inspectorWidth}px`, zIndex: 99999 }}
-                        className="ws-inspector fixed top-0 bottom-0 right-0 h-full bg-[#0a0b14] border-l-4 border-l-cyan-400 shadow-[-25px_0_60px_rgba(0,0,0,1)] flex flex-col font-sans text-gray-200 animate-slideInRight"
+                        className="ws-inspector fixed top-0 bottom-0 right-0 h-full bg-djzinc-950 border-l-4 border-l-cyan-400 shadow-[-25px_0_60px_rgba(0,0,0,1)] flex flex-col font-sans text-gray-200 animate-slideInRight"
                     >
                     {/* Manija táctil de redimensión (Drag to Resize) para Desktop */}
                     <div 
@@ -5345,7 +5343,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         <div className="w-1 h-12 rounded-full bg-zinc-600 group-hover:bg-cyan-400 group-hover:scale-y-125 transition-all shadow-[0_0_8px_rgba(6,182,212,0.8)]" />
                     </div>
                     {/* Cabecera del Inspector unificada con el Look & Feel de BeatWave */}
-                    <div className="px-5 py-3.5 border-b border-djzinc-800 bg-[#0d0e1c] flex items-center justify-between shrink-0">
+                    <div className="px-5 py-3.5 border-b border-djzinc-800 bg-djzinc-925 flex items-center justify-between shrink-0">
                         <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-xl bg-djcyan-950/80 border border-djcyan-500/50 flex items-center justify-center text-djcyan-400 text-lg shadow-[0_0_15px_rgba(6,182,212,0.4)] shrink-0 font-black">
                                 <Icons.Sliders size={18} className="text-djcyan-400" />
@@ -5355,7 +5353,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                     <h3 className="text-xs sm:text-sm font-mono font-black uppercase text-white tracking-wider">
                                         TRACK INSPECTOR
                                     </h3>
-                                    <span className="text-[9.5px] bg-djcyan-950/90 text-djcyan-300 border border-djcyan-500/60 px-2 py-0.5 rounded-full font-mono font-black">
+                                    <span className="text-[10px] bg-djcyan-950/90 text-djcyan-300 border border-djcyan-500/60 px-2 py-0.5 rounded-full font-mono font-black">
                                         ID #{currentTrack.id || '--'}
                                     </span>
                                 </div>
@@ -5367,7 +5365,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         <div className="flex items-center gap-2 shrink-0">
                             <button 
                                 onClick={() => setSidebarOpen(false)} 
-                                className="h-8 px-2.5 sm:px-2 rounded-xl bg-[#14162a] hover:bg-amber-950/60 text-gray-300 hover:text-amber-300 flex items-center justify-center gap-1.5 border border-djzinc-700 hover:border-amber-400/80 transition-colors cursor-pointer text-xs font-mono font-bold"
+                                className="h-8 px-2.5 sm:px-2 rounded-xl bg-djzinc-900 hover:bg-amber-950/60 text-gray-300 hover:text-amber-300 flex items-center justify-center gap-1.5 border border-djzinc-700 hover:border-amber-400/80 transition-colors cursor-pointer text-xs font-mono font-bold"
                                 aria-label={t('btn_close_panel') || 'Cerrar Panel'}
                                 title={t('btn_close_panel') || 'Cerrar Panel'}
                             >
@@ -5434,7 +5432,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <span className="text-[11px] font-black text-cyan-300 flex items-center gap-1.5">
                                     <Icons.Gem size={14} className="inline-block align-[-2px]" /> SuperFLAC: No Cumple Hi-Res
                                 </span>
-                                <span className="text-[9px] font-mono text-cyan-300 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-700/60 font-bold">
+                                <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/80 px-1.5 py-0.5 rounded border border-cyan-700/60 font-bold">
                                     {currentTrack.es_fake ? 'FAKE / TRANSCODE' : (currentTrack.calidad || 'CALIDAD MEDIA')}
                                 </span>
                             </div>
@@ -5457,7 +5455,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <span className="text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
                                     <Icons.Warning size={14} className="inline-block align-[-2px]" /> Calidad Sub-óptima Detectada
                                 </span>
-                                <span className="text-[9px] font-mono text-red-400 bg-red-950 px-1.5 py-0.5 rounded border border-red-800 font-bold">
+                                <span className="text-[10px] font-mono text-red-400 bg-red-950 px-1.5 py-0.5 rounded border border-red-800 font-bold">
                                     {currentTrack.es_fake ? 'FLAC FAKE' : currentTrack.calidad || 'Baja Calidad'}
                                 </span>
                             </div>
@@ -5510,21 +5508,21 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         {/* Grid de Métricas Técnicas */}
                         <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
                             <div className="bg-djzinc-900/80 p-2 rounded border border-djzinc-800">
-                                <span className="text-gray-500 text-[9px] uppercase block">Formato / Tasa</span>
+                                <span className="text-gray-500 text-[10px] uppercase block">Formato / Tasa</span>
                                 <span className="text-djcyan-300 font-bold">{currentTrack.format || 'FLAC'} • {currentTrack.sample_rate_khz || 44.1} kHz</span>
                             </div>
                             <div className="bg-djzinc-900/80 p-2 rounded border border-djzinc-800">
-                                <span className="text-gray-500 text-[9px] uppercase block">Bitrate / Bits</span>
+                                <span className="text-gray-500 text-[10px] uppercase block">Bitrate / Bits</span>
                                 <span className="text-gray-200 font-bold">{currentTrack.bitrate_kbps ? `${currentTrack.bitrate_kbps} kbps` : (currentTrack.format === 'MP3' ? '320 kbps' : '1062 kbps')}</span>
                             </div>
                             <div className="bg-djzinc-900/80 p-2 rounded border border-djzinc-800">
-                                <span className="text-gray-500 text-[9px] uppercase block">Corte Espectral FFT</span>
+                                <span className="text-gray-500 text-[10px] uppercase block">Corte Espectral FFT</span>
                                 <span className={`font-bold ${Boolean(currentTrack.es_fake || (currentTrack.format === 'FLAC' && String(currentTrack.status || '').includes('Fake'))) ? 'text-red-400' : 'text-emerald-400'}`}>
                                     {currentTrack.cutoff_khz ? `${currentTrack.cutoff_khz} kHz` : 'PASS 22.05 kHz'}
                                 </span>
                             </div>
                             <div className="bg-djzinc-900/80 p-2 rounded border border-djzinc-800">
-                                <span className="text-gray-500 text-[9px] uppercase block">Calidad & Pérdida</span>
+                                <span className="text-gray-500 text-[10px] uppercase block">Calidad & Pérdida</span>
                                 <span className={`font-bold ${Boolean(currentTrack.es_fake || (currentTrack.format === 'FLAC' && String(currentTrack.status || '').includes('Fake'))) ? 'text-red-400' : 'text-emerald-400'}`}>
                                     {currentTrack.calidad || (Boolean(currentTrack.es_fake) ? 'Baja' : 'Alta')} ({currentTrack.perdida_pct ? `${currentTrack.perdida_pct}%` : '0%'})
                                 </span>
@@ -5557,25 +5555,25 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                     <span><Icons.Volume size={14} className="inline-block align-[-2px]" /> Sonoridad & Dinámica (EBU R128)</span>
                                     <InfoTip title="Sonoridad LUFS y True Peak" text="Mide el volumen percibido para evitar saltos en cabina. -8 a -11 LUFS es el estándar de club moderno. True Peak > 0.0 dBFS indica clipping y distorsión." />
                                 </span>
-                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${currentTrack.clipping ? 'bg-red-950 text-red-400 border border-red-700 animate-pulse' : 'bg-emerald-950 text-emerald-400 border border-emerald-800'}`}>
+                                <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${currentTrack.clipping ? 'bg-red-950 text-red-400 border border-red-700 animate-pulse' : 'bg-emerald-950 text-emerald-400 border border-emerald-800'}`}>
                                     {currentTrack.clipping ? <span className="inline-flex items-center gap-1"><Icons.Alert size={12} />CLIPPING</span> : <span className="inline-flex items-center gap-1"><Icons.Check size={12} />CLEAN PEAK</span>}
                                 </span>
                             </div>
                             <div className="grid grid-cols-3 gap-1.5 text-center font-mono">
                                 <div className="bg-djzinc-950 p-1.5 rounded border border-djzinc-800/80">
-                                    <span className="text-[9px] text-gray-500 block">LUFS Int.</span>
+                                    <span className="text-[10px] text-gray-500 block">LUFS Int.</span>
                                     <span className={`font-bold text-xs ${currentTrack.lufs > -7 ? 'text-amber-400' : (currentTrack.lufs && currentTrack.lufs <= -14) ? 'text-cyan-400' : 'text-emerald-400'}`}>
                                         {currentTrack.lufs !== undefined ? `${currentTrack.lufs} LUFS` : '-9.0 LUFS'}
                                     </span>
                                 </div>
                                 <div className="bg-djzinc-950 p-1.5 rounded border border-djzinc-800/80">
-                                    <span className="text-[9px] text-gray-500 block">True Peak</span>
+                                    <span className="text-[10px] text-gray-500 block">True Peak</span>
                                     <span className={`font-bold text-xs ${currentTrack.clipping ? 'text-red-400 font-black' : 'text-gray-200'}`}>
                                         {currentTrack.true_peak !== undefined ? `${currentTrack.true_peak > 0 ? '+' : ''}${currentTrack.true_peak} dB` : '-0.1 dB'}
                                     </span>
                                 </div>
                                 <div className="bg-djzinc-950 p-1.5 rounded border border-djzinc-800/80">
-                                    <span className="text-[9px] text-gray-500 block">Rango (LRA)</span>
+                                    <span className="text-[10px] text-gray-500 block">Rango (LRA)</span>
                                     <span className="font-bold text-xs text-gray-300">
                                         {currentTrack.lra ? `${currentTrack.lra} LU` : '3.5 LU'}
                                     </span>
@@ -5600,15 +5598,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </div>
                             <div className="flex items-center justify-between gap-1">
                                 <div className="flex items-center gap-1">
-                                    <button onClick={() => handleMicroAjusteTrim(-10)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 10ms">-10ms</button>
-                                    <button onClick={() => handleMicroAjusteTrim(-1)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 1ms">-1ms</button>
-                                    <button onClick={() => handleMicroAjusteTrim(1)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 1ms">+1ms</button>
-                                    <button onClick={() => handleMicroAjusteTrim(10)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 10ms">+10ms</button>
-                                    <button onClick={handleAutoDetectarTrimDownbeat} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-800 hover:bg-djzinc-700 text-amber-300 rounded border border-amber-800/60 cursor-pointer" title="Auto-detectar con DSP">Auto</button>
+                                    <button onClick={() => handleMicroAjusteTrim(-10)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 10ms">-10ms</button>
+                                    <button onClick={() => handleMicroAjusteTrim(-1)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 1ms">-1ms</button>
+                                    <button onClick={() => handleMicroAjusteTrim(1)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 1ms">+1ms</button>
+                                    <button onClick={() => handleMicroAjusteTrim(10)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 10ms">+10ms</button>
+                                    <button onClick={handleAutoDetectarTrimDownbeat} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-800 hover:bg-djzinc-700 text-amber-300 rounded border border-amber-800/60 cursor-pointer" title="Auto-detectar con DSP">Auto</button>
                                 </div>
                                 <button 
                                     onClick={() => handlePreescuchaOffset(currentTrack.trim_start_ms || 0)} 
-                                    className="px-2 py-0.5 text-[9px] font-bold bg-amber-950/70 hover:bg-amber-900 text-amber-300 rounded border border-amber-800/80 cursor-pointer transition-colors"
+                                    className="px-2 py-0.5 text-[10px] font-bold bg-amber-950/70 hover:bg-amber-900 text-amber-300 rounded border border-amber-800/80 cursor-pointer transition-colors"
                                     title="Preescucha directa desde el punto de recorte"
                                 >
                                     <Icons.Play size={14} className="inline-block align-[-2px]" /> Trim
@@ -5629,15 +5627,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </div>
                             <div className="flex items-center justify-between gap-1">
                                 <div className="flex items-center gap-1">
-                                    <button onClick={() => handleMicroAjusteDownbeat(-10)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 10ms">-10ms</button>
-                                    <button onClick={() => handleMicroAjusteDownbeat(-1)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 1ms">-1ms</button>
-                                    <button onClick={() => handleMicroAjusteDownbeat(1)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 1ms">+1ms</button>
-                                    <button onClick={() => handleMicroAjusteDownbeat(10)} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 10ms">+10ms</button>
-                                    <button onClick={handleAutoDetectarTrimDownbeat} className="px-1.5 py-0.5 text-[9px] font-mono font-bold bg-djzinc-800 hover:bg-djzinc-700 text-djcyan-300 rounded border border-djcyan-800/60 cursor-pointer" title="Auto-detectar con DSP">Auto</button>
+                                    <button onClick={() => handleMicroAjusteDownbeat(-10)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 10ms">-10ms</button>
+                                    <button onClick={() => handleMicroAjusteDownbeat(-1)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 1ms">-1ms</button>
+                                    <button onClick={() => handleMicroAjusteDownbeat(1)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 1ms">+1ms</button>
+                                    <button onClick={() => handleMicroAjusteDownbeat(10)} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-850 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 10ms">+10ms</button>
+                                    <button onClick={handleAutoDetectarTrimDownbeat} className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-djzinc-800 hover:bg-djzinc-700 text-djcyan-300 rounded border border-djcyan-800/60 cursor-pointer" title="Auto-detectar con DSP">Auto</button>
                                 </div>
                                 <button 
                                     onClick={() => handlePreescuchaOffset(currentTrack.first_downbeat_ms || 0)} 
-                                    className="px-2 py-0.5 text-[9px] font-bold bg-djcyan-950/70 hover:bg-djcyan-900 text-djcyan-300 rounded border border-djcyan-800/80 cursor-pointer transition-colors"
+                                    className="px-2 py-0.5 text-[10px] font-bold bg-djcyan-950/70 hover:bg-djcyan-900 text-djcyan-300 rounded border border-djcyan-800/80 cursor-pointer transition-colors"
                                     title="Preescucha directa desde el primer golpe de bombo"
                                 >
                                     <Icons.Play size={14} className="inline-block align-[-2px]" /> Beat 1
@@ -5663,15 +5661,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <button 
                                     type="button" 
                                     onClick={handleTapTempo} 
-                                    className="px-2 py-1 text-[9px] font-mono font-black bg-djcyan-950 hover:bg-djcyan-900 text-djcyan-400 rounded border border-djcyan-800/80 cursor-pointer shadow active:scale-95 transition-all"
+                                    className="px-2 py-1 text-[10px] font-mono font-black bg-djcyan-950 hover:bg-djcyan-900 text-djcyan-400 rounded border border-djcyan-800/80 cursor-pointer shadow active:scale-95 transition-all"
                                     title="Pulsa repetidamente al ritmo de la música para calcular el tempo"
                                 >
                                     TAP
                                 </button>
-                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v - 0.1).toFixed(2)); }} className="px-1 py-1 text-[9px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 0.1 BPM">-0.1</button>
-                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v + 0.1).toFixed(2)); }} className="px-1 py-1 text-[9px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 0.1 BPM">+0.1</button>
-                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v / 2).toFixed(2)); }} className="px-1 py-1 text-[9px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Dividir por 2">/2</button>
-                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v * 2).toFixed(2)); }} className="px-1 py-1 text-[9px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Multiplicar por 2">x2</button>
+                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v - 0.1).toFixed(2)); }} className="px-1 py-1 text-[10px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Restar 0.1 BPM">-0.1</button>
+                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v + 0.1).toFixed(2)); }} className="px-1 py-1 text-[10px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Sumar 0.1 BPM">+0.1</button>
+                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v / 2).toFixed(2)); }} className="px-1 py-1 text-[10px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Dividir por 2">/2</button>
+                                <button onClick={() => { const v = parseFloat(currentTrack.b); if (!isNaN(v)) updateCurrentTrackField('b', (v * 2).toFixed(2)); }} className="px-1 py-1 text-[10px] font-mono bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 rounded border border-djzinc-700 cursor-pointer" title="Multiplicar por 2">x2</button>
                             </div>
                         </div>
 
@@ -5687,7 +5685,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <button 
                                     type="button" 
                                     onClick={() => setCamelotModalOpen(true)}
-                                    className="text-[9px] font-mono font-bold text-djcyan-400 hover:text-djcyan-300 flex items-center gap-0.5 cursor-pointer"
+                                    className="text-[10px] font-mono font-bold text-djcyan-400 hover:text-djcyan-300 flex items-center gap-0.5 cursor-pointer"
                                     title="Abrir Rueda Armónica Camelot Interactiva"
                                 >
                                     <Icons.Disc size={14} className="inline-block align-[-2px]" /> Rueda
@@ -5832,7 +5830,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             <button
                                 type="button"
                                 onClick={handleEnrutarPistaActual}
-                                className="px-2 py-1 bg-djcyan-950 hover:bg-djcyan-900 text-djcyan-400 border border-djcyan-700/60 rounded font-bold text-[9px] cursor-pointer transition-colors shadow active:scale-95"
+                                className="px-2 py-1 bg-djcyan-950 hover:bg-djcyan-900 text-djcyan-400 border border-djcyan-700/60 rounded font-bold text-[10px] cursor-pointer transition-colors shadow active:scale-95"
                                 title="Enrutar y copiar/mover archivo a su carpeta física y crate Serato"
                             >
                                 <Icons.Package size={14} className="inline-block align-[-2px]" /> Enrutar a Crate
@@ -5871,7 +5869,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                     key={tIdx}
                                     type="button"
                                     onClick={() => updateCurrentTrackField('comment', tpl.text)}
-                                    className="px-1.5 py-0.5 text-[9px] font-mono bg-djzinc-850 hover:bg-djzinc-800 text-gray-300 rounded border border-djzinc-750 cursor-pointer transition-colors"
+                                    className="px-1.5 py-0.5 text-[10px] font-mono bg-djzinc-850 hover:bg-djzinc-800 text-gray-300 rounded border border-djzinc-750 cursor-pointer transition-colors"
                                     title={`Insertar: "${tpl.text}"`}
                                 >
                                     {tpl.label}
@@ -5921,7 +5919,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 </div>
 
                 {/* Barra Sticky Inferior en Móvil para Guardar o Cerrar en la Zona del Pulgar */}
-                <div className="sticky bottom-0 px-4 py-3 bg-[#0a0b16]/95 backdrop-blur-md border-t border-djzinc-800 flex items-center justify-between gap-2 shrink-0 sm:hidden z-20 font-mono text-xs">
+                <div className="sticky bottom-0 px-4 py-3 bg-djzinc-950/95 backdrop-blur-md border-t border-djzinc-800 flex items-center justify-between gap-2 shrink-0 sm:hidden z-20 font-mono text-xs">
                     <button
                         type="button"
                         onClick={() => setSidebarOpen(false)}
@@ -5944,7 +5942,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             {/* DOCK FLOTANTE DE ACCIONES POR LOTE (FLOATING BATCH DOCK) */}
             {selectedAuditIds.size > 0 && (
                 <div 
-                    className="fixed bottom-24 md:bottom-20 inset-x-0 mx-auto max-w-2xl bg-[#0e0e18]/95 backdrop-blur-md rounded-2xl px-4 py-2.5 border border-djcyan-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.8),0_0_25px_rgba(6,182,212,0.25)] flex items-center justify-between gap-3 z-40 animate-fadeIn font-mono"
+                    className="fixed bottom-24 md:bottom-20 inset-x-0 mx-auto max-w-2xl bg-djzinc-925/95 backdrop-blur-md rounded-2xl px-4 py-2.5 border border-djcyan-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.8),0_0_25px_rgba(6,182,212,0.25)] flex items-center justify-between gap-3 z-40 animate-fadeIn font-mono"
                 >
                     <div className="flex items-center gap-2.5 pl-1">
                         <span className="w-2.5 h-2.5 rounded-full bg-djcyan-400 animate-ping"></span>
@@ -6060,7 +6058,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             {/* Modal Espectral FFT Profesional */}
             {fftModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
-                    <div className="bg-[#0b0b10] border border-djzinc-800 rounded-xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
+                    <div className="bg-djzinc-950 border border-djzinc-800 rounded-xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
                         <div className="p-4 border-b border-djzinc-800 bg-djzinc-950 flex justify-between items-center">
                             <div className="flex items-center gap-3">
                                 <span className="w-2.5 h-2.5 rounded-full bg-djcyan-400 animate-pulse"></span>
@@ -6122,7 +6120,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             <span className="text-amber-400 font-bold">20 kHz (Corte MP3)</span>
                                             <span className="text-djcyan-400 font-bold">22.05 kHz (Nyquist FLAC)</span>
                                         </div>
-                                        <div className="h-32 w-full bg-[#050508] rounded border border-djzinc-850 flex items-end gap-1 p-2 relative overflow-hidden">
+                                        <div className="h-32 w-full bg-djzinc-950 rounded border border-djzinc-850 flex items-end gap-1 p-2 relative overflow-hidden">
                                             {/* Línea guía 20kHz */}
                                             <div className="absolute top-0 bottom-0 right-[9%] w-0.5 bg-amber-500/50 border-r border-dashed border-amber-400/80 pointer-events-none z-10"></div>
                                             {(fftAnalysisData.spectrum && fftAnalysisData.spectrum.length > 0 ? fftAnalysisData.spectrum : Array.from({ length: 64 }, (_, i) => Math.max(0.05, Math.sin(i / 10) * 0.8))).map((bar, i) => {
@@ -6252,7 +6250,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     onClick={() => setSaveModalState(prev => ({ ...prev, open: false }))}
                 >
                     <div 
-                        className="bg-[#0f0f18] border border-emerald-500/40 rounded-2xl w-full max-w-xl shadow-[0_0_50px_rgba(16,185,129,0.15)] overflow-hidden flex flex-col"
+                        className="bg-djzinc-925 border border-emerald-500/40 rounded-2xl w-full max-w-xl shadow-[0_0_50px_rgba(16,185,129,0.15)] overflow-hidden flex flex-col"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Cabecera */}
@@ -6283,7 +6281,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Checklist de Campos a Persistir */}
-                        <div className="p-4 bg-[#0a0a12] border-b border-zinc-800 space-y-2">
+                        <div className="p-4 bg-djzinc-950 border-b border-zinc-800 space-y-2">
                             <div className="flex items-center justify-between text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 font-mono">
                                 <span>CAMPOS A SOBREESCRIBIR EN DISCO:</span>
                                 <button
@@ -6396,7 +6394,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Muestra previa de pistas afectadas */}
-                        <div className="p-4 bg-[#0d0d16] border-b border-zinc-800 max-h-40 overflow-y-auto space-y-1.5 font-mono text-xs">
+                        <div className="p-4 bg-djzinc-925 border-b border-zinc-800 max-h-40 overflow-y-auto space-y-1.5 font-mono text-xs">
                             <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 flex justify-between">
                                 <span>MUESTRA DE ARCHIVOS OBJETIVO:</span>
                                 <span>Mostrando {Math.min(5, saveModalState.tracks.length)} de {saveModalState.tracks.length}</span>
@@ -6424,7 +6422,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Botones de Acción */}
-                        <div className="p-4 bg-[#0f0f18] flex items-center justify-between gap-3">
+                        <div className="p-4 bg-djzinc-925 flex items-center justify-between gap-3">
                             <button 
                                 type="button"
                                 onClick={() => setSaveModalState(prev => ({ ...prev, open: false }))}
@@ -6457,7 +6455,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     onClick={() => setDeleteModalState(prev => ({ ...prev, open: false }))}
                 >
                     <div 
-                        className="bg-[#0f0f18] border border-red-500/40 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col"
+                        className="bg-djzinc-925 border border-red-500/40 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Cabecera */}
@@ -6485,7 +6483,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Lista previa de pistas afectadas */}
-                        <div className="p-4 bg-[#0a0a12] border-b border-zinc-800 max-h-48 overflow-y-auto space-y-1.5 font-mono text-xs">
+                        <div className="p-4 bg-djzinc-950 border-b border-zinc-800 max-h-48 overflow-y-auto space-y-1.5 font-mono text-xs">
                             <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">
                                 PISTAS AFECTADAS:
                             </div>
@@ -6496,7 +6494,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         <div className="text-[11px] text-gray-400 truncate">{t.artist || t.a} • {t.format || 'AUDIO'}</div>
                                     </div>
                                     {isBadQualityTrack(t) && (
-                                        <span className="px-1.5 py-0.5 text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60 rounded shrink-0">
+                                        <span className="px-1.5 py-0.5 text-[10px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60 rounded shrink-0">
                                             {t.es_fake ? 'FLAC FAKE' : 'BAJA CALIDAD'}
                                         </span>
                                     )}
@@ -6505,7 +6503,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Opciones de Borrado */}
-                        <div className="p-4 space-y-3 bg-[#0d0d16]">
+                        <div className="p-4 space-y-3 bg-djzinc-925">
                             <label 
                                 className={`p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${
                                     deleteModalState.mode === 'trash'
@@ -6585,7 +6583,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Botones de acción */}
-                        <div className="p-4 bg-[#0a0a12] border-t border-zinc-800 flex items-center justify-between">
+                        <div className="p-4 bg-djzinc-950 border-t border-zinc-800 flex items-center justify-between">
                             <button
                                 type="button"
                                 onClick={() => setDeleteModalState(prev => ({ ...prev, open: false }))}
@@ -6620,7 +6618,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     />
                     <aside 
                         style={{ width: '100%', maxWidth: `${columnsDrawerWidth}px`, zIndex: 99999 }}
-                        className="fixed top-0 bottom-0 right-0 h-full bg-[#0a0b14] border-l-4 border-l-cyan-400 shadow-[-25px_0_60px_rgba(0,0,0,1)] flex flex-col font-sans text-gray-200 animate-slideInRight pointer-events-auto"
+                        className="fixed top-0 bottom-0 right-0 h-full bg-djzinc-950 border-l-4 border-l-cyan-400 shadow-[-25px_0_60px_rgba(0,0,0,1)] flex flex-col font-sans text-gray-200 animate-slideInRight pointer-events-auto"
                         onClick={(e) => e.stopPropagation()}
                     >
                         {/* Manija táctil de redimensión para Desktop */}
@@ -6664,7 +6662,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Buscador y Presets */}
-                        <div className="p-4 border-b border-djzinc-800/80 bg-[#080910] flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
+                        <div className="p-4 border-b border-djzinc-800/80 bg-djzinc-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
                             {/* Buscador en vivo */}
                             <div className="relative flex-1 max-w-md">
                                 <Icons.Search size={14} className="inline-block align-[-2px] absolute left-3 top-2.5  text-gray-400" />
@@ -6809,7 +6807,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
 
                         {/* Pie de modal */}
-                        <div className="px-5 py-3.5 border-t border-djzinc-800 bg-[#07080e] flex items-center justify-between flex-wrap gap-2 shrink-0">
+                        <div className="px-5 py-3.5 border-t border-djzinc-800 bg-djzinc-950 flex items-center justify-between flex-wrap gap-2 shrink-0">
                             <div className="flex items-center gap-2">
                                 <button 
                                     type="button" 
