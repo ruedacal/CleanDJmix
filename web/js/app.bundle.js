@@ -25416,22 +25416,42 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       let isRunning = true;
+      let dpr = window.devicePixelRatio || 1;
+      let w = 0;
+      let h = 0;
+      let bgGrad = null;
+      const syncSize = () => {
+        const rect = canvas.getBoundingClientRect();
+        dpr = window.devicePixelRatio || 1;
+        w = rect.width;
+        h = rect.height;
+        const nextW = Math.floor(w * dpr);
+        const nextH = Math.floor(h * dpr);
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+        if (w > 0 && h > 0) {
+          bgGrad = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, Math.max(w, h));
+          bgGrad.addColorStop(0, "#111114");
+          bgGrad.addColorStop(1, "#09090b");
+        }
+      };
+      syncSize();
+      let ro = null;
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(syncSize);
+        ro.observe(canvas);
+      }
       const render = () => {
         if (!isRunning) return;
-        const rect = canvas.getBoundingClientRect();
-        const dpr = window.devicePixelRatio || 1;
-        const w = rect.width;
-        const h = rect.height;
-        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-          canvas.width = Math.floor(w * dpr);
-          canvas.height = Math.floor(h * dpr);
+        if (document.hidden || w <= 0 || h <= 0) {
+          animRef.current = requestAnimationFrame(render);
+          return;
         }
         ctx.save();
         ctx.scale(dpr, dpr);
-        const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, Math.max(w, h));
-        bgGrad.addColorStop(0, "#111114");
-        bgGrad.addColorStop(1, "#09090b");
-        ctx.fillStyle = bgGrad;
+        ctx.fillStyle = bgGrad || "#09090b";
         ctx.fillRect(0, 0, w, h);
         const t = transformRef.current;
         if (t.isContinuousPanning) {
@@ -25830,6 +25850,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       return () => {
         isRunning = false;
         if (animRef.current) cancelAnimationFrame(animRef.current);
+        if (ro) ro.disconnect();
       };
     }, [isWorkspaceActive, projectionMode, colorMode, toolMode, hoveredTrack, selectedTrack, nowPlayingTrack, showHarmonicPaths, searchQuery, selectedKeyFilter, selectedMapTracks, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
     const isPointInPoly = (px, py, poly) => {
