@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useMemo } = React;
 import { computeTrackStructuralBands } from './waveformUtils.js';
 
 // Caché en memoria de picos reales Rekordbox 3Band HD (400 cols/s) para evitar re-descargas
-const RB3BAND_HD_CACHE = new Map();
+export const RB3BAND_HD_CACHE = new Map();
 
 function decodeBase64ToU8(b64) {
     if (!b64 || typeof b64 !== 'string') return null;
