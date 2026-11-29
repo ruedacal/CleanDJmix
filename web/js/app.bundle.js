@@ -4770,27 +4770,39 @@
       const canvas = canvasRef.current;
       if (!canvas) return;
       if (!track) {
-        const ctx = canvas.getContext("2d");
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const ctx2 = canvas.getContext("2d");
+        ctx2.clearRect(0, 0, canvas.width, canvas.height);
         return;
       }
       const dpr = window.devicePixelRatio || 1;
       const height = 42;
       let lastPx = -1;
-      const loop = () => {
-        rafRef.current = requestAnimationFrame(loop);
-        const bitmap = bitmapRef.current;
-        if (!bitmap) return;
-        const width = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
+      let width = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
+      const ctx = canvas.getContext("2d");
+      const syncSize = () => {
+        const nextW = canvas.parentElement ? canvas.parentElement.clientWidth || 640 : 640;
+        width = nextW;
         if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
           canvas.width = width * dpr;
           canvas.height = height * dpr;
+          lastPx = -1;
         }
+      };
+      syncSize();
+      let ro = null;
+      if (typeof ResizeObserver !== "undefined" && canvas.parentElement) {
+        ro = new ResizeObserver(syncSize);
+        ro.observe(canvas.parentElement);
+      }
+      const loop = () => {
+        rafRef.current = requestAnimationFrame(loop);
+        if (document.hidden) return;
+        const bitmap = bitmapRef.current;
+        if (!bitmap) return;
         const pct = playProgressRef ? playProgressRef.current : 0;
         const px = Math.round(width * Math.min(1, Math.max(0, pct)));
         if (px === lastPx) return;
         lastPx = px;
-        const ctx = canvas.getContext("2d");
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.save();
         ctx.scale(dpr, dpr);
@@ -4818,6 +4830,7 @@
       rafRef.current = requestAnimationFrame(loop);
       return () => {
         if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        if (ro) ro.disconnect();
       };
     }, [track, playProgressRef]);
     if (!track) {
@@ -29296,10 +29309,19 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const ctx = canvas.getContext("2d");
       let animId;
       let t = 0;
+      let w = canvas.width = window.innerWidth;
+      let h = canvas.height = window.innerHeight;
+      const onResize = () => {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      };
+      window.addEventListener("resize", onResize, { passive: true });
       const render3D = () => {
+        if (document.hidden) {
+          animId = requestAnimationFrame(render3D);
+          return;
+        }
         t += 0.035;
-        const w = canvas.width = window.innerWidth;
-        const h = canvas.height = window.innerHeight;
         ctx.clearRect(0, 0, w, h);
         const count = 10;
         for (let i = 0; i < count; i++) {
@@ -29318,7 +29340,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
         animId = requestAnimationFrame(render3D);
       };
       render3D();
-      return () => cancelAnimationFrame(animId);
+      return () => {
+        cancelAnimationFrame(animId);
+        window.removeEventListener("resize", onResize);
+      };
     }, [phase, isTransitioning]);
     return /* @__PURE__ */ React.createElement(
       "div",

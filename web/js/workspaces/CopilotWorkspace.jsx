@@ -2714,11 +2714,21 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
         const ctx = canvas.getContext('2d');
         let animId;
         let t = 0;
+        let w = (canvas.width = window.innerWidth);
+        let h = (canvas.height = window.innerHeight);
+
+        const onResize = () => {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+        };
+        window.addEventListener('resize', onResize, { passive: true });
 
         const render3D = () => {
+            if (document.hidden) {
+                animId = requestAnimationFrame(render3D);
+                return;
+            }
             t += 0.035;
-            const w = canvas.width = window.innerWidth;
-            const h = canvas.height = window.innerHeight;
             ctx.clearRect(0, 0, w, h);
 
             // Láseres Neón volumétricos en perspectiva
@@ -2741,7 +2751,10 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
         };
 
         render3D();
-        return () => cancelAnimationFrame(animId);
+        return () => {
+            cancelAnimationFrame(animId);
+            window.removeEventListener('resize', onResize);
+        };
     }, [phase, isTransitioning]);
 
     return (
