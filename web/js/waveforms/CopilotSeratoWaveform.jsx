@@ -69,7 +69,8 @@ export const CopilotSeratoWaveform = ({
     side = "1",
     antiMuddy = null,
     partnerDeck = null,
-    isCompact = false
+    isCompact = false,
+    overviewOnly = false
 }) => {
     const isStandaloneTrack = Boolean(track && !rawDeck);
     const deck = useMemo(() => {
@@ -310,7 +311,8 @@ export const CopilotSeratoWaveform = ({
 
     useEffect(() => {
         const canvas = canvasRef.current;
-        if (!canvas) return;
+        if (canvas && !overviewOnly) {
+
         const rect = canvas.getBoundingClientRect();
         const w = rect.width || canvas.parentElement.clientWidth || 550;
         const h = 88;
@@ -342,6 +344,7 @@ export const CopilotSeratoWaveform = ({
             ctx.textAlign = 'center';
             ctx.fillText('ARRASTRAR CANCIÓN AQUÍ (STANDBY)', w / 2, midY + 4);
 
+        }
             const miniCanvas = minimapRef.current;
             if (miniCanvas) {
                 const mRect = miniCanvas.getBoundingClientRect();
@@ -688,7 +691,7 @@ export const CopilotSeratoWaveform = ({
         // Aguja playhead roja en el minimapa
         mCtx.fillStyle = '#ef4444';
         mCtx.fillRect(mPlayheadX - 0.85, 0, 1.7, mh);
-    }, [zoom, showTacticalAids, progress, deck, antiMuddy, isBassClashDanger, hdWave, overviewBytes]);
+    }, [zoom, showTacticalAids, progress, deck, antiMuddy, isBassClashDanger, hdWave, overviewBytes, overviewOnly]);
 
     const handleMinimapClick = (e) => {
         const miniCanvas = minimapRef.current;
@@ -810,6 +813,7 @@ export const CopilotSeratoWaveform = ({
             )}
 
             {/* Barra de Control del Waveform + LEYENDA REKORDBOX 3BAND */}
+            {!overviewOnly && (
             <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
                 <div className="flex items-center gap-2 flex-wrap">
 
@@ -879,6 +883,7 @@ export const CopilotSeratoWaveform = ({
                     style={{ width: '100%', height: '88px', display: 'block' }}
                 />
             </div>
+            )}
 
             {/* Canvas Minimap Track Overview Completo 3Band HD (0-100%) */}
             <div
@@ -888,7 +893,7 @@ export const CopilotSeratoWaveform = ({
             >
                 <canvas
                     ref={minimapRef}
-                    style={{ width: '100%', height: '22px', display: 'block' }}
+                    style={{ width: '100%', height: overviewOnly ? '42px' : '22px', display: 'block' }}
                 />
             </div>
         </div>

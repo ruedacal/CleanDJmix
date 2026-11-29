@@ -1936,6 +1936,7 @@ const App = () => {
                                 onSeekTrack={(_trk, pct) => handleFooterSeek(pct)}
                                 cues={(nowPlayingTrack.cues && nowPlayingTrack.cues.length > 0) ? nowPlayingTrack.cues : ((currentTrack && currentTrack.cues && currentTrack.cues.length > 0) ? currentTrack.cues : NV2_COLORS)}
                                 isCompact={true}
+                                overviewOnly={true}
                             />
                         </div>
                     ) : (
