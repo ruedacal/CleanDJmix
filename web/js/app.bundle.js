@@ -25118,10 +25118,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const mouseRafRef = useRef22(null);
     const activeLoadingCountRef = useRef22(0);
     const pendingLoadQueueRef = useRef22([]);
+    const pendingLoadSetRef = useRef22(/* @__PURE__ */ new Set());
     const processCoverQueue = () => {
-      const MAX_CONCURRENT = 8;
+      const MAX_CONCURRENT = 12;
       while (activeLoadingCountRef.current < MAX_CONCURRENT && pendingLoadQueueRef.current.length > 0) {
         const coverSrc = pendingLoadQueueRef.current.shift();
+        pendingLoadSetRef.current.delete(coverSrc);
         if (!coverSrc || imageCacheRef.current.has(coverSrc)) continue;
         imageCacheRef.current.set(coverSrc, "loading");
         activeLoadingCountRef.current++;
@@ -25154,10 +25156,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     };
     const requestCoverThumbnail = (src, priority = false) => {
-      if (!src || imageCacheRef.current.has(src)) return;
+      if (!src || imageCacheRef.current.has(src) || pendingLoadSetRef.current.has(src)) return;
       if (priority) {
+        pendingLoadSetRef.current.add(src);
         pendingLoadQueueRef.current.unshift(src);
-      } else if (pendingLoadQueueRef.current.length < 400) {
+      } else if (pendingLoadQueueRef.current.length < 600) {
+        pendingLoadSetRef.current.add(src);
         pendingLoadQueueRef.current.push(src);
       }
       processCoverQueue();
@@ -25583,8 +25587,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
             ctx.lineWidth = 1.5;
             ctx.stroke();
           }
-          const zoomGain = Math.min(2.5, Math.max(0.85, Math.sqrt(scale)));
-          const nodeRadius = isHovered || isSelectedNode ? (baseRadius + 6) * zoomGain : baseRadius * zoomGain;
+          const zoomGain = Math.min(1.55, Math.max(0.78, Math.pow(scale, 0.32)));
+          const nodeRadius = isHovered || isSelectedNode ? (baseRadius + 4) * zoomGain : baseRadius * zoomGain;
           if (opacity === 1 && (isHovered || isSelectedNode || isNowPlaying || scale >= 1.5)) {
             const glow = ctx.createRadialGradient(pt.x, pt.y, nodeRadius * 0.6, pt.x, pt.y, nodeRadius * 2.2);
             glow.addColorStop(0, `${nodeColor}55`);

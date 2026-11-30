@@ -252,11 +252,13 @@ export const MapWorkspace = ({
     const mouseRafRef = useRef(null);
     const activeLoadingCountRef = useRef(0);
     const pendingLoadQueueRef = useRef([]);
+    const pendingLoadSetRef = useRef(new Set());
 
     const processCoverQueue = () => {
-        const MAX_CONCURRENT = 8;
+        const MAX_CONCURRENT = 12;
         while (activeLoadingCountRef.current < MAX_CONCURRENT && pendingLoadQueueRef.current.length > 0) {
             const coverSrc = pendingLoadQueueRef.current.shift();
+            pendingLoadSetRef.current.delete(coverSrc);
             if (!coverSrc || imageCacheRef.current.has(coverSrc)) continue;
 
             imageCacheRef.current.set(coverSrc, 'loading');
@@ -292,10 +294,12 @@ export const MapWorkspace = ({
     };
 
     const requestCoverThumbnail = (src, priority = false) => {
-        if (!src || imageCacheRef.current.has(src)) return;
+        if (!src || imageCacheRef.current.has(src) || pendingLoadSetRef.current.has(src)) return;
         if (priority) {
+            pendingLoadSetRef.current.add(src);
             pendingLoadQueueRef.current.unshift(src);
-        } else if (pendingLoadQueueRef.current.length < 400) {
+        } else if (pendingLoadQueueRef.current.length < 600) {
+            pendingLoadSetRef.current.add(src);
             pendingLoadQueueRef.current.push(src);
         }
         processCoverQueue();
@@ -801,9 +805,9 @@ export const MapWorkspace = ({
                     ctx.stroke();
                 }
 
-                // Radio del círculo de la pista optimizado para visibilidad nítida de carátulas
-                const zoomGain = Math.min(2.5, Math.max(0.85, Math.sqrt(scale)));
-                const nodeRadius = (isHovered || isSelectedNode) ? (baseRadius + 6) * zoomGain : baseRadius * zoomGain;
+                // Radio del círculo con crecimiento suavizado para mayor separación entre pistas al hacer zoom
+                const zoomGain = Math.min(1.55, Math.max(0.78, Math.pow(scale, 0.32)));
+                const nodeRadius = (isHovered || isSelectedNode) ? (baseRadius + 4) * zoomGain : baseRadius * zoomGain;
 
                 // Brillo radial enfocado en nodos prioritarios o de alta energía
                 if (opacity === 1 && (isHovered || isSelectedNode || isNowPlaying || scale >= 1.5)) {
