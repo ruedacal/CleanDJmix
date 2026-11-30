@@ -36,7 +36,7 @@ class DownloadService:
     def obtener_directorio_actual(self):
         return self.directorio_descargas
 
-    def ejecutar_lote_descarga(self, tracks_to_download, formato, custom_dir, audio_service_ref, eel_ref, eliminar_originales=False):
+    def ejecutar_lote_descarga(self, tracks_to_download, formato, custom_dir, audio_service_ref, ui_ref, eliminar_originales=False):
         target_dir = custom_dir if (custom_dir and os.path.isdir(custom_dir)) else self.directorio_descargas
         os.makedirs(target_dir, exist_ok=True)
         self._cancelar = False
@@ -118,13 +118,13 @@ class DownloadService:
                         completadas += 1
                         fmt_final = os.path.splitext(ruta_final)[1].replace(".", "").upper()
                         try:
-                            eel_ref.actualizar_estado_descarga(
+                            ui_ref.actualizar_estado_descarga(
                                 100 if procesadas == total else pct, 
                                 f"[DESCARGADO 100%] ({procesadas}/{total}) ✓ {artista} - {nombre}"
-                            )()
-                            eel_ref.log_to_console(f"✅ Descarga finalizada: {os.path.basename(ruta_final)}")()
-                            if hasattr(eel_ref, "notificar_resultado_auditoria"):
-                                eel_ref.notificar_resultado_auditoria({
+                            )
+                            ui_ref.log_to_console(f"✅ Descarga finalizada: {os.path.basename(ruta_final)}")
+                            if hasattr(ui_ref, "notificar_resultado_auditoria"):
+                                ui_ref.notificar_resultado_auditoria({
                                     "id": spotify_id,
                                     "title": nombre,
                                     "name": nombre,
@@ -147,7 +147,7 @@ class DownloadService:
                                     "path": ruta_final,
                                     "downloaded": True,
                                     "selected": True
-                                })()
+                                })
                         except Exception:
                             pass
 
@@ -183,49 +183,49 @@ class DownloadService:
                                         nombre_orig = os.path.basename(real_orig)
                                         print(f"[PURGA AUTO] ✅ Pista original de baja calidad eliminada: {real_orig}")
                                         try:
-                                            eel_ref.log_to_console(f"🗑️ [PURGA] Archivo original de baja calidad eliminado del disco: {nombre_orig}")()
+                                            ui_ref.log_to_console(f"🗑️ [PURGA] Archivo original de baja calidad eliminado del disco: {nombre_orig}")
                                         except Exception:
                                             pass
                                         try:
-                                            if hasattr(eel_ref, "notificar_archivo_original_eliminado"):
-                                                eel_ref.notificar_archivo_original_eliminado({
+                                            if hasattr(ui_ref, "notificar_archivo_original_eliminado"):
+                                                ui_ref.notificar_archivo_original_eliminado({
                                                     "id": spotify_id,
                                                     "original_path": real_orig,
                                                     "filename": nombre_orig
-                                                })()
+                                                })
                                         except Exception:
                                             pass
                                         try:
-                                            if hasattr(eel_ref, "notificar_archivo_original_eliminado_global"):
-                                                eel_ref.notificar_archivo_original_eliminado_global({
+                                            if hasattr(ui_ref, "notificar_archivo_original_eliminado_global"):
+                                                ui_ref.notificar_archivo_original_eliminado_global({
                                                     "id": spotify_id,
                                                     "original_path": real_orig,
                                                     "filename": nombre_orig
-                                                })()
+                                                })
                                         except Exception:
                                             pass
                                     else:
                                         print(f"[PURGA AUTO] ⚠️ No se pudo eliminar el archivo original {real_orig}: {err_borrado}")
                                         try:
-                                            eel_ref.log_to_console(f"⚠️ [AVISO] No se pudo eliminar el original {os.path.basename(real_orig)}: {err_borrado}")()
+                                            ui_ref.log_to_console(f"⚠️ [AVISO] No se pudo eliminar el original {os.path.basename(real_orig)}: {err_borrado}")
                                         except Exception:
                                             pass
                     else:
                         fallidas += 1
                         try:
-                            eel_ref.actualizar_estado_descarga(
+                            ui_ref.actualizar_estado_descarga(
                                 pct, 
                                 f"[DESCARGANDO] ({procesadas}/{total}) ⚠ Fallo: {artista} - {nombre}"
-                            )()
-                            eel_ref.log_to_console(f"❌ Error en {nombre}: {msg_error}")()
-                            if hasattr(eel_ref, "notificar_fallo_descarga"):
-                                eel_ref.notificar_fallo_descarga({
+                            )
+                            ui_ref.log_to_console(f"❌ Error en {nombre}: {msg_error}")
+                            if hasattr(ui_ref, "notificar_fallo_descarga"):
+                                ui_ref.notificar_fallo_descarga({
                                     "id": spotify_id,
                                     "title": nombre,
                                     "name": nombre,
                                     "artist": artista,
                                     "error": msg_error or "Fallo de descarga en servidor o fuente inaccesible"
-                                })()
+                                })
                         except Exception:
                             pass
 
@@ -245,30 +245,30 @@ class DownloadService:
             if self._cancelar:
                 resumen_msg = f"[CANCELADO] Lote cancelado. Descargadas: {completadas}, Pendientes: {total - procesadas}."
                 try:
-                    eel_ref.actualizar_estado_descarga(0, resumen_msg)()
+                    ui_ref.actualizar_estado_descarga(0, resumen_msg)
                     stats = {"total": total, "completadas": completadas, "fallidas": fallidas, "cancelado": True}
                     try:
-                        eel_ref.notificar_fin_lote(resumen_msg, stats)()
+                        ui_ref.notificar_fin_lote(resumen_msg, stats)
                     except Exception:
-                        eel_ref.notificar_fin_lote(resumen_msg)()
+                        ui_ref.notificar_fin_lote(resumen_msg)
                 except Exception:
                     pass
             else:
                 resumen_msg = f"✅ [COMPLETADO 100%] Lote finalizado: {completadas} pistas descargadas con éxito."
                 try:
-                    eel_ref.actualizar_estado_descarga(100, resumen_msg)()
+                    ui_ref.actualizar_estado_descarga(100, resumen_msg)
                     stats = {"total": total, "completadas": completadas, "fallidas": fallidas}
                     try:
-                        eel_ref.notificar_fin_lote(resumen_msg, stats)()
+                        ui_ref.notificar_fin_lote(resumen_msg, stats)
                     except Exception:
-                        eel_ref.notificar_fin_lote(resumen_msg)()
+                        ui_ref.notificar_fin_lote(resumen_msg)
                 except Exception:
                     pass
 
         threading.Thread(target=worker, daemon=True).start()
         return {"status": "iniciado"}
 
-    def ejecutar_auditoria_descargas_fft(self, tracks_to_audit, audio_service_ref, eel_ref):
+    def ejecutar_auditoria_descargas_fft(self, tracks_to_audit, audio_service_ref, ui_ref):
         """
         Ejecuta la auditoría acústica FFT y diagnóstico de fidelidad sobre pistas ya descargadas.
         Evalúa corte espectral, detecta falsos upsamples y formula el consejo de formato óptimo para el DJ.
@@ -293,11 +293,11 @@ class DownloadService:
 
                 pct = int(((idx + 1) / total) * 100)
                 try:
-                    if hasattr(eel_ref, "actualizar_estado_fft"):
-                        eel_ref.actualizar_estado_fft(
+                    if hasattr(ui_ref, "actualizar_estado_fft"):
+                        ui_ref.actualizar_estado_fft(
                             pct,
                             f"[AUDITORÍA FFT] ({idx + 1}/{total}) Analizando espectro: {artista} - {nombre}..."
-                        )()
+                        )
                 except Exception:
                     pass
 
@@ -369,8 +369,8 @@ class DownloadService:
                     resultados.append(audit_data)
 
                     # Notificar a la UI en vivo por cada pista auditada
-                    if hasattr(eel_ref, "notificar_resultado_auditoria_post_descarga"):
-                        eel_ref.notificar_resultado_auditoria_post_descarga(audit_data)()
+                    if hasattr(ui_ref, "notificar_resultado_auditoria_post_descarga"):
+                        ui_ref.notificar_resultado_auditoria_post_descarga(audit_data)
 
                 except Exception as e_fft:
                     print(f"[AUDITORIA POST-DESCARGA ERROR] {e_fft}")
@@ -389,10 +389,10 @@ class DownloadService:
                 pct_fin = 100
 
             try:
-                if hasattr(eel_ref, "actualizar_estado_fft"):
-                    eel_ref.actualizar_estado_fft(pct_fin, msg_fin)()
-                if hasattr(eel_ref, "notificar_fin_auditoria_post_descarga"):
-                    eel_ref.notificar_fin_auditoria_post_descarga(resultados)()
+                if hasattr(ui_ref, "actualizar_estado_fft"):
+                    ui_ref.actualizar_estado_fft(pct_fin, msg_fin)
+                if hasattr(ui_ref, "notificar_fin_auditoria_post_descarga"):
+                    ui_ref.notificar_fin_auditoria_post_descarga(resultados)
             except Exception:
                 pass
 

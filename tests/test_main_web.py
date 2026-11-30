@@ -3,16 +3,7 @@ import os
 from unittest.mock import patch, MagicMock
 import pytest
 
-# 1. MOCK DE EEL TRANSPARENTE
-mock_eel = MagicMock()
-def mock_expose(*args, **kwargs):
-    if len(args) == 1 and callable(args[0]):
-        return args[0]
-    return lambda f: f
-mock_eel.expose = mock_expose
-sys.modules['eel'] = mock_eel
-
-# 2. MOCK DE BOTTLE TRANSPARENTE
+# 1. MOCK DE BOTTLE TRANSPARENTE
 mock_bottle = MagicMock()
 def mock_route(*args, **kwargs):
     return lambda f: f

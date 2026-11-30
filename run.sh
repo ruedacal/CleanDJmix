@@ -1,21 +1,16 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BeatWave Pro - Launcher Oficial
-# Asegura la ejecución con el entorno Python correcto (Python 3.7 con Eel)
+# BeatWave Pro - Launcher oficial (servidor local FastAPI en 127.0.0.1)
+# Usa --remote para exponer el servidor en la red local con token de sesión.
 # ==============================================================================
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-cd "$DIR"
+cd "$DIR" || exit 1
 
-echo "🎵 Iniciando BEATWAVE PRO..."
-
-# 1. Probar python3.7 (instalación oficial con Eel y mutagen)
-if command -v python3.7 >/dev/null 2>&1; then
-    exec python3.7 main_web.py "$@"
-# 2. Probar ruta de Framework oficial Python 3.7
-elif [ -f "/Library/Frameworks/Python.framework/Versions/3.7/bin/python3" ]; then
-    exec /Library/Frameworks/Python.framework/Versions/3.7/bin/python3 main_web.py "$@"
-# 3. Fallback a python3 estándar
+if command -v python3.12 >/dev/null 2>&1; then
+    exec python3.12 server_api.py "$@"
+elif [ -f "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3" ]; then
+    exec /Library/Frameworks/Python.framework/Versions/3.14/bin/python3 server_api.py "$@"
 else
-    exec python3 main_web.py "$@"
+    exec python3 server_api.py "$@"
 fi

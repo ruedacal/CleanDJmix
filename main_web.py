@@ -1,7 +1,6 @@
 import sys
 import os
 import time
-import secrets
 import uuid
 
 # Asegurar que el directorio raíz del proyecto esté en sys.path y como cwd
@@ -13,17 +12,13 @@ os.chdir(BASE_DIR)
 import subprocess
 import atexit
 import json
-import eel
 import bottle
 
+from infrastructure.ui_bridge import expose, ui
 from server.cors import aplicar_cabeceras_cors
+from server import remote
 
-# ─── SEGURIDAD: Token de sesión efímero para el modo remoto (tablet/móvil) ───
-# Si el servidor escucha en 0.0.0.0 (--remote), los endpoints de mutación
-# exigen este token como cabecera X-Session-Token o parámetro ?token=
-_REMOTE_MODE = False          # se activa con el argumento --remote al arrancar
-_SESSION_TOKEN: str = secrets.token_hex(24)   # 48 caracteres hex aleatorios
-_PORT: int = 8000
+_PORT: int = int(os.environ.get("BEATWAVE_PORT", "8000"))
 
 def _cors_localhost_only():
     """Aplica la política CORS centralizada (loopback + ALLOWED_ORIGINS + host propio)."""
@@ -73,14 +68,14 @@ def _verificar_token_remoto():
     En modo remoto verifica que la petición incluya el token de sesión.
     Devuelve None si es válido o una respuesta HTTP 403 si no lo es.
     """
-    if not _REMOTE_MODE:
+    if not remote.modo_remoto():
         return None
     token = (
         bottle.request.headers.get("X-Session-Token", "")
         or bottle.request.query.get("token", "")
         or (bottle.request.json or {}).get("token", "")
     )
-    if not secrets.compare_digest(token, _SESSION_TOKEN):
+    if not remote.token_valido(token):
         bottle.response.status = 403
         return {"status": "error", "msg": "Token de sesión inválido o ausente."}
 
@@ -149,7 +144,6 @@ def compilar_frontend_si_necesario():
 
 compilar_frontend_si_necesario()
 
-eel.init("web")
 
 audio_playback_svc = AudioPlaybackService()
 audit_svc = AuditService()
@@ -309,7 +303,7 @@ def _emitir_log_ui(mensaje: str):
     clean = str(mensaje).encode('utf-8', 'ignore').decode('utf-8', 'ignore')
     print(f"[CleanDJmix PRO] {clean}")
     try:
-        eel.log_to_console(clean)
+        ui.log_to_console(clean)
     except Exception:
         pass
 
@@ -329,56 +323,41 @@ def _emitir_progreso_batch(pct: int, msg: str):
         _GLOBAL_BATCH_PROGRESS["ts"] = time.time()
 
         try:
-            if hasattr(eel, "actualizar_progreso_batch"):
-                eel.actualizar_progreso_batch(int(pct), clean_msg)
-            elif hasattr(eel, "_import_js_function"):
-                fn = eel._import_js_function("actualizar_progreso_batch")
-                if fn:
-                    fn(int(pct), clean_msg)
-            elif hasattr(eel, "_js_call"):
-                eel._js_call("actualizar_progreso_batch", (int(pct), clean_msg))
+            ui.actualizar_progreso_batch(int(pct), clean_msg)
         except Exception:
             pass
 
-        # Ceder cooperativamente el control al bucle Gevent para transmitir WebSocket y servir HTTP /api/audit/progress
-        try:
-            import gevent
-            gevent.sleep(0.002)
-        except Exception:
-            try:
-                eel.sleep(0.002)
-            except Exception:
-                time.sleep(0.002)
+        time.sleep(0.002)
     except Exception as e:
         print(f"[PROGRESS ERROR] {e}")
 
-@eel.expose
+@expose
 def reproducir_pista_mac(nombre_archivo):
     return audio_playback_svc.reproducir_mac(nombre_archivo)
 
-@eel.expose
+@expose
 def detener_audio_mac():
     return audio_playback_svc.detener_mac()
 
-@eel.expose
+@expose
 def cue_audio_mac(nombre_archivo=""):
     return audio_playback_svc.cue_mac(nombre_archivo)
 
 atexit.register(lambda: audio_playback_svc.detener_mac())
 
-@eel.expose
+@expose
 def seleccionar_directorio(prompt="Selecciona tu carpeta de música DJ (FLAC, MP3, WAV):"):
     return audit_svc.seleccionar_directorio(prompt)
 
-@eel.expose
+@expose
 def crear_biblioteca_en_disco(nombre_biblioteca, estructura_carpetas, destino_dir):
     return export_svc.crear_biblioteca_en_disco(nombre_biblioteca, estructura_carpetas, destino_dir)
 
-@eel.expose
+@expose
 def listar_subcarpetas_sistema(ruta_base=""):
     return audit_svc.listar_subcarpetas_sistema(ruta_base)
 
-@eel.expose
+@expose
 def cargar_metadatos_directorio(ruta_directorio):
     if isinstance(ruta_directorio, (list, tuple)) and len(ruta_directorio) > 0:
         dir_base = os.path.dirname(ruta_directorio[0])
@@ -509,7 +488,7 @@ def api_audit_progress():
     bottle.response.content_type = 'application/json'
     return json.dumps(_GLOBAL_BATCH_PROGRESS)
 
-@eel.expose
+@expose
 def iniciar_auditoria(ruta_directorio, opts=None):
     if isinstance(ruta_directorio, (list, tuple)) and len(ruta_directorio) > 0:
         dir_base = os.path.dirname(ruta_directorio[0])
@@ -520,7 +499,7 @@ def iniciar_auditoria(ruta_directorio, opts=None):
         _registrar_directorio_autorizado(ruta_directorio)
     return audit_svc.iniciar_auditoria(ruta_directorio, _emitir_log_ui, _emitir_progreso_batch, opts=opts)
 
-@eel.expose
+@expose
 def ejecutar_auditoria_lote(ruta_directorio, opts=None):
     if isinstance(ruta_directorio, (list, tuple)) and len(ruta_directorio) > 0:
         audio_playback_svc.establecer_directorio(os.path.dirname(ruta_directorio[0]))
@@ -528,30 +507,30 @@ def ejecutar_auditoria_lote(ruta_directorio, opts=None):
         audio_playback_svc.establecer_directorio(ruta_directorio)
     return audit_svc.iniciar_auditoria(ruta_directorio, _emitir_log_ui, _emitir_progreso_batch, opts=opts)
 
-@eel.expose
+@expose
 def analizar_espectro_fft(filepath, spotify_id=None):
     return audit_svc.analizar_espectro_fft(filepath, spotify_id)
 
-@eel.expose
+@expose
 def calcular_trim_downbeat_track(filepath, track_id=None):
     return audit_svc.analizar_trim_downbeat(filepath, track_id)
 
-@eel.expose
+@expose
 def calcular_comparativa_hot_cues(filepath, track_id=None):
     """Calcula las dos variantes (Estándar Performance vs Acústico) para visualización comparativa simultánea."""
     return audit_svc.calcular_comparativa_hot_cues(filepath, track_id)
 
-@eel.expose
+@expose
 def guardar_modo_hot_cues(filepath, modo="estandar", cues=None, track_data=None):
     """Guarda físicamente en disco la versión de Hot Cues seleccionada por el usuario."""
     return audit_svc.guardar_modo_hot_cues(filepath, modo=modo, cues=cues, track_data=track_data)
 
-@eel.expose
+@expose
 def detectar_bpm_tonalidad_local(filepath):
     """Calcula BPM y escala Camelot localmente vía Librosa/FFT (100% offline)."""
     return audit_svc.detectar_bpm_tonalidad_librosa(filepath)
 
-@eel.expose
+@expose
 def calcular_hot_cues_fraseo(duration_ms, bpm, downbeat_ms=0):
     from infrastructure.audio_processor import AudioProcessorService
     return AudioProcessorService.calcular_8_hot_cues_fraseo(
@@ -560,30 +539,30 @@ def calcular_hot_cues_fraseo(duration_ms, bpm, downbeat_ms=0):
         downbeat_ms=int(downbeat_ms) if downbeat_ms else 0
     )
 
-@eel.expose
+@expose
 def exportar_auditoria_xls(tracks, destino_dir="/Users/admin/Music/mi musica"):
     return export_svc.exportar_tracks_xls(tracks, destino_dir)
 
-@eel.expose
+@expose
 def inyectar_lote_metadatos(tracks):
     return audit_svc.inyectar_lote_metadatos(tracks, _emitir_progreso_batch)
 
-@eel.expose
+@expose
 def inyectar_caratulas_lote(tracks):
     return audit_svc.inyectar_caratulas_lote(tracks, _emitir_progreso_batch)
 
-@eel.expose
+@expose
 def detectar_duplicados_biblioteca(tracks=None, proteger_versiones_hermanas=True):
     if not tracks:
         res_dir = audit_svc.cargar_metadatos_directorio(audit_svc.directorio_actual)
         tracks = res_dir.get("tracks", [])
     return audit_svc.detectar_duplicados_biblioteca(tracks, proteger_versiones_hermanas=proteger_versiones_hermanas)
 
-@eel.expose
+@expose
 def eliminar_pistas_duplicadas(paths):
     return audit_svc.eliminar_pistas_duplicadas(paths)
 
-@eel.expose
+@expose
 def eliminar_pistas_disco(paths, permanente=False):
     """Elimina pistas físicas del disco o las traslada a la Papelera de reciclaje."""
     return audit_svc.eliminar_pistas_disco(paths, permanente=permanente)
@@ -602,7 +581,7 @@ def api_eliminar_pistas_disco():
     permanente = bool(data.get("permanente", False))
     return audit_svc.eliminar_pistas_disco(paths, permanente=permanente)
 
-@eel.expose
+@expose
 def guardar_cambios_track(track):
     if not track or not isinstance(track, dict):
         return {"status": "error", "msg": "Datos inválidos"}
@@ -621,48 +600,48 @@ def guardar_cambios_track(track):
         print(f"[ERROR GUARDAR TRACK] {e}")
         return {"status": "error", "msg": str(e)}
 
-@eel.expose
+@expose
 def analizar_url_spotify(spotify_url):
     return media_svc.analizar_catalogo_spotify(spotify_url)
 
-@eel.expose
+@expose
 def descargar_track_spotify_flac(meta, dest=None, eliminar_originales=False):
-    return download_svc.ejecutar_lote_descarga([meta], "flac", dest or "", audit_svc, eel, eliminar_originales=eliminar_originales)
+    return download_svc.ejecutar_lote_descarga([meta], "flac", dest or "", audit_svc, ui, eliminar_originales=eliminar_originales)
 
-@eel.expose
+@expose
 def enriquecer_pista_local(ruta):
     return {"status": "ok", "ruta": ruta}
 
-@eel.expose
+@expose
 def analizar_catalogo_spotify(spotify_url):
     return media_svc.analizar_catalogo_spotify(spotify_url)
 
-@eel.expose
+@expose
 def resolver_stream_preescucha(titulo, artista):
     return media_svc.resolver_stream_preescucha(titulo, artista)
 
-@eel.expose
+@expose
 def detener_preescucha():
     return audio_playback_svc.detener_mac()
 
-@eel.expose
+@expose
 def log_to_console(msg):
     print(f"[UI] {msg}")
 
-@eel.expose
+@expose
 def identificar_archivo_shazam(filepath, motor="hybrid", audd_token=""):
     return shazam_svc.reconocer_archivo(filepath, motor=motor, audd_token=audd_token)
 
-@eel.expose
+@expose
 def identificar_audio_base64(b64_data, motor="hybrid", audd_token="", filename=""):
     return shazam_svc.reconocer_base64(b64_data, motor=motor, audd_token=audd_token, filename=filename)
 
-@eel.expose
+@expose
 def grabar_microfono_shazam(duration_sec=7, motor="hybrid", audd_token=""):
     """Graba directamente desde el hardware de sonido del sistema mediante FFmpeg y reconoce la pista."""
     return shazam_svc.grabar_microfono_sistema(duration_sec=duration_sec, motor=motor, audd_token=audd_token)
 
-@eel.expose
+@expose
 def regenerar_mood_y_comentario(track, lang="es"):
     from services.mood_intelligence_service import MoodIntelligenceService
     if not track or not isinstance(track, dict):
@@ -787,7 +766,7 @@ def api_sanitizar_metadatos():
     guardar = bool(data.get('guardar_en_disco', False))
     return sanitizar_metadatos_pistas(tracks, guardar)
 
-@eel.expose
+@expose
 def sanitizar_metadatos_pistas(tracks, guardar_en_disco=False):
     """Higieniza masivamente títulos, artistas y versiones eliminando spam promocional y estandarizando feats."""
     if not tracks or not isinstance(tracks, list):
@@ -846,7 +825,7 @@ def api_buscar_reemplazos_spotify():
         print(f"[API BUSCAR REEMPLAZOS ERROR] {e}")
         return {"status": "error", "msg": str(e), "tracks": []}
 
-@eel.expose
+@expose
 def buscar_reemplazos_spotify_batch(tracks):
     """Busca en paralelo versiones oficiales HD en Spotify/Deezer/iTunes para una lista de pistas de baja calidad o FLAC fake."""
     try:
@@ -857,7 +836,7 @@ def buscar_reemplazos_spotify_batch(tracks):
         print(f"[EEL BUSCAR REEMPLAZOS ERROR] {e}")
         return {"status": "error", "msg": str(e), "tracks": []}
 
-@eel.expose
+@expose
 def buscar_candidatos_manuales_spotify(query, pista_origen=None):
     """Búsqueda manual de versiones alternativas en Spotify/Apple Music con validación de coincidencia."""
     return media_svc.buscar_candidatos_manuales_spotify(query, pista_origen=pista_origen)
@@ -876,7 +855,7 @@ def api_buscar_candidatos_manuales_spotify():
     pista_origen = data.get('pista_origen', None)
     return media_svc.buscar_candidatos_manuales_spotify(query, pista_origen=pista_origen)
 
-@eel.expose
+@expose
 def cancelar_procesos_activos():
     audit_svc.cancelar_proceso()
     download_svc.cancelar_descarga()
@@ -888,21 +867,21 @@ def cancelar_procesos_activos():
     print("[SERVER] Cancelación solicitada y ejecutada vía Eel cancelar_procesos_activos")
     return {"status": "ok", "msg": "Procesos cancelados"}
 
-@eel.expose
+@expose
 def pausar_auditoria():
     audit_svc.pausar_proceso()
     return {"status": "ok", "msg": "Auditoría en pausa"}
 
-@eel.expose
+@expose
 def reanudar_auditoria():
     audit_svc.reanudar_proceso()
     return {"status": "ok", "msg": "Auditoría reanudada"}
 
-@eel.expose
+@expose
 def seleccionar_directorio_descarga():
     return download_svc.seleccionar_directorio_descarga()
 
-@eel.expose
+@expose
 def obtener_directorio_descarga_actual():
     return download_svc.obtener_directorio_actual()
 
@@ -917,7 +896,7 @@ def api_descargar_spotify():
         formato = data.get('formato', 'flac')
         custom_dir = data.get('custom_dir', '')
         eliminar_originales = bool(data.get('eliminar_originales', False) or data.get('delete_originals', False))
-        res = download_svc.ejecutar_lote_descarga(tracks, formato, custom_dir, audit_svc, eel, eliminar_originales=eliminar_originales)
+        res = download_svc.ejecutar_lote_descarga(tracks, formato, custom_dir, audit_svc, ui, eliminar_originales=eliminar_originales)
         return res or {"status": "ok", "msg": f"Descarga iniciada para {len(tracks)} pistas"}
     except Exception as e:
         return {"status": "error", "msg": str(e)}
@@ -930,7 +909,7 @@ def api_auditar_descargas_fft():
     try:
         data = bottle.request.json or {}
         tracks = data.get('tracks', [])
-        res = download_svc.ejecutar_auditoria_descargas_fft(tracks, audit_svc, eel)
+        res = download_svc.ejecutar_auditoria_descargas_fft(tracks, audit_svc, ui)
         return res or {"status": "ok", "msg": f"Auditoría iniciada para {len(tracks)} pistas"}
     except Exception as e:
         return {"status": "error", "msg": str(e)}
@@ -976,15 +955,15 @@ def api_resolver_stream_preescucha():
         artista = bottle.request.json.get('artista') or bottle.request.json.get('artist', '')
     return media_svc.resolver_stream_preescucha(titulo, artista)
 
-@eel.expose
+@expose
 def descargar_pistas_spotify_seleccionadas(tracks_to_download, formato="flac", custom_dir="", eliminar_originales=False):
-    return download_svc.ejecutar_lote_descarga(tracks_to_download, formato, custom_dir, audit_svc, eel, eliminar_originales=eliminar_originales)
+    return download_svc.ejecutar_lote_descarga(tracks_to_download, formato, custom_dir, audit_svc, ui, eliminar_originales=eliminar_originales)
 
-@eel.expose
+@expose
 def auditar_descargas_fft(tracks_to_audit):
-    return download_svc.ejecutar_auditoria_descargas_fft(tracks_to_audit, audit_svc, eel)
+    return download_svc.ejecutar_auditoria_descargas_fft(tracks_to_audit, audit_svc, ui)
 
-@eel.expose
+@expose
 def buscar_temas_taxonomia(query="", ambito="all", ruta_local="/Users/admin/Music/mi musica", limite=25):
     return taxonomy_svc.buscar_temas_unificado(
         query=query,
@@ -993,11 +972,11 @@ def buscar_temas_taxonomia(query="", ambito="all", ruta_local="/Users/admin/Musi
         limite=limite
     )
 
-@eel.expose
+@expose
 def obtener_taxonomia_dj():
     return taxonomy_svc.obtener_arbol_taxonomia()
 
-@eel.expose
+@expose
 def organizar_pista_en_crate(track, ruta_base="/Users/admin/Music/mi musica", modo="copy"):
     if not track or not isinstance(track, dict):
         return {"status": "error", "msg": "Pista inválida"}
@@ -1032,7 +1011,7 @@ def organizar_pista_en_crate(track, ruta_base="/Users/admin/Music/mi musica", mo
     )
     return {"status": "ok" if res.get("estado") == "OK" else "error", "res": res}
 
-@eel.expose
+@expose
 def organizar_lote_en_crates(tracks, ruta_base="/Users/admin/Music/mi musica", modo="copy"):
     return taxonomy_svc.organizar_lote(
         tracks=tracks,
@@ -1041,19 +1020,19 @@ def organizar_lote_en_crates(tracks, ruta_base="/Users/admin/Music/mi musica", m
         progreso_cb=_emitir_progreso_batch
     )
 
-@eel.expose
+@expose
 def exportar_serato_crates(tracks, destino_serato_dir=None):
     return export_svc.exportar_serato_crates(tracks, destino_serato_dir)
 
-@eel.expose
+@expose
 def exportar_rekordbox_xml(tracks, destino_dir="/Users/admin/Music/mi musica", nombre_archivo="rekordbox.xml"):
     return export_svc.exportar_rekordbox_xml(tracks, destino_dir, nombre_archivo, incluir_memory_cues=True)
 
-@eel.expose
+@expose
 def exportar_traktor_nml(tracks, destino_dir="/Users/admin/Music/mi musica"):
     return export_svc.exportar_traktor_nml(tracks, destino_dir)
 
-@eel.expose
+@expose
 def sincronizar_pasaporte_universal(tracks, destino_dir="/Users/admin/Music/mi musica"):
     return export_svc.sincronizar_pasaporte_universal(tracks, destino_dir)
 
@@ -1067,11 +1046,11 @@ def api_sincronizar_pasaporte_universal():
     destino_dir = data.get("destino_dir", "/Users/admin/Music/mi musica")
     return json.dumps(export_svc.sincronizar_pasaporte_universal(tracks, destino_dir))
 
-@eel.expose
+@expose
 def exportar_set_m3u(tracks, nombre_set="BeatWave_DJ_Set", destino_dir="/Users/admin/Music/mi musica"):
     return export_svc.exportar_set_m3u(tracks, destino_dir, nombre_set)
 
-@eel.expose
+@expose
 def seleccionar_carpeta_para_set(ruta_override=None):
     """Permite seleccionar una carpeta completa y cargar sus pistas directamente para Sets/SetBuilder."""
     try:
@@ -1115,7 +1094,7 @@ def api_setbuilder_load_folder():
     tracks_list = res_dir.get("tracks", []) if isinstance(res_dir, dict) else res_dir
     return {"status": "ok", "path": path, "tracks": _sanitize_for_json(tracks_list)}
 
-@eel.expose
+@expose
 def generar_grafo_playlist(set_tracks, library_tracks=None):
     """Genera la estructura DAG para Graph Playlists (DJOID Graph)."""
     return session_advisor_svc.generar_grafo_playlist(set_tracks, library_tracks)
@@ -1130,7 +1109,7 @@ def api_session_graph():
     library_tracks = data.get("library_tracks", [])
     return session_advisor_svc.generar_grafo_playlist(set_tracks, library_tracks)
 
-@eel.expose
+@expose
 def auditar_calidad_sesion_ai(set_tracks, library_tracks=None, user_gemini_key=""):
     """Audita el flujo armónico/energético de la sesión y consulta Gemini AI."""
     return session_advisor_svc.auditar_calidad_sesion(set_tracks, library_tracks, user_gemini_key)
@@ -1157,7 +1136,7 @@ def api_exportar_set_m3u():
     destino_dir = data.get("destino_dir", "/Users/admin/Music/mi musica")
     return export_svc.exportar_set_m3u(tracks, destino_dir, nombre_set)
 
-@eel.expose
+@expose
 def exportar_reporte_descargas_xls(report_data, destino_dir="/Users/admin/Music/mi musica"):
     return export_svc.exportar_reporte_descargas_xls(report_data, destino_dir)
 
@@ -1171,7 +1150,7 @@ def api_descargar_reporte_xls():
     destino = data.get("destino_dir", "/Users/admin/Music/mi musica")
     return export_svc.exportar_reporte_descargas_xls(report_data, destino)
 
-@eel.expose
+@expose
 def exportar_apuntes_shazam(tracks, formato="xls", destino_dir="/Users/admin/Music/mi musica"):
     try:
         import datetime
@@ -1246,15 +1225,15 @@ def exportar_apuntes_shazam(tracks, formato="xls", destino_dir="/Users/admin/Mus
 # MÓDULOS DE TENDENCIAS Y CONOCIMIENTO (API & EEL)
 # =========================================================================
 
-@eel.expose
+@expose
 def obtener_tendencias_web():
     return trends_service.obtener_tendencias()
 
-@eel.expose
+@expose
 def ejecutar_crawler_tendencias():
     return trends_service.ejecutar_crawler(forzar=True)
 
-@eel.expose
+@expose
 def obtener_recursos_conocimiento():
     return knowledge_service.obtener_recursos()
 
@@ -1536,11 +1515,11 @@ def route_copilot_page():
     root_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
     return bottle.static_file("copilot.html", root=root_dir)
 
-@eel.expose
+@expose
 def eel_copilot_get_state():
     return copilot_service.get_live_state()
 
-@eel.expose
+@expose
 def eel_copilot_get_platforms():
     return {
         "platform_mode": copilot_service.platform_mode,
@@ -1548,16 +1527,16 @@ def eel_copilot_get_platforms():
         "platforms": copilot_service.get_available_platforms()
     }
 
-@eel.expose
+@expose
 def eel_copilot_set_platform(platform):
     return copilot_service.set_platform(platform)
 
-@eel.expose
+@expose
 def eel_copilot_toggle_simulation():
     copilot_service.simulation_mode = not copilot_service.simulation_mode
     return copilot_service.get_live_state()
 
-@eel.expose
+@expose
 def eel_copilot_get_info():
     ip = copilot_service.get_local_ip()
     return {
@@ -1570,75 +1549,7 @@ def eel_copilot_get_info():
         "simulation_mode": copilot_service.simulation_mode
     }
 
-if __name__ == "__main__":
-    import socket
-
-    def _is_port_in_use(port_num, host_ip="127.0.0.1"):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.settimeout(0.3)
-            return s.connect_ex((host_ip, port_num)) == 0
-
-    # ── Soporte de puerto configurable o auto-detección si 8000 está ocupado ──
-    custom_port = None
-    for i, arg in enumerate(sys.argv):
-        if arg == "--port" and i + 1 < len(sys.argv):
-            try:
-                custom_port = int(sys.argv[i + 1])
-            except ValueError:
-                pass
-        elif arg.startswith("--port="):
-            try:
-                custom_port = int(arg.split("=", 1)[1])
-            except ValueError:
-                pass
-
-    if custom_port:
-        _PORT = custom_port
-    else:
-        while _is_port_in_use(_PORT):
-            print(f"[BEATWAVE PRO] ℹ️ Puerto {_PORT} en uso por otra instancia. Probando puerto siguiente...")
-            _PORT += 1
-
-    # ── Modo de red: por defecto solo localhost; --remote habilita LAN con token ──
-    if "--remote" in sys.argv:
-        _REMOTE_MODE = True
-        _host = "0.0.0.0"
-        print(f"\n[BEATWAVE PRO] ⚠️  Modo REMOTO activado.")
-        print(f"[BEATWAVE PRO] 🔑 Token de sesión (cópialo al dispositivo remoto):")
-        print(f"               {_SESSION_TOKEN}\n")
-    else:
-        _REMOTE_MODE = False
-        _host = "127.0.0.1"
-
-    print(f"[BEATWAVE PRO] 🚀 Iniciando servidor en http://{_host}:{_PORT}...")
-
-    try:
-        try:
-            cmd = "system_profiler SPDisplaysDataType | grep Resolution"
-            res_line = subprocess.check_output(cmd, shell=True).decode()
-            parts = res_line.strip().split()
-            w, h = int(parts[1]), int(parts[3])
-        except Exception:
-            w, h = 1920, 1080
-
-        eel.start(
-            "index.html",
-            host=_host,
-            mode="chrome",
-            size=(w, h),
-            position=(0, 0),
-            close_callback=lambda page, sockets: None,
-            cmdline_args=[
-                "--start-maximized",
-                "--no-first-run",
-                "--disable-default-apps"
-            ],
-            port=_PORT
-        )
-    except (SystemExit, KeyboardInterrupt):
-        print("\n[CleanDJmix PRO] Servidor detenido.")
-
-@eel.expose
+@expose
 def clasificar_genero_pista(filepath, bpm=0.0):
     return GenreClassifierDSP.classify_track(filepath, known_bpm=float(bpm or 0.0))
 

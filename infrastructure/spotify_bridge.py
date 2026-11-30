@@ -1,7 +1,8 @@
 # infrastructure/spotify_bridge.py
 from infrastructure.flac_engine import FlacEngineService
+from infrastructure.ui_bridge import expose
 
-@eel.expose
+@expose
 def py_descargar_track_flac(spotify_track_id, ruta_destino_carpeta):
     """
     1. Obtiene metadatos e ISRC mediante Spotipy Web API.

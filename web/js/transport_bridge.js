@@ -1,7 +1,7 @@
 /**
  * BEATWAVE PRO - Universal Transport Bridge
  * Transparent RPC abstraction layer:
- * - Detects environment: Native Eel Desktop vs. FastAPI REST/WebSocket vs. Cloud vs. Tauri
+ * - Detects environment: Escritorio local vs. FastAPI REST/WebSocket vs. Cloud vs. Tauri
  * - Proxies window.eel calls to FastAPI /api/rpc/<funcName> with Promise semantics: window.eel.func(args)()
  * - Bridges real-time progress callbacks via WebSocket /ws/telemetry
  */

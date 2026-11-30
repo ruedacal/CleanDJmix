@@ -234,7 +234,7 @@ def create_pdf_report(output_filename="CleanDJmix_PRO_Manual_Funcional_y_Tecnico
     # Ficha Técnica
     meta_table_data = [
         [Paragraph("<b>Entorno Operativo:</b>", style_table_cell), Paragraph("macOS Apple Silicon & Linux x64", style_table_cell), Paragraph("<b>Frontend:</b>", style_table_cell), Paragraph("React 18, Tailwind CSS, Web Audio DSP", style_table_cell)],
-        [Paragraph("<b>Backend Engine:</b>", style_table_cell), Paragraph("FastAPI, Python 3.7+ Asyncio, Eel", style_table_cell), Paragraph("<b>DSP / Audio:</b>", style_table_cell), Paragraph("FFmpeg, Mutagen, WebAudio Biquad EQ", style_table_cell)],
+        [Paragraph("<b>Backend Engine:</b>", style_table_cell), Paragraph("FastAPI, Python 3.12 Asyncio, WebSocket RPC", style_table_cell), Paragraph("<b>DSP / Audio:</b>", style_table_cell), Paragraph("FFmpeg, Mutagen, WebAudio Biquad EQ", style_table_cell)],
         [Paragraph("<b>Compatibilidad DJ:</b>", style_table_cell), Paragraph("Serato DJ Pro (GEOB) & Rekordbox (DJMD)", style_table_cell), Paragraph("<b>Pruebas Suite:</b>", style_table_cell), Paragraph("117 / 117 tests superados (100% OK)", style_table_cell)],
         [Paragraph("<b>Fecha Publicación:</b>", style_table_cell), Paragraph(datetime.now().strftime("%d de %B de %Y"), style_table_cell), Paragraph("<b>Estado Release:</b>", style_table_cell), Paragraph("PRO Production-Ready (Branch limpia)", style_table_cell)]
     ]
@@ -309,7 +309,7 @@ def create_pdf_report(output_filename="CleanDJmix_PRO_Manual_Funcional_y_Tecnico
         [
             Paragraph("<b>Servidor Web & API</b><br/><code>main_web.py</code>", style_table_cell),
             Paragraph("<code>/main_web.py</code>", style_code),
-            Paragraph("FastAPI, endpoints REST, Server-Sent Events, exposición de funciones Eel y routing de peticiones.", style_table_cell)
+            Paragraph("FastAPI, endpoints REST, Server-Sent Events, exposición de funciones RPC y routing de peticiones.", style_table_cell)
         ],
         [
             Paragraph("<b>Frontend SPA React</b><br/><code>app.jsx</code>", style_table_cell),

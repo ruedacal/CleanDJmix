@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# BeatWave Pro - High-Performance FastAPI Launcher
-# Zero Cloud Audio Ingestion • Native Local Processing • WebSocket Telemetry
+# BeatWave Pro - Lanzador FastAPI (127.0.0.1 por defecto; --remote para LAN)
 # ==============================================================================
 
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-cd "$DIR"
+cd "$DIR" || exit 1
 
 echo "⚡ Arrancando BEATWAVE PRO (FastAPI + ASGI + WebSocket Engine)..."
 
-# Seleccionar interprete con FastAPI y Uvicorn
-if command -v python3.7 >/dev/null 2>&1; then
-    exec python3.7 -m uvicorn server_api:app --host 0.0.0.0 --port 8000 --log-level info "$@"
+if command -v python3.12 >/dev/null 2>&1; then
+    exec python3.12 server_api.py "$@"
 elif [ -f "/Library/Frameworks/Python.framework/Versions/3.14/bin/python3" ]; then
-    exec /Library/Frameworks/Python.framework/Versions/3.14/bin/python3 -m uvicorn server_api:app --host 0.0.0.0 --port 8000 --log-level info "$@"
+    exec /Library/Frameworks/Python.framework/Versions/3.14/bin/python3 server_api.py "$@"
 else
-    exec python3 -m uvicorn server_api:app --host 0.0.0.0 --port 8000 --log-level info "$@"
+    exec python3 server_api.py "$@"
 fi

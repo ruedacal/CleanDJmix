@@ -47,7 +47,7 @@ class DummyAudioService:
                 }
             }
 
-class DummyEel:
+class DummyUI:
     def __init__(self):
         self.fft_updates = []
         self.audit_results = []
@@ -68,7 +68,7 @@ class DummyEel:
 def test_ejecutar_auditoria_descargas_fft(tmp_path):
     dl_svc = DownloadService()
     audio_svc = DummyAudioService()
-    eel_ref = DummyEel()
+    ui_ref = DummyUI()
 
     # Create dummy files
     f_real = tmp_path / "Artist - RealTrack.flac"
@@ -93,18 +93,18 @@ def test_ejecutar_auditoria_descargas_fft(tmp_path):
         }
     ]
 
-    res = dl_svc.ejecutar_auditoria_descargas_fft(tracks, audio_svc, eel_ref)
+    res = dl_svc.ejecutar_auditoria_descargas_fft(tracks, audio_svc, ui_ref)
     assert res.get("status") == "iniciado"
 
     import time
     for _ in range(30):
-        if len(eel_ref.finished) > 0:
+        if len(ui_ref.finished) > 0:
             break
         time.sleep(0.1)
 
-    assert len(eel_ref.audit_results) == 2
-    res_real = [r for r in eel_ref.audit_results if r["id"] == "trk_1"][0]
-    res_fake = [r for r in eel_ref.audit_results if r["id"] == "trk_2"][0]
+    assert len(ui_ref.audit_results) == 2
+    res_real = [r for r in ui_ref.audit_results if r["id"] == "trk_1"][0]
+    res_fake = [r for r in ui_ref.audit_results if r["id"] == "trk_2"][0]
 
     # Verification: Real track gets optimal advice
     assert res_real["es_fake"] is False

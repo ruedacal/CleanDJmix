@@ -2,8 +2,8 @@
 Servidor de desarrollo web sin dependencias externas (solo librería estándar).
 
 Sirve la carpeta `web/` igual que en el despliegue de Vercel, sin necesitar
-Eel, Bottle ni el backend de audio de escritorio. Las funciones de escritorio
-(eel.*) quedan desactivadas y la interfaz funciona en modo web.
+Bottle ni el backend de audio de escritorio. Las funciones de escritorio
+quedan desactivadas y la interfaz funciona en modo web.
 
 La versión de escritorio sigue disponible con: npm run desktop
 """
@@ -24,14 +24,6 @@ class WebHandler(http.server.SimpleHTTPRequestHandler):
         if path == "/":
             entry = "studio.html" if os.path.exists(os.path.join(WEB_DIR, "studio.html")) else "index.html"
             self.path = "/" + entry
-        elif path == "/eel.js":
-            body = b"/* Modo web: Eel no disponible */\n"
-            self.send_response(200)
-            self.send_header("Content-Type", "application/javascript")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
         elif path == "/api/health":
             body = b'{"status": "ok", "app": "BEATWAVE PRO", "runtime": "web-dev"}'
             self.send_response(200)

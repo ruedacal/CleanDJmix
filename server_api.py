@@ -48,11 +48,17 @@ from routers.copilot import router as copilot_router
 app.include_router(copilot_router)
 
 from routers import include_all as incluir_routers_legacy
+from infrastructure import ui_bridge
+from server.remote import ExigirTokenRemoto, activar_modo_remoto, token_sesion
+from a2wsgi import WSGIMiddleware
+import bottle
+from starlette.routing import Route
 from server.cors import origenes_permitidos_por_entorno
 incluir_routers_legacy(app)
 
 # Clientes nativos (Tauri, Capacitor) y localhost; la web servida por este mismo
 # host es same-origin. Orígenes adicionales vía ALLOWED_ORIGINS.
+app.add_middleware(ExigirTokenRemoto)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=sorted(origenes_permitidos_por_entorno()),
@@ -128,19 +134,8 @@ class SyncPushPayload(BaseModel):
     tracks_metadata: Optional[Dict[str, Any]] = {}
 
 
-# Lazy loading de registro RPC para compatibilidad con módulos no modificados
 _main_web_module = None
 _main_event_loop = None
-
-
-def _get_rpc_registry(mw: Any) -> Dict[str, Any]:
-    if not mw:
-        return {}
-    if hasattr(mw, "_RPC_REGISTRY") and isinstance(mw._RPC_REGISTRY, dict):
-        return mw._RPC_REGISTRY
-    if hasattr(mw, "eel") and hasattr(mw.eel, "_exposed_functions"):
-        return mw.eel._exposed_functions
-    return {}
 
 
 def get_main_web():
@@ -149,31 +144,20 @@ def get_main_web():
         try:
             import main_web
             _main_web_module = main_web
-
-            # Enganchar emisor de progreso hacia el WebSocket de telemetría
-            def _ws_actualizar_progreso(pct, msg=""):
-                try:
-                    payload = {
-                        "type": "rpc_callback",
-                        "name": "actualizar_progreso_batch",
-                        "args": [int(pct), str(msg)]
-                    }
-                    if _main_event_loop and _main_event_loop.is_running():
-                        asyncio.run_coroutine_threadsafe(telemetry.broadcast(payload), _main_event_loop)
-                except Exception:
-                    pass
-
-            if hasattr(_main_web_module, "set_progress_emitter"):
-                _main_web_module.set_progress_emitter(_ws_actualizar_progreso)
-            elif hasattr(_main_web_module, "eel"):
-                _main_web_module.eel.actualizar_progreso_batch = _ws_actualizar_progreso
-
-            reg = _get_rpc_registry(_main_web_module)
-            print(f"[FastAPI Engine] Enlazadas {len(reg)} funciones RPC locales.")
+            print(f"[FastAPI Engine] Enlazadas {len(ui_bridge.registro())} funciones RPC locales.")
         except Exception as e:
             print(f"[FastAPI Engine] Error importando main_web: {e}")
             _main_web_module = None
     return _main_web_module if _main_web_module else None
+
+
+def _emitir_a_interfaz(nombre: str, args: tuple) -> None:
+    if _main_event_loop and _main_event_loop.is_running():
+        payload = {"type": "rpc_callback", "name": nombre, "args": list(args)}
+        asyncio.run_coroutine_threadsafe(telemetry.broadcast(payload), _main_event_loop)
+
+
+ui_bridge.fijar_emisor(_emitir_a_interfaz)
 
 
 @app.on_event("startup")
@@ -200,8 +184,8 @@ async def on_startup():
 
 @app.get("/api/health")
 async def health():
-    mw = get_main_web()
-    exposed_count = len(_get_rpc_registry(mw))
+    get_main_web()
+    exposed_count = len(ui_bridge.registro())
     return {
         "status": "ok",
         "app": "BEATWAVE PRO",
@@ -238,39 +222,6 @@ async def sync_pull():
 async def sync_status():
     """Estado y métricas de sincronización ultraligera sin transferencia de audio."""
     return CloudSyncService.get_sync_status()
-
-
-@app.get("/eel.js")
-async def serve_eel_shim():
-    """Shim de compatibilidad REST para vistas legacy no modificadas (enruta sobre /api/rpc sin Eel)."""
-    js_content = """/* BeatWave PRO Omnichannel RPC Compatibility Proxy */
-window.eel = new Proxy(window.eel || {}, {
-    get(target, prop) {
-        if (typeof prop === 'string' && prop in target) {
-            return target[prop];
-        }
-        return function(...args) {
-            return async function(cb) {
-                try {
-                    const resp = await fetch('/api/rpc/' + encodeURIComponent(prop), {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ args: args })
-                    });
-                    const json = await resp.json();
-                    const res = json.result !== undefined ? json.result : json;
-                    if (typeof cb === 'function') cb(res);
-                    return res;
-                } catch (e) {
-                    console.error('[Omnichannel RPC Proxy Error] ' + prop + ':', e);
-                    if (typeof cb === 'function') cb(null);
-                    return null;
-                }
-            };
-        };
-    }
-});"""
-    return Response(content=js_content, media_type="application/javascript")
 
 
 @app.api_route("/api/listar_subcarpetas", methods=["GET", "POST", "OPTIONS"])
@@ -311,8 +262,8 @@ async def api_seleccionar_directorio_fastapi():
 @app.post("/api/rpc/{method_name}")
 async def handle_rpc(method_name: str, payload: RpcPayload):
     """Enrutador RPC universal sobre HTTP para todas las operaciones de audio, carpetas y auditoría."""
-    mw = get_main_web()
-    registry = _get_rpc_registry(mw)
+    get_main_web()
+    registry = ui_bridge.registro()
     if not registry:
         raise HTTPException(status_code=503, detail="Motor de audio local inicializando...")
 
@@ -1354,7 +1305,7 @@ async def api_descargar_spotify(request: Request):
     res = await loop.run_in_executor(
         None,
         lambda: mw.download_svc.ejecutar_lote_descarga(
-            tracks, formato, custom_dir, mw.audit_svc, getattr(mw, "eel", None),
+            tracks, formato, custom_dir, mw.audit_svc, ui_bridge.ui,
             eliminar_originales=eliminar_originales
         )
     )
@@ -1369,7 +1320,7 @@ async def api_auditar_descargas_fft(request: Request):
     loop = asyncio.get_running_loop()
     res = await loop.run_in_executor(
         None,
-        lambda: mw.download_svc.ejecutar_auditoria_descargas_fft(tracks, mw.audit_svc, getattr(mw, "eel", None))
+        lambda: mw.download_svc.ejecutar_auditoria_descargas_fft(tracks, mw.audit_svc, ui_bridge.ui)
     )
     return res or {"status": "ok", "msg": f"Auditoría iniciada para {len(tracks)} pistas"}
 
@@ -1495,13 +1446,45 @@ async def api_taxonomy_classify(request: Request):
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, lambda: mw.GenreClassifierDSP.classify_track(filepath, known_bpm=bpm_val))
 
+# Rutas heredadas de Bottle (main_web.py) sin migrar; FastAPI tiene prioridad.
+_bottle_wsgi = WSGIMiddleware(bottle.default_app())
+app.router.routes.append(Route("/api/{ruta:path}", endpoint=_bottle_wsgi))
+app.router.routes.append(Route("/previews/{ruta:path}", endpoint=_bottle_wsgi))
+
 # Montar interfaz frontend React compilada (web/)
 if os.path.isdir(WEB_DIR):
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="static")
 
 
+def _puerto_libre(puerto: int) -> int:
+    import socket
+    while True:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(0.3)
+            if sock.connect_ex(("127.0.0.1", puerto)) != 0:
+                return puerto
+        puerto += 1
+
+
 if __name__ == "__main__":
     import uvicorn
-    port = int(os.environ.get("BEATWAVE_PORT", "8000"))
-    print(f"[BEATWAVE PRO] Arrancando servidor omnichannel FastAPI en http://0.0.0.0:{port} ...")
-    uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
+
+    puerto = int(os.environ.get("BEATWAVE_PORT", "8000"))
+    if "--port" in sys.argv:
+        puerto = int(sys.argv[sys.argv.index("--port") + 1])
+    else:
+        puerto = _puerto_libre(puerto)
+
+    if "--remote" in sys.argv:
+        activar_modo_remoto()
+        host = "0.0.0.0"
+        print(f"[BEATWAVE PRO] Modo REMOTO. Token de sesión: {token_sesion()}")
+    else:
+        host = "127.0.0.1"
+        import threading
+        import webbrowser
+        threading.Timer(1.5, webbrowser.open, args=(f"http://127.0.0.1:{puerto}/",)).start()
+
+    os.environ["BEATWAVE_PORT"] = str(puerto)
+    print(f"[BEATWAVE PRO] Arrancando servidor en http://{host}:{puerto} ...")
+    uvicorn.run(app, host=host, port=puerto, log_level="info")

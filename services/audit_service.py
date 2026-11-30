@@ -11,10 +11,7 @@ import shutil
 import concurrent.futures
 import numpy as np
 import soundfile as sf
-try:
-    import eel
-except ImportError:
-    eel = None
+from infrastructure.ui_bridge import ui
 from mutagen import File as MutagenFile
 from mutagen.flac import FLAC
 from mutagen.mp3 import MP3
@@ -979,9 +976,9 @@ return folderPath'''
                     "acoustic_role": cached.get("acoustic_role", "Balanced Full-Range"),
                     "acoustic_fp": cached.get("acoustic_fp", "")
                 }
-                if spotify_id is not None and hasattr(eel, "notificar_resultado_auditoria"):
+                if spotify_id is not None:
                     try:
-                        eel.notificar_resultado_auditoria(res)
+                        ui.notificar_resultado_auditoria(res)
                     except Exception:
                         pass
                 return res
@@ -1211,9 +1208,9 @@ return folderPath'''
                 "acoustic_fp": acoustic_fp,
                 "diagnostico": diag
             }
-            if spotify_id is not None and hasattr(eel, "notificar_resultado_auditoria"):
+            if spotify_id is not None:
                 try:
-                    eel.notificar_resultado_auditoria(resultado)
+                    ui.notificar_resultado_auditoria(resultado)
                 except Exception:
                     pass
             return resultado
@@ -1248,9 +1245,9 @@ return folderPath'''
                 "acoustic_role": "Balanced Full-Range",
                 "acoustic_fp": "" 
             }
-            if spotify_id is not None and hasattr(eel, "notificar_resultado_auditoria"):
+            if spotify_id is not None:
                 try:
-                    eel.notificar_resultado_auditoria(err_res)()
+                    ui.notificar_resultado_auditoria(err_res)
                 except Exception:
                     pass
             return err_res

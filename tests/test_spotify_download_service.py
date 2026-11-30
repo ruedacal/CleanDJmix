@@ -153,7 +153,7 @@ def test_download_service_ejecutar_lote_concurrente(tmp_path, monkeypatch):
 
     monkeypatch.setattr(svc.ingest_service, "descargar_e_inyectar_flac", mock_descarga)
 
-    mock_eel = MagicMock()
+    mock_ui = MagicMock()
     mock_audio = MagicMock()
     mock_audio.analizar_espectro_fft.return_value = {"cutoff_khz": 22.05, "status": "Lossless FLAC"}
 
@@ -163,7 +163,7 @@ def test_download_service_ejecutar_lote_concurrente(tmp_path, monkeypatch):
     ]
 
     import time
-    res = svc.ejecutar_lote_descarga(tracks, "flac", str(tmp_path), mock_audio, mock_eel)
+    res = svc.ejecutar_lote_descarga(tracks, "flac", str(tmp_path), mock_audio, mock_ui)
     assert res["status"] == "iniciado"
 
     # Esperar a que el worker finalice
@@ -171,4 +171,4 @@ def test_download_service_ejecutar_lote_concurrente(tmp_path, monkeypatch):
 
     assert os.path.exists(os.path.join(str(tmp_path), "Track One.flac"))
     assert os.path.exists(os.path.join(str(tmp_path), "Track Two.flac"))
-    assert mock_eel.actualizar_estado_descarga.call_count >= 2
+    assert mock_ui.actualizar_estado_descarga.call_count >= 2
