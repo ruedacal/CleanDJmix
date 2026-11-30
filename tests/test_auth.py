@@ -8,11 +8,16 @@ from unittest.mock import patch, MagicMock
 from infrastructure.auth_adapter import AuthAdapter
 
 def test_get_client_ramas():
-    with patch("supabase.create_client", return_value="mock_client"):
+    env = {"SUPABASE_URL": "https://x.supabase.co", "SUPABASE_KEY": "k"}
+    with patch.dict(os.environ, env), patch("supabase.create_client", return_value="mock_client"):
         AuthAdapter._client = None
         assert AuthAdapter.get_client() == "mock_client"
 
-    with patch.dict('sys.modules', {'supabase': None}):
+    with patch.dict('sys.modules', {'supabase': None}), patch.dict(os.environ, env):
+        AuthAdapter._client = None
+        assert AuthAdapter.get_client() is None
+
+    with patch.dict(os.environ, {"SUPABASE_URL": "", "SUPABASE_KEY": ""}):
         AuthAdapter._client = None
         assert AuthAdapter.get_client() is None
 
@@ -81,7 +86,8 @@ def test_registro_con_email():
 
 def test_obtener_perfil():
     with patch.object(AuthAdapter, 'get_client', return_value=None):
-        assert AuthAdapter.obtener_perfil("123")["role"] == "admin"
+        perfil = AuthAdapter.obtener_perfil("123")
+        assert perfil["role"] is None and perfil["is_active"] is False
 
     mock_client = MagicMock()
     mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [{"role": "dj", "is_active": True}]
@@ -90,7 +96,8 @@ def test_obtener_perfil():
 
     mock_client.table.side_effect = Exception("Error SQL")
     with patch.object(AuthAdapter, 'get_client', return_value=mock_client):
-        assert AuthAdapter.obtener_perfil("123")["role"] == "admin"
+        perfil = AuthAdapter.obtener_perfil("123")
+        assert perfil["is_active"] is False and perfil["role"] is None
 
 def test_sesion_local(tmp_path):
     archivo = tmp_path / "sesion.json"

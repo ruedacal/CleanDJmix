@@ -16,6 +16,8 @@ import json
 import eel
 import bottle
 
+from server.cors import aplicar_cabeceras_cors
+
 # ─── SEGURIDAD: Token de sesión efímero para el modo remoto (tablet/móvil) ───
 # Si el servidor escucha en 0.0.0.0 (--remote), los endpoints de mutación
 # exigen este token como cabecera X-Session-Token o parámetro ?token=
@@ -24,22 +26,8 @@ _SESSION_TOKEN: str = secrets.token_hex(24)   # 48 caracteres hex aleatorios
 _PORT: int = 8000
 
 def _cors_localhost_only():
-    """Establece cabeceras CORS restringidas al origen localhost."""
-    origin = bottle.request.environ.get("HTTP_ORIGIN", "")
-    # Permitimos solo orígenes del propio host local
-    allowed_origins = {
-        f"http://localhost:{_PORT}", f"http://127.0.0.1:{_PORT}",
-        "http://localhost:8000", "http://127.0.0.1:8000",
-        "http://localhost",      "http://127.0.0.1",
-    }
-    if origin in allowed_origins:
-        bottle.response.set_header("Access-Control-Allow-Origin", origin)
-    else:
-        # Sin cabecera → el navegador bloqueará peticiones cross-origin no locales
-        pass
-    bottle.response.set_header("Access-Control-Allow-Headers", "X-Session-Token, Content-Type, Range")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, HEAD, POST, OPTIONS")
-    bottle.response.set_header("Vary", "Origin")
+    """Aplica la política CORS centralizada (loopback + ALLOWED_ORIGINS + host propio)."""
+    aplicar_cabeceras_cors()
 
 # Directorios base autorizados para servir archivos. Se amplían dinámicamente.
 _DIRECTORIOS_AUTORIZADOS: list = []
@@ -762,9 +750,7 @@ def api_analizar_spotify():
 
 @bottle.route('/api/identificar_audio', method=['POST', 'OPTIONS'])
 def api_identificar_audio():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     try:
@@ -779,9 +765,7 @@ def api_identificar_audio():
 
 @bottle.route('/api/shazam/record_mic', method=['POST', 'OPTIONS'])
 def api_shazam_record_mic():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     try:
@@ -795,9 +779,7 @@ def api_shazam_record_mic():
 
 @bottle.route('/api/sanitizar_metadatos', method=['POST', 'OPTIONS'])
 def api_sanitizar_metadatos():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     data = bottle.request.json or {}
@@ -853,9 +835,7 @@ def sanitizar_metadatos_pistas(tracks, guardar_en_disco=False):
 
 @bottle.route('/api/buscar_reemplazos_spotify', method=['POST', 'OPTIONS'])
 def api_buscar_reemplazos_spotify():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     try:
@@ -928,9 +908,7 @@ def obtener_directorio_descarga_actual():
 
 @bottle.route('/api/descargar_spotify', method=['POST', 'OPTIONS'])
 def api_descargar_spotify():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     try:
@@ -946,9 +924,7 @@ def api_descargar_spotify():
 
 @bottle.route('/api/auditar_descargas_fft', method=['POST', 'OPTIONS'])
 def api_auditar_descargas_fft():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     try:
@@ -961,9 +937,7 @@ def api_auditar_descargas_fft():
 
 @bottle.route('/api/listar_subcarpetas', method=['GET', 'POST', 'OPTIONS'])
 def api_listar_subcarpetas():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     ruta = bottle.request.query.get('ruta', '')
@@ -1085,9 +1059,7 @@ def sincronizar_pasaporte_universal(tracks, destino_dir="/Users/admin/Music/mi m
 
 @bottle.route('/api/export/universal_sync', method=['POST', 'OPTIONS'])
 def api_sincronizar_pasaporte_universal():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     data = bottle.request.json or {}
@@ -1150,9 +1122,7 @@ def generar_grafo_playlist(set_tracks, library_tracks=None):
 
 @bottle.route('/api/session/graph', method=['POST', 'OPTIONS'])
 def api_session_graph():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     data = bottle.request.json or {}
@@ -1167,9 +1137,7 @@ def auditar_calidad_sesion_ai(set_tracks, library_tracks=None, user_gemini_key="
 
 @bottle.route('/api/session/audit_ai', method=['POST', 'OPTIONS'])
 def api_session_audit_ai():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     data = bottle.request.json or {}
@@ -1180,9 +1148,7 @@ def api_session_audit_ai():
 
 @bottle.route('/api/setbuilder/export_m3u', method=['POST', 'OPTIONS'])
 def api_exportar_set_m3u():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     data = bottle.request.json or {}
@@ -1197,9 +1163,7 @@ def exportar_reporte_descargas_xls(report_data, destino_dir="/Users/admin/Music/
 
 @bottle.route('/api/descargar_reporte_xls', method=['POST', 'OPTIONS'])
 def api_descargar_reporte_xls():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     data = bottle.request.json or {}
@@ -1296,27 +1260,21 @@ def obtener_recursos_conocimiento():
 
 @bottle.route('/api/trends', method=['GET', 'OPTIONS'])
 def api_trends():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     return trends_service.obtener_tendencias()
 
 @bottle.route('/api/trends/crawl', method=['POST', 'OPTIONS'])
 def api_trends_crawl():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     return trends_service.ejecutar_crawler(forzar=True)
 
 @bottle.route('/api/knowledge', method=['GET', 'OPTIONS'])
 def api_knowledge():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     return knowledge_service.obtener_recursos()
@@ -1329,9 +1287,7 @@ def api_download_manual_pdf():
 
 @bottle.route('/api/warmup/status', method=['GET', 'OPTIONS'])
 def api_warmup_status():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1345,9 +1301,7 @@ def api_warmup_status():
 
 @bottle.route('/api/audit/pause', method=['POST', 'OPTIONS'])
 def api_audit_pause():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1357,9 +1311,7 @@ def api_audit_pause():
 
 @bottle.route('/api/audit/resume', method=['POST', 'OPTIONS'])
 def api_audit_resume():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1448,9 +1400,7 @@ def api_copilot_midi_debug():
 
 @bottle.route('/api/copilot/status', method=['GET', 'OPTIONS'])
 def api_copilot_status():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1460,9 +1410,7 @@ def api_copilot_status():
 @bottle.route('/api/copilot/stream')
 def api_copilot_stream():
     """Endpoint SSE (Server-Sent Events) para Live Copilot en tiempo real (baja latencia sin polling)."""
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'text/event-stream'
@@ -1485,9 +1433,7 @@ def api_copilot_stream():
 
 @bottle.route('/api/copilot/platforms', method=['GET', 'OPTIONS'])
 def api_copilot_platforms():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1500,9 +1446,7 @@ def api_copilot_platforms():
 
 @bottle.route('/api/copilot/set_platform', method=['POST', 'OPTIONS'])
 def api_copilot_set_platform():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1514,9 +1458,7 @@ def api_copilot_set_platform():
 
 @bottle.route('/api/copilot/set_master', method=['POST', 'OPTIONS'])
 def api_copilot_set_master():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1530,9 +1472,7 @@ def api_copilot_set_master():
 
 @bottle.route('/api/copilot/toggle_simulation', method=['POST', 'OPTIONS'])
 def api_copilot_toggle_simulation():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1546,9 +1486,7 @@ def api_copilot_toggle_simulation():
 
 @bottle.route('/api/copilot/deck/<deck_id:int>/toggle_play', method=['POST', 'OPTIONS'])
 def api_copilot_deck_toggle_play(deck_id):
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1557,9 +1495,7 @@ def api_copilot_deck_toggle_play(deck_id):
 
 @bottle.route('/api/copilot/deck/<deck_id:int>/cue', method=['POST', 'OPTIONS'])
 def api_copilot_deck_cue(deck_id):
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1568,9 +1504,7 @@ def api_copilot_deck_cue(deck_id):
 
 @bottle.route('/api/copilot/waveform/<deck_id:int>', method=['GET', 'OPTIONS'])
 def api_copilot_deck_waveform(deck_id):
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1579,9 +1513,7 @@ def api_copilot_deck_waveform(deck_id):
 
 @bottle.route('/api/copilot/info', method=['GET', 'OPTIONS'])
 def api_copilot_info():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     bottle.response.content_type = 'application/json'
@@ -1712,9 +1644,7 @@ def clasificar_genero_pista(filepath, bpm=0.0):
 
 @bottle.route('/api/taxonomy/classify', method=['POST', 'GET', 'OPTIONS'])
 def api_taxonomy_classify():
-    bottle.response.set_header("Access-Control-Allow-Origin", "*")
-    bottle.response.set_header("Access-Control-Allow-Methods", "POST, GET, OPTIONS")
-    bottle.response.set_header("Access-Control-Allow-Headers", "*")
+    _cors_localhost_only()
     if bottle.request.method == 'OPTIONS':
         return ""
     filepath = bottle.request.params.get('filepath') or (bottle.request.json or {}).get('filepath')
