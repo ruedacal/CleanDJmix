@@ -25118,10 +25118,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const mouseRafRef = useRef22(null);
     const activeLoadingCountRef = useRef22(0);
     const pendingLoadQueueRef = useRef22([]);
+    const pendingLoadSetRef = useRef22(/* @__PURE__ */ new Set());
     const processCoverQueue = () => {
-      const MAX_CONCURRENT = 8;
+      const MAX_CONCURRENT = 12;
       while (activeLoadingCountRef.current < MAX_CONCURRENT && pendingLoadQueueRef.current.length > 0) {
         const coverSrc = pendingLoadQueueRef.current.shift();
+        pendingLoadSetRef.current.delete(coverSrc);
         if (!coverSrc || imageCacheRef.current.has(coverSrc)) continue;
         imageCacheRef.current.set(coverSrc, "loading");
         activeLoadingCountRef.current++;
@@ -25154,10 +25156,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     };
     const requestCoverThumbnail = (src, priority = false) => {
-      if (!src || imageCacheRef.current.has(src)) return;
+      if (!src || imageCacheRef.current.has(src) || pendingLoadSetRef.current.has(src)) return;
       if (priority) {
+        pendingLoadSetRef.current.add(src);
         pendingLoadQueueRef.current.unshift(src);
-      } else if (pendingLoadQueueRef.current.length < 400) {
+      } else if (pendingLoadQueueRef.current.length < 600) {
+        pendingLoadSetRef.current.add(src);
         pendingLoadQueueRef.current.push(src);
       }
       processCoverQueue();
@@ -25193,43 +25197,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const parsed = parseFloat(val);
       if (!isNaN(parsed)) {
         const tr = transformRef.current;
+        const oldScale = tr.targetScale || tr.scale || 1;
         const clamped = Math.max(MAP_ZOOM_MIN, Math.min(MAP_ZOOM_MAX, parsed));
+        const ratio = clamped / oldScale;
+        tr.isContinuousPanning = false;
+        tr.targetPanX = tr.targetPanX * ratio;
+        tr.targetPanY = tr.targetPanY * ratio;
         tr.targetScale = clamped;
-        const canvas = canvasRef.current;
-        const rect = canvas ? canvas.getBoundingClientRect() : null;
-        const w = rect ? rect.width : 1e3;
-        const h = rect ? rect.height : 700;
-        const side = radialView ? Math.min(w, h) : null;
-        const spanX = side || w;
-        const spanY = side || h;
-        const nodes = nodesRef.current || [];
-        if (nodes.length > 0) {
-          let focusX = 0.5;
-          let focusY = 0.5;
-          const activeRef = hoveredTrack || selectedTrack;
-          const refNode = activeRef ? nodes.find((n) => n.id === activeRef.id || n.track && n.track.id === activeRef.id) : null;
-          if (refNode) {
-            focusX = refNode.currX || refNode.targetX || 0.5;
-            focusY = refNode.currY || refNode.targetY || 0.5;
-          } else {
-            let minX = 1, maxX = 0, minY = 1, maxY = 0;
-            nodes.forEach((n) => {
-              const nx = n.currX || n.targetX || 0.5;
-              const ny = n.currY || n.targetY || 0.5;
-              if (nx < minX) minX = nx;
-              if (nx > maxX) maxX = nx;
-              if (ny < minY) minY = ny;
-              if (ny > maxY) maxY = ny;
-            });
-            focusX = (minX + maxX) / 2;
-            focusY = (minY + maxY) / 2;
-          }
-          tr.targetPanX = (0.5 - focusX) * spanX * clamped;
-          tr.targetPanY = (0.5 - focusY) * spanY * clamped;
-        } else {
-          tr.targetPanX = 0;
-          tr.targetPanY = 0;
-        }
         setZoomDisplay(clamped);
       }
     };
@@ -25273,8 +25247,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setZoomDisplay(1);
         return;
       }
-      const activeRef = hoveredTrack || selectedTrack;
-      const refNode = activeRef ? targetList.find((n) => n.id === activeRef.id || n.track && n.track.id === activeRef.id) : null;
+      const refNode = null;
       let focusX = 0.5;
       let focusY = 0.5;
       let autoScale = targetZoom;
@@ -25308,7 +25281,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       tr.targetPanY = (0.5 - focusY) * spanY * finalScale;
       tr.isContinuousPanning = false;
       setZoomDisplay(finalScale);
-    }, [radialView, selectedKeyFilter, searchQuery, hoveredTrack, selectedTrack, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
+    }, [radialView, selectedKeyFilter, searchQuery, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
     const selectionRef = useRef22({
       isSelecting: false,
       points: [],
@@ -25416,69 +25389,47 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
       let isRunning = true;
+      let dpr = window.devicePixelRatio || 1;
+      let w = 0;
+      let h = 0;
+      let bgGrad = null;
+      const syncSize = () => {
+        const rect = canvas.getBoundingClientRect();
+        dpr = window.devicePixelRatio || 1;
+        w = rect.width;
+        h = rect.height;
+        const nextW = Math.floor(w * dpr);
+        const nextH = Math.floor(h * dpr);
+        if (canvas.width !== nextW || canvas.height !== nextH) {
+          canvas.width = nextW;
+          canvas.height = nextH;
+        }
+        if (w > 0 && h > 0) {
+          bgGrad = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, Math.max(w, h));
+          bgGrad.addColorStop(0, "#111114");
+          bgGrad.addColorStop(1, "#09090b");
+        }
+      };
+      syncSize();
+      let ro = null;
+      if (typeof ResizeObserver !== "undefined") {
+        ro = new ResizeObserver(syncSize);
+        ro.observe(canvas);
+      }
       const render = () => {
         if (!isRunning) return;
-        const rect = canvas.getBoundingClientRect();
-        const dpr = window.devicePixelRatio || 1;
-        const w = rect.width;
-        const h = rect.height;
-        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-          canvas.width = Math.floor(w * dpr);
-          canvas.height = Math.floor(h * dpr);
+        if (document.hidden || w <= 0 || h <= 0) {
+          animRef.current = requestAnimationFrame(render);
+          return;
         }
         ctx.save();
         ctx.scale(dpr, dpr);
-        const bgGrad = ctx.createRadialGradient(w / 2, h / 2, 50, w / 2, h / 2, Math.max(w, h));
-        bgGrad.addColorStop(0, "#111114");
-        bgGrad.addColorStop(1, "#09090b");
-        ctx.fillStyle = bgGrad;
+        ctx.fillStyle = bgGrad || "#09090b";
         ctx.fillRect(0, 0, w, h);
         const t = transformRef.current;
         if (t.isContinuousPanning) {
           t.targetPanX += t.continuousDx;
           t.targetPanY += t.continuousDy;
-        }
-        const side = radialView ? Math.min(w, h) : null;
-        const spanX = side || w;
-        const spanY = side || h;
-        const effScale = t.targetScale || 1;
-        const currentNodes = nodesRef.current || [];
-        if (currentNodes.length > 0 && Number.isFinite(effScale) && effScale > 0) {
-          let minNx = 1, maxNx = 0, minNy = 1, maxNy = 0;
-          let validCount = 0;
-          for (let i = 0; i < currentNodes.length; i++) {
-            const cn = currentNodes[i];
-            if (Number.isFinite(cn.currX) && Number.isFinite(cn.currY)) {
-              if (cn.currX < minNx) minNx = cn.currX;
-              if (cn.currX > maxNx) maxNx = cn.currX;
-              if (cn.currY < minNy) minNy = cn.currY;
-              if (cn.currY > maxNy) maxNy = cn.currY;
-              validCount++;
-            }
-          }
-          if (validCount > 0 && minNx <= maxNx && minNy <= maxNy) {
-            const focusNx = (minNx + maxNx) * 0.5;
-            const focusNy = (minNy + maxNy) * 0.5;
-            const marginX = Math.min(w * 0.35, 160);
-            const marginY = Math.min(h * 0.35, 160);
-            const minAllowedPanX = marginX - w * 0.5 - (maxNx - 0.5) * spanX * effScale;
-            const maxAllowedPanX = w * 0.5 - marginX - (minNx - 0.5) * spanX * effScale;
-            const minAllowedPanY = marginY - h * 0.5 - (maxNy - 0.5) * spanY * effScale;
-            const maxAllowedPanY = h * 0.5 - marginY - (minNy - 0.5) * spanY * effScale;
-            if (minAllowedPanX <= maxAllowedPanX) {
-              t.targetPanX = Math.max(minAllowedPanX, Math.min(maxAllowedPanX, t.targetPanX));
-            } else {
-              t.targetPanX = (0.5 - focusNx) * spanX * effScale;
-            }
-            if (minAllowedPanY <= maxAllowedPanY) {
-              t.targetPanY = Math.max(minAllowedPanY, Math.min(maxAllowedPanY, t.targetPanY));
-            } else {
-              t.targetPanY = (0.5 - focusNy) * spanY * effScale;
-            }
-          }
-        } else if (currentNodes.length === 0) {
-          t.targetPanX = 0;
-          t.targetPanY = 0;
         }
         if (!Number.isFinite(t.targetPanX)) t.targetPanX = 0;
         if (!Number.isFinite(t.targetPanY)) t.targetPanY = 0;
@@ -25636,8 +25587,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
             ctx.lineWidth = 1.5;
             ctx.stroke();
           }
-          const zoomGain = Math.min(2.5, Math.max(0.85, Math.sqrt(scale)));
-          const nodeRadius = isHovered || isSelectedNode ? (baseRadius + 6) * zoomGain : baseRadius * zoomGain;
+          const zoomGain = Math.min(1.55, Math.max(0.78, Math.pow(scale, 0.32)));
+          const nodeRadius = isHovered || isSelectedNode ? (baseRadius + 4) * zoomGain : baseRadius * zoomGain;
           if (opacity === 1 && (isHovered || isSelectedNode || isNowPlaying || scale >= 1.5)) {
             const glow = ctx.createRadialGradient(pt.x, pt.y, nodeRadius * 0.6, pt.x, pt.y, nodeRadius * 2.2);
             glow.addColorStop(0, `${nodeColor}55`);
@@ -25830,6 +25781,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       return () => {
         isRunning = false;
         if (animRef.current) cancelAnimationFrame(animRef.current);
+        if (ro) ro.disconnect();
       };
     }, [isWorkspaceActive, projectionMode, colorMode, toolMode, hoveredTrack, selectedTrack, nowPlayingTrack, showHarmonicPaths, searchQuery, selectedKeyFilter, selectedMapTracks, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
     const isPointInPoly = (px, py, poly) => {
@@ -26033,6 +25985,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const handleClick = () => {
       if (hoveredTrack) {
         setSelectedTrack(hoveredTrack);
+        if (onPlayTrack) {
+          onPlayTrack(hoveredTrack, 0, false);
+        }
       }
     };
     const handleResetZoom = () => {
@@ -30239,6 +30194,21 @@ ${res.path}`);
       };
       setNowPlayingTrack(trackWithCover);
       window.__bwCurrentTrack = trackWithCover;
+      if (!autoPlay) {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          audio.removeAttribute("src");
+          audio.load();
+        }
+        setIsPlaying(false);
+        setPlayProgress(seekPct > 0 ? Math.min(0.99, seekPct) : 0);
+        if (typeof apiClient !== "undefined" && apiClient.rpc) {
+          apiClient.rpc("detener_audio_mac").catch(() => {
+          });
+        }
+        return;
+      }
       if (autoPlay) {
         const audio = audioRef.current;
         if (audio) {
