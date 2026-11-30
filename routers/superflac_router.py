@@ -1,19 +1,21 @@
 # routers/superflac_router.py
-from flask import Blueprint, jsonify, request
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from routers.spotify_router import _json_body
 from services.superflac_service import SuperFlacService
 
-superflac_bp = Blueprint('superflac_bp', __name__)
+router = APIRouter(tags=["superflac"])
 flac_service = SuperFlacService()
 
-@superflac_bp.route('/api/superflac/analyze', methods=['POST'])
-def analyze_track():
-    data = request.get_json() or {}
-    file_path = data.get('path')
-    
+
+@router.post("/api/superflac/analyze")
+async def analyze_track(request: Request):
+    data = await _json_body(request)
+    file_path = data.get("path")
+
     if not file_path:
-        return jsonify({"error": "Ruta de archivo requerida"}), 400
-        
+        return JSONResponse({"error": "Ruta de archivo requerida"}, status_code=400)
+
     result = flac_service.analyze_flac_file(file_path)
-    if result.get("success"):
-        return jsonify(result), 200
-    return jsonify(result), 400
+    return JSONResponse(result, status_code=200 if result.get("success") else 400)

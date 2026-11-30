@@ -1,22 +1,13 @@
-try:
-    from flask import Flask
-except ImportError:
-    Flask = None
-try:
-    from routers.spotify_router import spotify_bp
-except ImportError:
-    spotify_bp = None
-try:
-    from routers.superflac_router import superflac_bp
-except ImportError:
-    superflac_bp = None
-try:
-    from routers.itunes_router import itunes_bp
-except ImportError:
-    itunes_bp = None
+"""Routers FastAPI del backend local. Montaje único vía ``include_all``."""
 
-def register_blueprints(app: Flask):
-    app.register_blueprint(spotify_bp)
-    app.register_blueprint(superflac_bp)
-    app.register_blueprint(itunes_bp)
-    print("[OK] Todos los routers/blueprints registrados correctamente en la app.")
+from fastapi import FastAPI
+
+
+def include_all(app: FastAPI) -> None:
+    from routers.spotify_router import router as spotify_router
+    from routers.superflac_router import router as superflac_router
+    from routers.itunes_router import router as itunes_router
+
+    app.include_router(spotify_router)
+    app.include_router(superflac_router)
+    app.include_router(itunes_router)

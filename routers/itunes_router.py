@@ -1,19 +1,21 @@
 # routers/itunes_router.py
-from flask import Blueprint, jsonify, request
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from routers.spotify_router import _json_body
 from services.itunes_service import iTunesService
 
-itunes_bp = Blueprint('itunes_bp', __name__)
+router = APIRouter(tags=["itunes"])
 itunes_service = iTunesService()
 
-@itunes_bp.route('/api/itunes/library', methods=['POST'])
-def load_library():
-    data = request.get_json() or {}
-    xml_path = data.get('xml_path')
-    
+
+@router.post("/api/itunes/library")
+async def load_library(request: Request):
+    data = await _json_body(request)
+    xml_path = data.get("xml_path")
+
     if not xml_path:
-        return jsonify({"error": "Ruta del archivo XML de iTunes requerida"}), 400
-        
+        return JSONResponse({"error": "Ruta del archivo XML de iTunes requerida"}, status_code=400)
+
     result = itunes_service.parse_library_xml(xml_path)
-    if result.get("success"):
-        return jsonify(result), 200
-    return jsonify(result), 400
+    return JSONResponse(result, status_code=200 if result.get("success") else 400)

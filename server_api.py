@@ -47,6 +47,9 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 from routers.copilot import router as copilot_router
 app.include_router(copilot_router)
 
+from routers import include_all as incluir_routers_legacy
+incluir_routers_legacy(app)
+
 # CORS permisivo para operación omnichannel (Web, macOS, Windows, iOS, Android, iPad)
 app.add_middleware(
     CORSMiddleware,
