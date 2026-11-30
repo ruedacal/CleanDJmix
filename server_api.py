@@ -48,15 +48,17 @@ from routers.copilot import router as copilot_router
 app.include_router(copilot_router)
 
 from routers import include_all as incluir_routers_legacy
+from server.cors import origenes_permitidos_por_entorno
 incluir_routers_legacy(app)
 
-# CORS permisivo para operación omnichannel (Web, macOS, Windows, iOS, Android, iPad)
+# Clientes nativos (Tauri, Capacitor) y localhost; la web servida por este mismo
+# host es same-origin. Orígenes adicionales vía ALLOWED_ORIGINS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=sorted(origenes_permitidos_por_entorno()),
+    allow_origin_regex=r"^(https?://(localhost|127\.0\.0\.1|\[::1\]|tauri\.localhost)(:\d+)?|tauri://localhost|capacitor://localhost)$",
+    allow_methods=["GET", "HEAD", "POST", "OPTIONS"],
+    allow_headers=["X-Session-Token", "Content-Type", "Range", "Authorization"],
 )
 
 # Singleton thread-safe para el servicio de reconocimiento acústico (preserva caché y pool de workers)
