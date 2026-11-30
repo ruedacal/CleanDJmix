@@ -28198,7 +28198,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       }
       setState((prev) => {
-        var _a;
+        var _a, _b, _c;
         if (!prev) return prev;
         const cur1Master = (_a = prev.deck_1) == null ? void 0 : _a.is_master;
         const new1Master = deckTarget === "1" ? true : deckTarget === "2" ? false : !cur1Master;
@@ -28209,14 +28209,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
             is_master: new1Master,
             status: new1Master ? "ON AIR (MASTER)" : "CUE / PREPARADO",
             is_playing: new1Master,
-            elapsed_sec: prev.deck_1.elapsed_sec
+            elapsed_sec: (_b = prev.deck_1) == null ? void 0 : _b.elapsed_sec
           },
           deck_2: {
             ...prev.deck_2,
             is_master: !new1Master,
             status: !new1Master ? "ON AIR (MASTER)" : "CUE / PREPARADO",
             is_playing: !new1Master,
-            elapsed_sec: prev.deck_2.elapsed_sec
+            elapsed_sec: (_c = prev.deck_2) == null ? void 0 : _c.elapsed_sec
           }
         };
       });
@@ -28572,11 +28572,11 @@ Respuesta: ${qa.a}`).join("\n\n"),
     ), /* @__PURE__ */ React.createElement("div", { className: `bw-copilot-stage ${isLiveStage ? "is-live" : ""} mb-4` }, /* @__PURE__ */ React.createElement(
       CopilotDeckCard,
       {
-        deck: deck_1,
+        deck: deck_1 || {},
         side: "1",
-        isMaster: deck_1.is_master,
+        isMaster: Boolean(deck_1 == null ? void 0 : deck_1.is_master),
         antiMuddy: anti_muddy,
-        partnerDeck: deck_2,
+        partnerDeck: deck_2 || {},
         onSetMaster: setMasterDeck,
         onTogglePlay: toggleDeckPlay,
         isAppOpen,
@@ -28595,11 +28595,11 @@ Respuesta: ${qa.a}`).join("\n\n"),
     )), /* @__PURE__ */ React.createElement(
       CopilotDeckCard,
       {
-        deck: deck_2,
+        deck: deck_2 || {},
         side: "2",
-        isMaster: deck_2.is_master,
+        isMaster: Boolean(deck_2 == null ? void 0 : deck_2.is_master),
         antiMuddy: anti_muddy,
-        partnerDeck: deck_1,
+        partnerDeck: deck_1 || {},
         onSetMaster: setMasterDeck,
         onTogglePlay: toggleDeckPlay,
         isAppOpen,

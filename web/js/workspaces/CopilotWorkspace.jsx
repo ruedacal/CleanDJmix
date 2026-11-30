@@ -1222,14 +1222,14 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                     is_master: new1Master,
                     status: new1Master ? 'ON AIR (MASTER)' : 'CUE / PREPARADO',
                     is_playing: new1Master,
-                    elapsed_sec: prev.deck_1.elapsed_sec
+                    elapsed_sec: prev.deck_1?.elapsed_sec
                 },
                 deck_2: {
                     ...prev.deck_2,
                     is_master: !new1Master,
                     status: !new1Master ? 'ON AIR (MASTER)' : 'CUE / PREPARADO',
                     is_playing: !new1Master,
-                    elapsed_sec: prev.deck_2.elapsed_sec
+                    elapsed_sec: prev.deck_2?.elapsed_sec
                 }
             };
         });
@@ -1713,11 +1713,11 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
             {/* ESCENARIO DE CABINA: DECKS ORIGINALES ADAPTABLES + APERTURA ANIMADA DE MESA CENTRAL 448PX */}
             <div className={`bw-copilot-stage ${isLiveStage ? 'is-live' : ''} mb-4`}>
                 <CopilotDeckCard 
-                    deck={deck_1} 
+                    deck={deck_1 || {}} 
                     side="1" 
-                    isMaster={deck_1.is_master} 
+                    isMaster={Boolean(deck_1?.is_master)} 
                     antiMuddy={anti_muddy} 
-                    partnerDeck={deck_2} 
+                    partnerDeck={deck_2 || {}} 
                     onSetMaster={setMasterDeck} 
                     onTogglePlay={toggleDeckPlay}
                     isAppOpen={isAppOpen}
@@ -1737,11 +1737,11 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                 </div>
 
                 <CopilotDeckCard 
-                    deck={deck_2} 
+                    deck={deck_2 || {}} 
                     side="2" 
-                    isMaster={deck_2.is_master} 
+                    isMaster={Boolean(deck_2?.is_master)} 
                     antiMuddy={anti_muddy} 
-                    partnerDeck={deck_1} 
+                    partnerDeck={deck_1 || {}} 
                     onSetMaster={setMasterDeck} 
                     onTogglePlay={toggleDeckPlay}
                     isAppOpen={isAppOpen}
