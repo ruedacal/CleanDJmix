@@ -32,6 +32,7 @@ class DeckState:
     is_playing: bool = False
     is_master: bool = False
     is_synced: bool = False
+    status: str = ""
     elapsed_sec: float = 0.0
     remaining_sec: float = 0.0
     duration_sec: float = 0.0

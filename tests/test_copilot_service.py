@@ -14,6 +14,7 @@ from services.copilot import (
     OS2LReceiver,
     LibraryReader
 )
+from services.copilot.engine import PERFIL_NV2, perfil_controladora, seleccionar_puerto_midi
 
 
 def test_copilot_engine_initialization():
@@ -193,13 +194,13 @@ def test_copilot_transport_and_midi_controls():
     engine._active_midi_port_name = "Numark NV II Control"
     class NumarkPlayMsg:
         type = "note_on"
-        channel = 0  # Deck 1
+        channel = 1  # Deck 1 (NV2_CHANNEL_TO_DECK)
         note = 4
         velocity = 127
 
     class NumarkCueMsg:
         type = "note_on"
-        channel = 0  # Deck 1
+        channel = 1  # Deck 1 (NV2_CHANNEL_TO_DECK)
         note = 1
         velocity = 127
 
@@ -213,3 +214,48 @@ def test_copilot_transport_and_midi_controls():
     assert d1.is_playing is False
     assert abs(d1.elapsed_sec - 0.267) < 0.001
     assert d1.status == "CUE (PREPARADO)"
+
+
+@pytest.mark.parametrize("nombre", [
+    "NV mkII Control",
+    "Numark NV II",
+    "numark nv mkii control",
+    "NV MKII",
+])
+def test_puerto_nv2_se_detecta(nombre):
+    assert perfil_controladora(nombre) == PERFIL_NV2
+    assert seleccionar_puerto_midi([nombre]) == nombre
+
+
+@pytest.mark.parametrize("nombre", [
+    "Numark Mixtrack Pro FX",
+    "Numark Party Mix",
+    "Pioneer DDJ-400",
+    "Traktor Kontrol S4",
+])
+def test_controladora_numark_no_nv2_usa_perfil_generico(nombre):
+    assert perfil_controladora(nombre) != PERFIL_NV2
+
+
+@pytest.mark.parametrize("nombre", [
+    "Inventa Midi Out",
+    "Canvas Output",
+    "Invernadero Bus",
+])
+def test_puerto_con_nv_dentro_de_palabra_no_es_nv2(nombre):
+    assert perfil_controladora(nombre) != PERFIL_NV2
+
+
+def test_seleccion_prefiere_nv2_aunque_no_sea_el_primero():
+    puertos = ["Pioneer DDJ-400", "Numark NV II Control", "Traktor Kontrol S4"]
+    assert seleccionar_puerto_midi(puertos) == "Numark NV II Control"
+
+
+def test_seleccion_usa_palabra_clave_si_no_hay_nv2():
+    puertos = ["IAC Driver Bus 1", "Pioneer DDJ-400"]
+    assert seleccionar_puerto_midi(puertos) == "Pioneer DDJ-400"
+
+
+def test_seleccion_sin_puertos_devuelve_none():
+    assert seleccionar_puerto_midi([]) is None
+    assert perfil_controladora("") == ""

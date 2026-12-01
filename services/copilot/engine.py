@@ -42,6 +42,29 @@ NV2_NOTE_PLAY: int = 33          # 0x21
 NV2_HOT_CUE_BASE_NOTE: int = 71  # 0x47 (Pads 1..8 -> notas 71..78)
 NV2_HOT_CUE_COUNT: int = 8
 
+PERFIL_NV2 = "numark_nv_ii"
+PERFIL_GENERICO = "generico"
+_PATRON_NV2 = re.compile(r"\bnv\s*mk?ii\b|\bnv\b", re.IGNORECASE)
+_PALABRAS_CONTROLADORA = ("numark", "control", "dj", "pioneer", "ddj", "traktor")
+
+
+def perfil_controladora(nombre_puerto: str) -> str:
+    if not nombre_puerto:
+        return ""
+    if _PATRON_NV2.search(nombre_puerto):
+        return PERFIL_NV2
+    return PERFIL_GENERICO
+
+
+def seleccionar_puerto_midi(nombres_puertos: List[str]) -> Optional[str]:
+    for nombre in nombres_puertos:
+        if perfil_controladora(nombre) == PERFIL_NV2:
+            return nombre
+    for nombre in nombres_puertos:
+        if any(k in nombre.lower() for k in _PALABRAS_CONTROLADORA):
+            return nombre
+    return None
+
 
 class CopilotEngine:
     AVAILABLE_PLATFORMS = [
@@ -1222,6 +1245,8 @@ class CopilotEngine:
                 "platform_name": active_name,
                 "platform_icon": "⚡" if active_plat == "serato" else ("🎛️" if active_plat == "prodjlink" else "🎧"),
                 "platform_color": "#00d1e8" if active_plat == "serato" else "#3b82f6",
+                "controller_name": self._active_midi_port_name,
+                "controller_profile": perfil_controladora(self._active_midi_port_name),
                 "dj_app": dj_app,
                 "is_app_open": dj_app.get("is_open", False),
                 "is_simulating": False,
@@ -1338,16 +1363,7 @@ class CopilotEngine:
                     except Exception:
                         available = []
 
-                    target_port = None
-                    for name in available:
-                        if "NV mkII Control" in name or "NV" in name:
-                            target_port = name
-                            break
-                    if not target_port:
-                        for name in available:
-                            if any(k in name.lower() for k in ["numark", "control", "dj", "pioneer", "ddj", "traktor"]):
-                                target_port = name
-                                break
+                    target_port = seleccionar_puerto_midi(available)
                     if target_port:
                         try:
                             inport = mido.open_input(target_port)
@@ -1422,10 +1438,7 @@ class CopilotEngine:
             is_press = (msg_type == "note_on" and val > 0)
             is_release = (msg_type == "note_off" or (msg_type == "note_on" and val == 0))
 
-            port_lower = self._active_midi_port_name.lower()
-            is_nv2 = ("nv" in port_lower) or ("numark" in port_lower)
-
-            if is_nv2:
+            if perfil_controladora(self._active_midi_port_name) == PERFIL_NV2:
                 target_deck = NV2_CHANNEL_TO_DECK.get(channel)
                 if target_deck not in (1, 2):
                     return
