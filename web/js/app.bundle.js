@@ -28638,7 +28638,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         title: "Haz clic para conectar controladora (Numark NV II)"
       },
       /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-zinc-600 shrink-0" }),
-      /* @__PURE__ */ React.createElement("span", null, "SIN CONEXI\xD3N")
+      /* @__PURE__ */ React.createElement("span", null, "SIN CONTROLADORA")
     ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center p-0.5 bg-zinc-950/90 rounded-xl border border-zinc-800 shadow-inner" }, platformsList.map((p) => {
       const isSelected = state.platform_mode === p.id || state.platform_mode === "auto" && p.id === "auto";
       return /* @__PURE__ */ React.createElement(

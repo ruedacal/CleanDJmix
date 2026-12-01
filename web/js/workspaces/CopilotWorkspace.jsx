@@ -1629,7 +1629,7 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                                 title="Haz clic para conectar controladora (Numark NV II)"
                             >
                                 <span className="w-2 h-2 rounded-full bg-zinc-600 shrink-0"></span>
-                                <span>SIN CONEXIÓN</span>
+                                <span>SIN CONTROLADORA</span>
                             </div>
                         )}
 
