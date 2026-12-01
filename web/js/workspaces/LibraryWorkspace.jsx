@@ -1,5 +1,6 @@
 import { FilterMenu } from '../shell/workspace-ui.jsx';
 import { apiClient } from '../services/apiClient.js';
+import { GenreTaxonomyInput } from '../shared/GenreTaxonomyInput.jsx';
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
 import { TableHarmonicWaveform, formatMsToTime, parseDurationMs } from '../waveforms/index.js';
@@ -711,6 +712,8 @@ export const LibraryWorkspace = ({
 
     // Selección múltiple para acciones por lote en la colección
     const [selectedTrackKeys, setSelectedTrackKeys] = useState(new Set());
+
+    const [editingGenreKey, setEditingGenreKey] = useState(null);
 
     // Navegador de archivos integrado multi-carpeta / multi-pista
     const [fsBrowserOpen, setFsBrowserOpen] = useState(false);
@@ -2358,10 +2361,27 @@ export const LibraryWorkspace = ({
                                                 </td>
 
                                                 {/* 4. Género */}
-                                                <td className="py-2 px-2 text-center">
-                                                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[100px] inline-block shadow-sm">
-                                                        {trGenre}
-                                                    </span>
+                                                <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                                                    {editingGenreKey === trKey ? (
+                                                        <GenreTaxonomyInput
+                                                            filepath={tr.path || tr.file_path}
+                                                            value={trGenre}
+                                                            onCancel={() => setEditingGenreKey(null)}
+                                                            onSaved={(res) => {
+                                                                tr.genre = res.genre;
+                                                                tr.subgenre = res.subgenre;
+                                                                setEditingGenreKey(null);
+                                                            }}
+                                                        />
+                                                    ) : (
+                                                        <span
+                                                            onClick={() => setEditingGenreKey(trKey)}
+                                                            title="Haz clic para editar género y subgénero"
+                                                            className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[100px] inline-block shadow-sm cursor-text hover:border-purple-500"
+                                                        >
+                                                            {trGenre}
+                                                        </span>
+                                                    )}
                                                 </td>
 
                                                 {/* 5. Formato (Sustituto exacto de Kilobytes, tomado de Auditoría) */}
