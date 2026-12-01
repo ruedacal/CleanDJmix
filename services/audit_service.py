@@ -8,6 +8,7 @@ import json
 import time
 import urllib.parse
 import shutil
+import collections
 import concurrent.futures
 import numpy as np
 import soundfile as sf
@@ -30,6 +31,26 @@ def _cooperative_yield():
     except Exception:
         import time
         time.sleep(0.002)
+
+
+_SIGNATURE_SCALES = {
+    "bpm": 15.0,
+    "crest_factor_db": 1.5,
+    "sub_rumble_ratio": 0.08,
+    "kick_punch_ratio": 0.08,
+    "harsh_industrial_ratio": 0.015,
+    "flatness_mid": 0.08,
+    "centroid_hz": 450.0,
+}
+
+
+def _signature_distance(a: dict, b: dict):
+    total = 0.0
+    for key, scale in _SIGNATURE_SCALES.items():
+        if key not in a or key not in b:
+            return None
+        total += ((float(a[key]) - float(b[key])) / scale) ** 2
+    return total ** 0.5
 
 
 class AuditCacheDB:
@@ -67,6 +88,56 @@ class AuditCacheDB:
 
     def get_warm_cache(self) -> dict:
         return self._ram_cache
+
+    def set_genre_label(self, filepath: str, genre: str, subgenre: str, source: str = "user", signature: dict = None) -> None:
+        sig_json = json.dumps(signature) if signature else None
+        with self._lock:
+            with self._get_conn() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO genre_labels (filepath, genre, subgenre, source, signature_json, updated_at)
+                    VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    ON CONFLICT(filepath) DO UPDATE SET
+                        genre=excluded.genre, subgenre=excluded.subgenre, source=excluded.source,
+                        signature_json=COALESCE(excluded.signature_json, genre_labels.signature_json),
+                        updated_at=CURRENT_TIMESTAMP
+                    """,
+                    (filepath, genre, subgenre, source, sig_json),
+                )
+
+    def get_genre_label(self, filepath: str):
+        with self._lock:
+            with self._get_conn() as conn:
+                row = conn.execute(
+                    "SELECT genre, subgenre, source FROM genre_labels WHERE filepath = ?", (filepath,)
+                ).fetchone()
+        return dict(row) if row else None
+
+    def predict_genre_by_neighbors(self, signature: dict, k: int = 5):
+        """k-NN sobre firmas acústicas etiquetadas por el usuario. None si no hay consenso."""
+        if not signature:
+            return None
+        with self._lock:
+            with self._get_conn() as conn:
+                rows = conn.execute(
+                    "SELECT genre, subgenre, signature_json FROM genre_labels "
+                    "WHERE source = 'user' AND signature_json IS NOT NULL"
+                ).fetchall()
+
+        scored = []
+        for row in rows:
+            dist = _signature_distance(signature, json.loads(row["signature_json"]))
+            if dist is not None:
+                scored.append((dist, row["genre"], row["subgenre"]))
+        if len(scored) < 3:
+            return None
+
+        scored.sort(key=lambda s: s[0])
+        neighbours = scored[:k]
+        (genre, subgenre), count = collections.Counter((g, s) for _, g, s in neighbours).most_common(1)[0]
+        if count / len(neighbours) < 0.6:
+            return None
+        return {"genre": genre, "subgenre": subgenre, "neighbours": len(neighbours)}
 
     def is_warm_ready(self) -> bool:
         return self._ram_warm_ready
@@ -112,6 +183,17 @@ class AuditCacheDB:
                 """)
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_fp ON audit_cache(acoustic_fp)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_hash ON audit_cache(file_hash)")
+
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS genre_labels (
+                        filepath TEXT PRIMARY KEY,
+                        genre TEXT NOT NULL,
+                        subgenre TEXT NOT NULL,
+                        source TEXT NOT NULL,
+                        signature_json TEXT,
+                        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    )
+                """)
 
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS metadata_cache (
@@ -2898,18 +2980,27 @@ return folderPath'''
             try:
                 bpm_float = float(bpm_val) if bpm_val and str(bpm_val) != "--" else 0.0
                 cls_data = GenreClassifierDSP.classify_track(full_path, known_bpm=bpm_float)
-                track_genre = cls_data.get("genre", "TECHNO")
-                track_subgenre = cls_data.get("subgenre", "Peak Time / Driving")
-                track_mood = cls_data.get("mood", "Peak Time Hypnotic")
+                track_genre = cls_data.get("genre", "Desconocido")
+                track_subgenre = cls_data.get("subgenre", "Desconocido")
+                track_mood = cls_data.get("mood", "")
                 track_crate = cls_data.get("crate_path", "")
-                track_confidence = cls_data.get("confidence", 85.0)
+                track_confidence = cls_data.get("confidence", 0.0)
                 track_sig = cls_data.get("signature", {})
+                user_label = self.db_cache.get_genre_label(full_path)
+                if user_label and user_label["source"] == "user":
+                    track_genre, track_subgenre = user_label["genre"], user_label["subgenre"]
+                    track_confidence = 100.0
+                elif track_genre == "Desconocido":
+                    neighbour = self.db_cache.predict_genre_by_neighbors(track_sig)
+                    if neighbour:
+                        track_genre, track_subgenre = neighbour["genre"], neighbour["subgenre"]
+                        track_confidence = 80.0
             except Exception as e_cls:
-                track_genre = "TECHNO"
-                track_subgenre = "Peak Time / Driving"
-                track_mood = "Peak Time Hypnotic"
-                track_crate = "/Music/Serato/Techno/Peak Time / Driving/"
-                track_confidence = 75.0
+                track_genre = "Desconocido"
+                track_subgenre = "Desconocido"
+                track_mood = ""
+                track_crate = ""
+                track_confidence = 0.0
                 track_sig = {}
 
             v_type = TagSanitizerService.extraer_tipo_version(search_v)

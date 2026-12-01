@@ -5,6 +5,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from xml.dom import minidom
 from typing import Dict, Any, List, Optional
+from services.genre_classifier_service import GenreClassifierDSP
 
 class ExportService:
     """Gestiona la exportación de la biblioteca auditada a Excel/CSV, Serato Crates (.crate)
@@ -40,6 +41,16 @@ class ExportService:
 
         return bytes(data)
 
+    @staticmethod
+    def _pista_canonica(t: Dict[str, Any]) -> Dict[str, Any]:
+        gen, subg = GenreClassifierDSP.canonicalizar_para_export(t.get("genre"), t.get("subgenre"))
+        return {**t, "genre": gen, "subgenre": subg}
+
+    @staticmethod
+    def _genero_export(t: Dict[str, Any]) -> str:
+        gen, subg = GenreClassifierDSP.canonicalizar_para_export(t.get("genre"), t.get("subgenre"))
+        return gen if gen == "Desconocido" else f"{gen} / {subg}"
+
     def exportar_serato_crates(
         self,
         tracks: List[Dict[str, Any]],
@@ -71,6 +82,7 @@ class ExportService:
             p = t.get("path") or t.get("f")
             if not p:
                 continue
+            t = self._pista_canonica(t)
 
             # Inyectar metadatos optimizados en el archivo físico para Serato DJ Pro
             if AudioProcessorService and os.path.exists(p):
@@ -80,8 +92,8 @@ class ExportService:
                     print(f"[SERATO EXPORT TAG WARN] No se pudo escribir metadatos en {p}: {tag_err}")
 
             todas_rutas.append(p)
-            gen = str(t.get("genre") or "Desconocido").strip()
-            subg = str(t.get("subgenre") or "General").strip()
+            gen = t["genre"]
+            subg = t["subgenre"]
 
             if gen not in por_genero:
                 por_genero[gen] = []
@@ -164,8 +176,7 @@ class ExportService:
 
                 key_val = t.get("key") or t.get("k") or ""
                 comment = t.get("comment") or "Intro limpia 32b • Drop contundente • Outro 64b"
-                gen = t.get("genre") or "Desconocido"
-                subg = t.get("subgenre") or "General"
+                gen, subg = GenreClassifierDSP.canonicalizar_para_export(t.get("genre"), t.get("subgenre"))
                 dur_str = t.get("duration") or "00:00"
                 total_sec = 0
                 try:
@@ -188,7 +199,7 @@ class ExportService:
                     Name=str(title),
                     Artist=str(artist),
                     Album=str(album),
-                    Genre=f"{gen} / {subg}" if subg and subg != "General" else str(gen),
+                    Genre=self._genero_export(t),
                     Kind=kind,
                     TotalTime=str(total_sec),
                     AverageBpm=bpm_str,
@@ -306,7 +317,7 @@ class ExportService:
                             "BPM": t.get("b") or t.get("bpm", ""),
                             "Key": t.get("k") or t.get("key", ""),
                             "Energy": t.get("e") or t.get("energy", ""),
-                            "Genre": t.get("genre", ""),
+                            "Genre": self._genero_export(t),
                             "Format": t.get("format", ""),
                             "Path": t.get("path") or t.get("f", "")
                         } for t in tracks]
@@ -317,7 +328,7 @@ class ExportService:
                             "TrackID": t.get("id", i + 1),
                             "Name": t.get("t") or t.get("title") or t.get("f", ""),
                             "Artist": t.get("a") or t.get("artist", ""),
-                            "Genre": t.get("genre", ""),
+                            "Genre": self._genero_export(t),
                             "BPM": t.get("b") or t.get("bpm", ""),
                             "Tonality": t.get("k") or t.get("key", ""),
                             "Time": t.get("duration") or t.get("d", ""),
@@ -346,6 +357,7 @@ class ExportService:
                             "Artist": t.get("a") or t.get("artist", ""),
                             "BPM": t.get("b") or t.get("bpm", ""),
                             "Key": t.get("k") or t.get("key", ""),
+                            "Genre": self._genero_export(t),
                             "Quality": t.get("calidad", "")
                         } for t in tracks]
                         pd.DataFrame(vdj_rows).to_excel(writer, index=False, sheet_name="VirtualDJ")
@@ -720,8 +732,8 @@ class ExportService:
                 info = ET.SubElement(entry, "INFO", PLAYTIME=str(dur_sec), BITRATE=str(trk.get("bitrate_kbps") or 320))
                 if trk.get("comment"):
                     info.set("COMMENT", str(trk.get("comment")))
-                if trk.get("genre"):
-                    info.set("GENRE", str(trk.get("genre")))
+                if self._genero_export(trk) != "Desconocido":
+                    info.set("GENRE", self._genero_export(trk))
 
                 # TEMPO
                 bpm = float(trk.get("bpm") or trk.get("b") or 128.0)

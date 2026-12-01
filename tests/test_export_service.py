@@ -139,8 +139,8 @@ def test_exportar_rekordbox_xml_exito(tmp_path):
 
     genre_nodes = cdj_node.findall("NODE")
     genre_names = [n.attrib.get("Name") for n in genre_nodes]
-    assert "Techno" in genre_names
-    assert "House" in genre_names
+    assert "TECHNO" in genre_names
+    assert "HOUSE" in genre_names
 
 def test_exportar_rekordbox_xml_vacio():
     svc = ExportService()

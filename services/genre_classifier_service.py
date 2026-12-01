@@ -10,6 +10,7 @@ Compatible con Python 3.7 - 3.14+.
 
 from __future__ import annotations
 import os
+import re
 import subprocess
 from typing import Tuple, Dict, Any
 import numpy as np
@@ -22,6 +23,8 @@ class GenreClassifierDSP:
     Extrae descriptores espectrales/temporales en el Drop mediante STFT vectorizada
     y evalúa distancias multidimensionales contra arquetipos acústicos de club.
     """
+
+    UNKNOWN_DISTANCE = 4.0
 
     # Matriz de Arquetipos Acústicos (Centroides y tolerancias de normalización)
     ARCHETYPES: Dict[Tuple[str, str, str], Dict[str, Any]] = {
@@ -229,28 +232,14 @@ class GenreClassifierDSP:
         Devuelve el mejor encaje con probabilidad continua y ruta de crate.
         """
         if not filepath or not os.path.exists(filepath):
-            return {
-                "genre": "TECHNO",
-                "subgenre": "Peak Time / Driving",
-                "mood": "Peak Time Hypnotic",
-                "confidence": 75.0,
-                "crate_path": "/Music/Serato/Techno/Peak Time / Driving/",
-                "signature": {}
-            }
+            return cls._desconocido({})
 
         try:
             y, sr = cls._locate_drop_window(filepath)
             sig = cls.extract_acoustic_signature(y, sr, known_bpm=known_bpm)
         except Exception as e:
             print(f"[GenreClassifierDSP] Error extrayendo firma de {filepath}: {e}")
-            return {
-                "genre": "TECHNO",
-                "subgenre": "Peak Time / Driving",
-                "mood": "Peak Time Hypnotic",
-                "confidence": 70.0,
-                "crate_path": "/Music/Serato/Techno/Peak Time / Driving/",
-                "signature": {}
-            }
+            return cls._desconocido({})
 
         scales = {
             "bpm": 15.0,
@@ -263,7 +252,7 @@ class GenreClassifierDSP:
         }
 
         best_score = float("inf")
-        best_archetype = ("TECHNO", "Peak Time / Driving", "Peak Time Hypnotic")
+        best_archetype = None
 
         for archetype, target in cls.ARCHETYPES.items():
             w = target.get("weight", {})
@@ -282,7 +271,10 @@ class GenreClassifierDSP:
                 best_score = total_dist
                 best_archetype = archetype
 
-        confidence = max(68.0, min(99.0, round(100.0 / (1.0 + best_score * 0.18), 1)))
+        if best_archetype is None or best_score > cls.UNKNOWN_DISTANCE:
+            return cls._desconocido(sig)
+
+        confidence = round(min(99.0, 100.0 / (1.0 + best_score * 0.18)), 1)
         genre, subgenre, mood = best_archetype
 
         return {
@@ -291,6 +283,29 @@ class GenreClassifierDSP:
             "mood": mood,
             "confidence": confidence,
             "crate_path": f"/Music/Serato/{genre.title()}/{subgenre}/",
+            "signature": sig
+        }
+
+    @staticmethod
+    def _clave_taxonomia(texto: str) -> str:
+        return re.sub(r"\s*/\s*", " / ", re.sub(r"\s+", " ", str(texto or "")).strip()).lower()
+
+    @classmethod
+    def canonicalizar_para_export(cls, genre: Any, subgenre: Any) -> Tuple[str, str]:
+        clave = (cls._clave_taxonomia(genre), cls._clave_taxonomia(subgenre))
+        for g, s, _ in cls.ARCHETYPES:
+            if (cls._clave_taxonomia(g), cls._clave_taxonomia(s)) == clave:
+                return g, s
+        return "Desconocido", "Desconocido"
+
+    @staticmethod
+    def _desconocido(sig: Dict[str, Any]) -> Dict[str, Any]:
+        return {
+            "genre": "Desconocido",
+            "subgenre": "Desconocido",
+            "mood": "",
+            "confidence": 0.0,
+            "crate_path": "/Music/Serato/Desconocido/",
             "signature": sig
         }
 
