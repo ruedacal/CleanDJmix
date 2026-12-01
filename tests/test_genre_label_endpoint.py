@@ -41,3 +41,15 @@ def test_endpoint_guarda_etiqueta_de_usuario(cliente, db_path):
     assert AuditCacheDB(db_path).get_genre_label("/m/a.mp3") == {
         "genre": "TECHNO", "subgenre": "Hard Techno", "source": "user",
     }
+
+
+def test_sugerencias_taxonomia_coinciden_por_subgenero(cliente):
+    r = cliente.get("/api/genre/taxonomy", params={"q": "hard tech"})
+    assert r.status_code == 200
+    pares = [(s["genre"], s["subgenre"]) for s in r.json()["suggestions"]]
+    assert ("TECHNO", "Hard Techno") in pares
+
+
+def test_sugerencias_taxonomia_consulta_vacia(cliente):
+    r = cliente.get("/api/genre/taxonomy", params={"q": "   "})
+    assert r.json() == {"suggestions": []}

@@ -815,6 +815,13 @@ class GenreLabelPayload(BaseModel):
     subgenre: str
 
 
+@app.get("/api/genre/taxonomy")
+async def sugerir_taxonomia(q: str = "", limite: int = 10):
+    from services.genre_classifier_service import GenreClassifierDSP
+
+    return {"suggestions": GenreClassifierDSP.sugerir_taxonomia(q, limite=max(1, min(limite, 50)))}
+
+
 @app.post("/api/genre/label")
 async def set_genre_label(payload: GenreLabelPayload):
     """Guarda género y subgénero editados por el usuario, solo si pertenecen a la taxonomía mapeada."""

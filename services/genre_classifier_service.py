@@ -298,6 +298,21 @@ class GenreClassifierDSP:
                 return g, s
         return "Desconocido", "Desconocido"
 
+    @classmethod
+    def sugerir_taxonomia(cls, texto: str, limite: int = 10) -> list:
+        consulta = cls._clave_taxonomia(texto)
+        if not consulta:
+            return []
+        candidatos = []
+        for g, s, _ in cls.ARCHETYPES:
+            etiqueta = cls._clave_taxonomia(f"{g} / {s}")
+            if consulta not in etiqueta:
+                continue
+            prioridad = 0 if etiqueta.startswith(consulta) or cls._clave_taxonomia(s).startswith(consulta) else 1
+            candidatos.append((prioridad, g, s))
+        candidatos.sort(key=lambda c: (c[0], c[1], c[2]))
+        return [{"genre": g, "subgenre": s} for _, g, s in candidatos[:limite]]
+
     @staticmethod
     def _desconocido(sig: Dict[str, Any]) -> Dict[str, Any]:
         return {
