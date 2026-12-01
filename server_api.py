@@ -12,6 +12,7 @@ import asyncio
 import threading
 import time
 from typing import List, Optional, Dict, Any
+from contextlib import asynccontextmanager
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
@@ -37,10 +38,32 @@ try:
 except Exception:
     AuditService = None
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _main_event_loop
+    _main_event_loop = asyncio.get_running_loop()
+    # Inicializar servicio Radar y servicios base en background sin bloquear arranque
+    _main_event_loop.run_in_executor(None, get_shazam_service)
+    _main_event_loop.run_in_executor(None, get_main_web)
+
+    # RAM Warm-up: Precargar base de datos de metadatos en memoria RAM en background
+    def _run_warmup():
+        try:
+            from services.audit_service import AuditCacheDB
+            db = AuditCacheDB()
+            db.warm_up_ram_cache()
+        except Exception as e:
+            print(f"[WARMUP BG ERROR] {e}")
+
+    _main_event_loop.run_in_executor(None, _run_warmup)
+    yield
+
+
 app = FastAPI(
     title="BEATWAVE PRO - Local Audio Engine",
     description="Motor omnichannel de metadatos, análisis de señal FFT, Radar acústico y streaming para BeatWave PRO",
-    version="2.4.1"
+    version="2.4.1",
+    lifespan=lifespan
 )
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
@@ -158,26 +181,6 @@ def _emitir_a_interfaz(nombre: str, args: tuple) -> None:
 
 
 ui_bridge.fijar_emisor(_emitir_a_interfaz)
-
-
-@app.on_event("startup")
-async def on_startup():
-    global _main_event_loop
-    _main_event_loop = asyncio.get_running_loop()
-    # Inicializar servicio Radar y servicios base en background sin bloquear arranque
-    _main_event_loop.run_in_executor(None, get_shazam_service)
-    _main_event_loop.run_in_executor(None, get_main_web)
-
-    # RAM Warm-up: Precargar base de datos de metadatos en memoria RAM en background
-    def _run_warmup():
-        try:
-            from services.audit_service import AuditCacheDB
-            db = AuditCacheDB()
-            db.warm_up_ram_cache()
-        except Exception as e:
-            print(f"[WARMUP BG ERROR] {e}")
-
-    _main_event_loop.run_in_executor(None, _run_warmup)
 
 
 # --- ENDPOINTS API ---

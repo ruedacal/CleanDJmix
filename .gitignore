@@ -57,3 +57,4 @@ tailwind.config.js
 external/
 
 *.sqlite
+.venv/
