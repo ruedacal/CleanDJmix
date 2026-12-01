@@ -1445,7 +1445,11 @@ function LiveCopilotApp() {
         });
 
         try {
-            const res = await fetch(`/api/copilot/deck/${deckNum}/toggle_play`, { method: 'POST' });
+            const res = await fetch('/api/copilot/toggle_play', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ deck: deckNum })
+            });
             if (res.ok) {
                 const data = await res.json();
                 setState(data);
@@ -1480,7 +1484,11 @@ function LiveCopilotApp() {
         });
 
         try {
-            const res = await fetch(`/api/copilot/deck/${deckNum}/cue`, { method: 'POST' });
+            const res = await fetch('/api/copilot/cue_deck', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ deck: deckNum })
+            });
             if (res.ok) {
                 const data = await res.json();
                 setState(data);
@@ -2174,11 +2182,13 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
         if (deck?.cues && deck.cues.length > 0) {
             return deck.cues.slice(0, 8).map((c, i) => ({
                 id: c.id || (i + 1),
+                cid: c.cid ?? i,
                 time: c.time || DEFAULT_CABINA_HOT_CUES[i]?.time || '00:00.00',
-                color: c.color || DEFAULT_CABINA_HOT_CUES[i]?.color || '#00F0FF'
+                color: c.color || DEFAULT_CABINA_HOT_CUES[i]?.color || '#00F0FF',
+                real: true
             }));
         }
-        return DEFAULT_CABINA_HOT_CUES;
+        return DEFAULT_CABINA_HOT_CUES.map(c => ({ ...c, cid: c.id - 1, real: false }));
     }, [deck?.cues]);
 
     if (!isAppOpen) {
@@ -2363,10 +2373,17 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                 </div>
                 <div className="dk-hc-strip">
                     {cabinaHotCues.map((cue, idx) => (
-                        <span 
+                        <span
                             key={cue.id || idx}
                             className="hc-chip"
-                            style={{ borderColor: cue.color || '#00F0FF' }}
+                            style={{ borderColor: cue.color || '#00F0FF', cursor: cue.real ? 'pointer' : 'default' }}
+                            onClick={cue.real ? () => {
+                                fetch('/api/copilot/jump_cue', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ deck: deck.deck_num, cue: cue.cid })
+                                }).catch(() => {});
+                            } : undefined}
                         >
                             <span 
                                 className="hc-badge"

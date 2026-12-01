@@ -1,16 +1,14 @@
 import asyncio
 import json
 import os
-import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
-from fastapi import APIRouter, Body, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Body
 from fastapi.responses import StreamingResponse
 
 router = APIRouter(tags=["copilot"])
 
 _copilot_service = None
-_ws_manager = None
 
 
 def _get_service():
@@ -22,67 +20,6 @@ def _get_service():
             from services.copilot_service import copilot_service as svc
         _copilot_service = svc
     return _copilot_service
-
-
-class CopilotSocketManager:
-    def __init__(self):
-        self.active_connections: List[WebSocket] = []
-        self._loop_task: Optional[asyncio.Task] = None
-
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
-        if self._loop_task is None or self._loop_task.done():
-            self._loop_task = asyncio.create_task(self._push_loop())
-
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
-
-    async def _push_loop(self):
-        svc = _get_service()
-        while self.active_connections:
-            try:
-                state = svc.get_live_state()
-                payload = json.dumps({"type": "copilot_state", "ts": time.time(), "data": state})
-                stale = []
-                for ws in list(self.active_connections):
-                    try:
-                        await ws.send_text(payload)
-                    except Exception:
-                        stale.append(ws)
-                for ws in stale:
-                    self.disconnect(ws)
-            except Exception:
-                pass
-            await asyncio.sleep(1.0 / 30.0)
-
-
-def _get_ws_manager() -> CopilotSocketManager:
-    global _ws_manager
-    if _ws_manager is None:
-        _ws_manager = CopilotSocketManager()
-    return _ws_manager
-
-
-@router.websocket("/ws/copilot")
-async def ws_copilot_router(websocket: WebSocket):
-    mgr = _get_ws_manager()
-    svc = _get_service()
-    await mgr.connect(websocket)
-    try:
-        init_state = svc.get_live_state()
-        await websocket.send_text(json.dumps({"type": "copilot_state", "ts": time.time(), "data": init_state}))
-        while True:
-            raw = await websocket.receive_text()
-            try:
-                msg = json.loads(raw) if raw else {}
-                if isinstance(msg, dict) and msg.get("type") == "ping":
-                    await websocket.send_json({"type": "pong", "client_ts": msg.get("client_ts"), "server_ts": time.time()})
-            except Exception:
-                pass
-    except WebSocketDisconnect:
-        mgr.disconnect(websocket)
 
 
 @router.get("/api/copilot/waveform/{deck_id}")
@@ -136,6 +73,11 @@ def api_copilot_toggle_play_router(payload: Dict[str, Any] = Body(default={})):
 @router.post("/api/copilot/cue_deck")
 def api_copilot_cue_deck_router(payload: Dict[str, Any] = Body(default={})):
     return _get_service().cue_deck(payload.get("deck", "1"))
+
+
+@router.post("/api/copilot/jump_cue")
+def api_copilot_jump_cue_router(payload: Dict[str, Any] = Body(default={})):
+    return _get_service().jump_to_cue(payload.get("deck", 1), int(payload.get("cue", 0)))
 
 
 @router.post("/api/copilot/toggle_simulation")

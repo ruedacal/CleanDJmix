@@ -141,15 +141,16 @@
     const [d2ActiveHito, setD2ActiveHito] = useState(2);
     const [pflState, setPflState] = useState({ ch1: false, ch2: true });
     const [currentBeat, setCurrentBeat] = useState(1);
+    const anyDeckPlaying = Boolean((deck1 == null ? void 0 : deck1.is_playing) || (deck2 == null ? void 0 : deck2.is_playing));
     useEffect(() => {
-      if (!isWorkspaceActive) return;
+      if (!isWorkspaceActive || !anyDeckPlaying) return;
       const bpm = Number((deck1 == null ? void 0 : deck1.bpm) || (deck2 == null ? void 0 : deck2.bpm) || 136);
       const beatMs = Math.round(60 / bpm * 1e3);
       const interval = setInterval(() => {
         setCurrentBeat((b) => b % 4 + 1);
       }, beatMs);
       return () => clearInterval(interval);
-    }, [isWorkspaceActive, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
+    }, [isWorkspaceActive, anyDeckPlaying, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
     const hitosD1 = useMemo(() => {
       if ((deck1 == null ? void 0 : deck1.cues) && deck1.cues.length >= 4) {
         return deck1.cues.map((c, i) => {
@@ -1553,7 +1554,11 @@
         };
       });
       try {
-        const res = await fetch(`/api/copilot/deck/${deckNum}/toggle_play`, { method: "POST" });
+        const res = await fetch("/api/copilot/toggle_play", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deck: deckNum })
+        });
         if (res.ok) {
           const data = await res.json();
           setState(data);
@@ -1586,7 +1591,11 @@
         };
       });
       try {
-        const res = await fetch(`/api/copilot/deck/${deckNum}/cue`, { method: "POST" });
+        const res = await fetch("/api/copilot/cue_deck", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ deck: deckNum })
+        });
         if (res.ok) {
           const data = await res.json();
           setState(data);
@@ -2023,15 +2032,17 @@
     const cabinaHotCues = useMemo2(() => {
       if ((deck == null ? void 0 : deck.cues) && deck.cues.length > 0) {
         return deck.cues.slice(0, 8).map((c, i) => {
-          var _a, _b;
+          var _a, _b, _c;
           return {
             id: c.id || i + 1,
-            time: c.time || ((_a = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _a.time) || "00:00.00",
-            color: c.color || ((_b = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _b.color) || "#00F0FF"
+            cid: (_a = c.cid) != null ? _a : i,
+            time: c.time || ((_b = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _b.time) || "00:00.00",
+            color: c.color || ((_c = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _c.color) || "#00F0FF",
+            real: true
           };
         });
       }
-      return DEFAULT_CABINA_HOT_CUES;
+      return DEFAULT_CABINA_HOT_CUES.map((c) => ({ ...c, cid: c.id - 1, real: false }));
     }, [deck == null ? void 0 : deck.cues]);
     if (!isAppOpen) {
       return /* @__PURE__ */ React.createElement("div", { className: `rounded-3xl border border-red-500/80 shadow-[0_0_20px_rgba(239,68,68,0.4)] animate-pulse relative overflow-hidden flex flex-col justify-between bg-[#06060c] transition-all ${isCompact ? "p-2.5 sm:p-3" : "p-4 sm:p-5 lg:p-6"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between mb-3 pb-2 border-b border-zinc-800/60" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "font-orbitron font-black text-base sm:text-lg text-zinc-500" }, "DECK ", side), /* @__PURE__ */ React.createElement("span", { className: "px-2.5 py-0.5 rounded-full font-mono text-[9px] font-black uppercase tracking-wider bg-red-950/60 border border-red-500/40 text-red-300" }, "STANDBY \u2022 SIN CONEXI\xD3N")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 font-mono text-xs text-zinc-600 uppercase" }, /* @__PURE__ */ React.createElement("span", null, "STANDBY SKIN"))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 md:grid-cols-2 gap-3 mb-2.5 p-2.5 rounded-2xl bg-black/40 border border-zinc-800/60 items-stretch opacity-60" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-stretch gap-3 min-w-0" }, /* @__PURE__ */ React.createElement(
@@ -2098,7 +2109,15 @@
       {
         key: cue.id || idx,
         className: "hc-chip",
-        style: { borderColor: cue.color || "#00F0FF" }
+        style: { borderColor: cue.color || "#00F0FF", cursor: cue.real ? "pointer" : "default" },
+        onClick: cue.real ? () => {
+          fetch("/api/copilot/jump_cue", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ deck: deck.deck_num, cue: cue.cid })
+          }).catch(() => {
+          });
+        } : void 0
       },
       /* @__PURE__ */ React.createElement(
         "span",

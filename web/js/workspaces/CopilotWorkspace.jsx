@@ -1140,12 +1140,13 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                 ws.onmessage = (event) => {
                     if (!isMounted) return;
                     try {
-                        const data = JSON.parse(event.data);
-                        if (data.type === 'pong') {
-                            const rtt = Math.round(performance.now() - (data.client_ts || lastPingTime));
+                        const msg = JSON.parse(event.data);
+                        if (msg.type === 'pong') {
+                            const rtt = Math.round(performance.now() - (msg.client_ts || lastPingTime));
                             setLatency(Math.max(1, Math.min(25, rtt)));
                             return;
                         }
+                        const data = msg.type === 'copilot_state' ? msg.data : msg;
                         setState(data);
                         if (data.controller && data.controller.name) {
                             setControllerState(data.controller);

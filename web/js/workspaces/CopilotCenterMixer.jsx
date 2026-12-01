@@ -103,15 +103,16 @@ export const CopilotCenterMixer = memo(({
 
     // Pulso rítmico de compases [1][2][3][4]
     const [currentBeat, setCurrentBeat] = useState(1);
+    const anyDeckPlaying = Boolean(deck1?.is_playing || deck2?.is_playing);
     useEffect(() => {
-        if (!isWorkspaceActive) return;
+        if (!isWorkspaceActive || !anyDeckPlaying) return;
         const bpm = Number(deck1?.bpm || deck2?.bpm || 136);
         const beatMs = Math.round((60 / bpm) * 1000);
         const interval = setInterval(() => {
             setCurrentBeat(b => (b % 4) + 1);
         }, beatMs);
         return () => clearInterval(interval);
-    }, [isWorkspaceActive, deck1?.bpm, deck2?.bpm]);
+    }, [isWorkspaceActive, anyDeckPlaying, deck1?.bpm, deck2?.bpm]);
 
     // Hitos sincronizados con la pista
     const hitosD1 = useMemo(() => {

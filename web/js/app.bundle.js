@@ -27205,15 +27205,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [d2ActiveHito, setD2ActiveHito] = useState30(2);
     const [pflState, setPflState] = useState30({ ch1: false, ch2: true });
     const [currentBeat, setCurrentBeat] = useState30(1);
+    const anyDeckPlaying = Boolean((deck1 == null ? void 0 : deck1.is_playing) || (deck2 == null ? void 0 : deck2.is_playing));
     useEffect29(() => {
-      if (!isWorkspaceActive) return;
+      if (!isWorkspaceActive || !anyDeckPlaying) return;
       const bpm = Number((deck1 == null ? void 0 : deck1.bpm) || (deck2 == null ? void 0 : deck2.bpm) || 136);
       const beatMs = Math.round(60 / bpm * 1e3);
       const interval = setInterval(() => {
         setCurrentBeat((b) => b % 4 + 1);
       }, beatMs);
       return () => clearInterval(interval);
-    }, [isWorkspaceActive, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
+    }, [isWorkspaceActive, anyDeckPlaying, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
     const hitosD1 = useMemo14(() => {
       if ((deck1 == null ? void 0 : deck1.cues) && deck1.cues.length >= 4) {
         return deck1.cues.map((c, i) => {
@@ -28238,12 +28239,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
           ws.onmessage = (event) => {
             if (!isMounted) return;
             try {
-              const data = JSON.parse(event.data);
-              if (data.type === "pong") {
-                const rtt = Math.round(performance.now() - (data.client_ts || lastPingTime));
+              const msg = JSON.parse(event.data);
+              if (msg.type === "pong") {
+                const rtt = Math.round(performance.now() - (msg.client_ts || lastPingTime));
                 setLatency(Math.max(1, Math.min(25, rtt)));
                 return;
               }
+              const data = msg.type === "copilot_state" ? msg.data : msg;
               setState(data);
               if (data.controller && data.controller.name) {
                 setControllerState(data.controller);
