@@ -809,6 +809,34 @@ async def warmup_status():
     }
 
 
+class GenreLabelPayload(BaseModel):
+    filepath: str
+    genre: str
+    subgenre: str
+
+
+@app.post("/api/genre/label")
+async def set_genre_label(payload: GenreLabelPayload):
+    """Guarda género y subgénero editados por el usuario, solo si pertenecen a la taxonomía mapeada."""
+    from services.audit_service import AuditCacheDB
+    from services.genre_classifier_service import GenreClassifierDSP
+
+    genre, subgenre = GenreClassifierDSP.canonicalizar_para_export(payload.genre, payload.subgenre)
+    if genre == "Desconocido":
+        raise HTTPException(status_code=422, detail="Género o subgénero fuera de la taxonomía mapeada.")
+
+    loop = asyncio.get_running_loop()
+    signature = await loop.run_in_executor(
+        None, lambda: GenreClassifierDSP.classify_track(payload.filepath).get("signature") or None
+    )
+    db = AuditCacheDB()
+    await loop.run_in_executor(
+        None,
+        lambda: db.set_genre_label(payload.filepath, genre, subgenre, source="user", signature=signature),
+    )
+    return {"status": "ok", "filepath": payload.filepath, "genre": genre, "subgenre": subgenre}
+
+
 @app.post("/api/audit/pause")
 async def audit_pause():
     """Pausa en background la auditoría sin quemar CPU ni perder progreso."""
