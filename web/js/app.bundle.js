@@ -27082,7 +27082,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     lowEqApplied = false,
     onApplyCorrection = null,
     isAppOpen = true,
-    latency = 2
+    latency = 2,
+    showSmartHelp = true,
+    onToggleSmartHelp = null
   }) => {
     const isDanger = isAppOpen && antiMuddy && antiMuddy.status === "danger";
     const isWarning = isAppOpen && antiMuddy && antiMuddy.status === "warning";
@@ -27095,7 +27097,18 @@ Respuesta: ${qa.a}`).join("\n\n"),
         className: `bw-msg-banner !flex !flex-col !items-stretch !gap-1.5 !py-2 !px-3 ${isDanger ? "is-danger" : ""} ${!isAppOpen ? "opacity-50" : ""}`,
         "aria-live": "polite"
       },
-      /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "bw-msg-visual !py-0.5 !px-2 !gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "bw-phase-bars" }, /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" })), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-[10px] leading-none flex items-center gap-1.5 select-none" }, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 font-bold" }, "SUB-BASS"), /* @__PURE__ */ React.createElement("span", { className: `font-black ${isDanger ? "text-[#ff6b88]" : "text-emerald-400"}` }, !isAppOpen ? "STANDBY" : isDanger ? "COLISI\xD3N 142\xB0" : "FASE 0\xB0 OK"))), /* @__PURE__ */ React.createElement("span", { className: "font-syne font-black text-[13px] tracking-wider text-white leading-none" }, !isAppOpen ? "CABINA EN STANDBY" : isDanger ? (antiMuddy == null ? void 0 : antiMuddy.title) || "ALERTA DE GRAVES" : isWarning ? (antiMuddy == null ? void 0 : antiMuddy.title) || "AVISO DE FRECUENCIAS" : "MEZCLA LIMPIA"), /* @__PURE__ */ React.createElement("span", { className: `text-[10px] font-mono font-black px-2 py-0.5 rounded-full tracking-wider leading-none ${!isAppOpen ? "bg-zinc-800 text-zinc-400" : isDanger ? "bg-[#FF2A54] text-white shadow-[0_0_10px_rgba(255,42,84,0.72)]" : isWarning ? "bg-amber-400 text-black" : "bg-emerald-500 text-[#03140E]"}` }, !isAppOpen ? "SIN CONEXI\xD3N" : isDanger ? (antiMuddy == null ? void 0 : antiMuddy.tag) || "BASS CLASH \xB7 -0.2 dB CLIP" : (antiMuddy == null ? void 0 : antiMuddy.tag) || "CLEAR MIX \xB7 HEADROOM +2.4 dB")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap justify-end shrink-0" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/40 border border-cyan-500/50 font-mono text-[10px] text-cyan-300" }, /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "font-bold tracking-tight" }, "\u26A1 ", /* @__PURE__ */ React.createElement("strong", { className: "text-white font-extrabold" }, latency, "ms"), " \u2022 SYNC")), (controllerState == null ? void 0 : controllerState.detected) && /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] border border-cyan-500/40 text-cyan-300" }, isDanger ? `${controllerName} \xB7 LOW CH2 ACTIVO` : controllerName), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] border border-[#26354F] text-zinc-300" }, "CAMELOT: ", /* @__PURE__ */ React.createElement("strong", { style: { color: (harmonic == null ? void 0 : harmonic.color) || "#38bdf8" } }, camelotLabel), " \xB7 ", lufsDelta != null ? `${lufsDelta > 0 ? "+" : ""}${lufsDelta} dB` : "-8.4 LUFS"))),
+      /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "bw-msg-visual !py-0.5 !px-2 !gap-2 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "bw-phase-bars" }, /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" }), /* @__PURE__ */ React.createElement("span", { className: "bw-p-bar" })), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-[10px] leading-none flex items-center gap-1.5 select-none" }, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 font-bold" }, "SUB-BASS"), /* @__PURE__ */ React.createElement("span", { className: `font-black ${isDanger ? "text-[#ff6b88]" : "text-emerald-400"}` }, !isAppOpen ? "STANDBY" : isDanger ? "COLISI\xD3N 142\xB0" : "FASE 0\xB0 OK"))), /* @__PURE__ */ React.createElement("span", { className: "font-syne font-black text-[13px] tracking-wider text-white leading-none" }, !isAppOpen ? "CABINA EN STANDBY" : isDanger ? (antiMuddy == null ? void 0 : antiMuddy.title) || "ALERTA DE GRAVES" : isWarning ? (antiMuddy == null ? void 0 : antiMuddy.title) || "AVISO DE FRECUENCIAS" : "MEZCLA LIMPIA"), /* @__PURE__ */ React.createElement("span", { className: `text-[10px] font-mono font-black px-2 py-0.5 rounded-full tracking-wider leading-none ${!isAppOpen ? "bg-zinc-800 text-zinc-400" : isDanger ? "bg-[#FF2A54] text-white shadow-[0_0_10px_rgba(255,42,84,0.72)]" : isWarning ? "bg-amber-400 text-black" : "bg-emerald-500 text-[#03140E]"}` }, !isAppOpen ? "SIN CONEXI\xD3N" : isDanger ? (antiMuddy == null ? void 0 : antiMuddy.tag) || "BASS CLASH \xB7 -0.2 dB CLIP" : (antiMuddy == null ? void 0 : antiMuddy.tag) || "CLEAR MIX \xB7 HEADROOM +2.4 dB")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap justify-end shrink-0" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-950/40 border border-cyan-500/50 font-mono text-[10px] text-cyan-300" }, /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)] animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "font-bold tracking-tight" }, "\u26A1 ", /* @__PURE__ */ React.createElement("strong", { className: "text-white font-extrabold" }, latency, "ms"), " \u2022 SYNC")), (controllerState == null ? void 0 : controllerState.detected) && /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] border border-cyan-500/40 text-cyan-300" }, isDanger ? `${controllerName} \xB7 LOW CH2 ACTIVO` : controllerName), onToggleSmartHelp && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onToggleSmartHelp,
+          "aria-pressed": showSmartHelp,
+          title: "Activar o desactivar las ayudas inteligentes del panel y los consejos de cada deck",
+          className: `font-mono text-[10px] font-black px-2.5 py-0.5 rounded-md border transition-all cursor-pointer ${showSmartHelp ? "bg-cyan-500 border-cyan-300 text-[#03140E] shadow-[0_0_10px_rgba(34,211,238,0.6)]" : "bg-zinc-900 border-zinc-600 text-zinc-400 hover:text-zinc-200"}`
+        },
+        "AYUDAS INTELIGENTES: ",
+        showSmartHelp ? "ON" : "OFF"
+      ), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] border border-[#26354F] text-zinc-300" }, "CAMELOT: ", /* @__PURE__ */ React.createElement("strong", { style: { color: (harmonic == null ? void 0 : harmonic.color) || "#38bdf8" } }, camelotLabel), " \xB7 ", lufsDelta != null ? `${lufsDelta > 0 ? "+" : ""}${lufsDelta} dB` : "-8.4 LUFS"))),
       /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-3 pt-1 border-t border-white/5 flex-wrap sm:flex-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: `text-[11px] font-syne whitespace-normal leading-snug min-w-0 flex-1 ${isDanger ? "text-[#ffe4e6] font-semibold" : "text-zinc-300 font-medium"}` }, !isAppOpen ? "Supervisi\xF3n inactiva hasta conectar software y hardware DJ." : (antiMuddy == null ? void 0 : antiMuddy.message) || (isDanger ? "Choque de sub-graves detectado entre DK1 y DK2. Riesgo de saturaci\xF3n en PA." : "Espectro de graves despejado (30\u2013120 Hz). Sin riesgo de cancelaci\xF3n ac\xFAstica.")), onApplyCorrection && isAppOpen ? /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -27105,7 +27118,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
           title: "Aplicar ajuste correctivo anti-muddy"
         },
         actionText
-      ) : /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0" }, "EQ STANDBY"))
+      ) : /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-zinc-500 shrink-0" }, "EQ STANDBY")),
+      /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center pt-1.5 border-t border-amber-500/30 font-mono text-[11px] text-amber-100", style: { columnGap: "1.5rem", rowGap: "0.25rem" } }, /* @__PURE__ */ React.createElement("span", { className: "font-bold uppercase tracking-wider text-amber-300" }, "Antes de empezar:"), !(controllerState == null ? void 0 : controllerState.detected) && /* @__PURE__ */ React.createElement("span", null, "Conecta tu controladora."), /* @__PURE__ */ React.createElement("span", null, "Si has iniciado una pista antes de abrir Copilot, pausala o ve al inicio en los dos decks."))
     );
   });
 
@@ -27196,8 +27210,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     mixer = null,
     audit = null,
     isAppOpen = true,
-    showInlineHud = true
+    showInlineHud = true,
     // HUD integrado en la mesa central slim
+    helpPanel = null
   }) => {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
     const isWorkspaceActive = useWorkspaceActive();
@@ -27452,6 +27467,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           /* @__PURE__ */ React.createElement("span", { className: "c-led bw-c-led" })
         );
       })))),
+      helpPanel,
       /* @__PURE__ */ React.createElement("div", { className: "mx-footer bw-mx-footer select-none" }, /* @__PURE__ */ React.createElement("span", null, "LOW SWAP: ARMED"), /* @__PURE__ */ React.createElement("span", null, "\xB7"), /* @__PURE__ */ React.createElement("span", { className: "mx-status-label bw-mx-status-label" }, isCriticalAlert ? "ALERTA < 5S" : `AUDIT: ${auditScore}%`))
     );
   });

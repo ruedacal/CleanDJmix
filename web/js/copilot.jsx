@@ -189,19 +189,20 @@ const CopilotSeratoWaveform = ({
     side = "1",
     antiMuddy = null,
     partnerDeck = null,
-    isCompact = false
+    isCompact = false,
+    showTacticalAids = true
 }) => {
     const canvasRef = useRef(null);
     const minimapRef = useRef(null);
     const minimapCacheRef = useRef(null);
     const [zoom, setZoom] = useState(4); // 2x, 4x, 8x, 16x
-    const [showTacticalAids, setShowTacticalAids] = useState(true);
     const [hoveredMilestone, setHoveredMilestone] = useState(null);
     const [progress, setProgress] = useState(deck.play_progress || 0.15);
     const progressRef = useRef(deck.play_progress || 0.15);
     const isPlayingRef = useRef(Boolean(deck.is_playing));
     const bpmRef = useRef(deck.bpm || 130.0);
     const durationSecRef = useRef(deck.duration_sec || 390.0);
+    const isEmptyDeck = !deck.title || !deck.bpm || Number(deck.bpm) <= 0 || deck.status === 'STANDBY (VACÍO)';
 
     useEffect(() => {
         if (deck.play_progress !== undefined) {
@@ -260,31 +261,16 @@ const CopilotSeratoWaveform = ({
         return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
     };
 
-    const cues = deck.cues || [
-        { id: 1, name: "Downbeat 1.0.0", color: "#ef4444", pct: 0.04, time: "00:00.25", directive: "Punto de anclaje inicial. Arranca beatmatching aquí." },
-        { id: 2, name: "Intro Perc", color: "#f97316", pct: 0.16, time: "01:04.00", directive: "Entrada de caja y charles. Inicia subida gradual del fader." },
-        { id: 3, name: "Bassline In", color: "#eab308", pct: 0.32, time: "02:08.00", directive: "Aparecen graves dominantes. Revisa EQ Low del otro deck." },
-        { id: 4, name: "MAIN DROP", color: "#10b981", pct: 0.48, time: "03:12.00", directive: "Clímax 100% de potencia. Corta totalmente los graves del deck saliente." },
-        { id: 5, name: "Breakdown", color: "#06b6d4", pct: 0.62, time: "04:16.00", directive: "Parón melódico sin bombo. Ventana idónea para transiciones vocales." },
-        { id: 6, name: "Climax 2", color: "#22d3ee", pct: 0.74, time: "05:04.00", directive: "Segundo impacto de sala. Mantén energía alta." },
-        { id: 7, name: "Outro 32b", color: "#8b5cf6", pct: 0.86, time: "06:08.00", directive: "Se retiran capas rítmicas. Zona recomendada para mezclar track entrante." },
-        { id: 8, name: "Cut / Fade", color: "#ec4899", pct: 0.96, time: "07:15.00", directive: "Final de pista. Fade-out o corte antes del silencio." }
-    ];
+    const cues = deck.cues || [];
 
-    const phases = deck.structural_phases || [
-        { id: "intro", name: "Intro", start_pct: 0.0, end_pct: 0.16, type: "intro", label: "Intro 32b • Mezcla In", color: "#06b6d4", directive: "32 compases de entrada. Sincroniza beatgrid." },
-        { id: "build", name: "Bassline In", start_pct: 0.16, end_pct: 0.35, type: "build", label: "Bassline Activa", color: "#eab308", directive: "Filtra frecuencias sub con filtro High-Pass." },
-        { id: "break", name: "Breakdown", start_pct: 0.35, end_pct: 0.48, type: "break", label: "Breakdown (Sin Graves)", color: "#38bdf8", directive: "Sin bombo. Oportunidad para cruce de leads o acapellas." },
-        { id: "drop", name: "MAIN DROP", start_pct: 0.48, end_pct: 0.74, type: "drop", label: "⚡ DROP PRINCIPAL (Clímax)", color: "#ef4444", directive: "Energía máxima en pista. Kill switch en graves opuestos." },
-        { id: "break2", name: "Segundo Parón", start_pct: 0.74, end_pct: 0.82, type: "break", label: "Puente Melódico", color: "#a855f7", directive: "Transición melódica antes del outro." },
-        { id: "outro", name: "Outro", start_pct: 0.82, end_pct: 1.0, type: "outro", label: "🟢 MEZCLA SEGURA (Outro)", color: "#10b981", directive: "Zona segura de mezcla. Abre canal entrante." }
-    ];
+    const phases = deck.structural_phases || [];
 
-    const nextCue = cues.find(c => (c.pct || 0) > progress);
+    const isPlayingLive = !!deck.title && !!deck.is_playing;
+    const nextCue = isPlayingLive ? cues.find(c => (c.pct || 0) > progress) : undefined;
     const beatsToNextCue = nextCue && deck.bpm ? Math.round(((nextCue.pct - progress) * durSec) / (60.0 / deck.bpm)) : null;
     const barsToNextCue = beatsToNextCue ? Math.max(1, Math.ceil(beatsToNextCue / 4)) : null;
     const timeToNextCue = nextCue ? Math.max(0, (nextCue.pct - progress) * durSec) : 0;
-    const isBassClashDanger = antiMuddy && antiMuddy.status === 'danger' && (deck.low_ratio || 0) >= 44;
+    const isBassClashDanger = isPlayingLive && antiMuddy && antiMuddy.status === 'danger' && (deck.low_ratio || 0) >= 44;
 
     useEffect(() => {
         const canvas = canvasRef.current;
@@ -537,7 +523,7 @@ const CopilotSeratoWaveform = ({
     return (
         <div className="flex flex-col gap-2 p-2 sm:p-2.5 rounded-2xl bg-[#030308] border border-zinc-800/90 shadow-inner">
             {/* TACTICAL ANTICIPATION HUD BOX: CONTADOR Y PUNTOS CLAVE CON TOOLTIP DETALLADO (SUPRIMIDO EN MODO COMPACTO CON PANEL CENTRAL) */}
-            {(!isCompact && showTacticalAids) && (
+            {(!isCompact && showTacticalAids && isPlayingLive) && (
                 <div className="relative p-2 rounded-xl bg-zinc-950/90 border border-zinc-800/80 shadow-md">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         {/* CONTADOR DE ANTICIPACIÓN (URGENCIA EN ROJO < 5s) */}
@@ -623,26 +609,11 @@ const CopilotSeratoWaveform = ({
                 </div>
             )}
 
+            {!isEmptyDeck && (<>
             {/* Barra de Control del Waveform + LEYENDA DE FRECUENCIAS */}
             <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
                 {/* BOTÓN TOGGLE DE AYUDAS TÁCTICAS DJ + LEYENDA 3-BANDAS */}
                 <div className="flex items-center gap-2 flex-wrap">
-                    {!isCompact && (
-                        <button
-                            type="button"
-                            onClick={() => setShowTacticalAids(!showTacticalAids)}
-                            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-lg font-bold uppercase transition-all cursor-pointer border text-[10px] sm:text-[11px] ${
-                                showTacticalAids
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.25)]'
-                                : 'bg-zinc-900 text-zinc-500 border-zinc-800 hover:text-zinc-300'
-                            }`}
-                            title="Habilitar/Deshabilitar ayudas visuales (Drops, Cues, Zonas Seguras y Anti-Muddy) en el waveform"
-                        >
-                            <span>{showTacticalAids ? '🎯' : '⚪'}</span>
-                            <span>{showTacticalAids ? 'Ayudas DJ' : 'Puro Wave'}</span>
-                        </button>
-                    )}
-
                     {/* LEYENDA VISUAL DE FRECUENCIAS SERATO 3-BAND */}
                     <div className="hidden sm:flex items-center gap-2 px-2 py-0.5 rounded-md bg-zinc-950/80 border border-zinc-800 text-[9px] text-zinc-400">
                         <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-[#22d3ee]"></span>Graves (&lt;200Hz)</span>
@@ -687,16 +658,16 @@ const CopilotSeratoWaveform = ({
             </div>
 
             {/* Canvas Minimap Track Overview Completo (0-100%) */}
-            <div 
+            <div
                 onClick={handleMinimapClick}
                 className="relative w-full rounded-lg overflow-hidden border border-zinc-800/60 bg-[#06060e] cursor-pointer hover:border-zinc-700 transition-colors"
-                title="Haz clic en cualquier punto para saltar en la pista"
             >
                 <canvas
                     ref={minimapRef}
-                    style={{ width: '100%', height: '22px', display: 'block' }}
+                    style={{ width: '100%', height: '32px', display: 'block' }}
                 />
             </div>
+            </>)}
         </div>
     );
 };
@@ -1152,6 +1123,7 @@ const DEFAULT_COPILOT_STATE = {
 };
 
 function LiveCopilotApp() {
+    const [showSmartHelp, setShowSmartHelp] = useState(true);
     const [state, setState] = useState(DEFAULT_COPILOT_STATE);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [qrModalOpen, setQrModalOpen] = useState(false);
@@ -1911,37 +1883,45 @@ function LiveCopilotApp() {
                 lufsDelta={state?.lufs_delta} 
                 lowEqApplied={lowEqApplied} 
                 onApplyCorrection={handleApplyCorrection} 
-                isAppOpen={isAppOpen} 
+                isAppOpen={isAppOpen}
                 latency={latency}
+                showSmartHelp={showSmartHelp}
+                onToggleSmartHelp={() => setShowSmartHelp(v => !v)}
             />
 
             {/* ESCENARIO DE CABINA CON APERTURA ANIMADA AL INICIAR/CARGAR PISTA */}
-            <div className={`bw-copilot-stage ${isLiveStage ? 'is-live' : ''} mb-4`}>
-                <DeckCard 
-                    deck={deck_1} 
-                    side="A" 
-                    isMaster={deck_1.is_master} 
-                    antiMuddy={anti_muddy} 
-                    partnerDeck={deck_2} 
-                    onSetMaster={setMasterDeck} 
-                    onTogglePlay={toggleDeckPlay} 
+            <div className={`bw-copilot-stage ${isLiveStage ? 'is-live' : ''} ${controllerState.detected ? '' : 'pointer-events-none opacity-50'} mb-4`}>
+                <DeckCard
+                    deck={deck_1}
+                    side="A"
+                    isMaster={deck_1.is_master}
+                    antiMuddy={anti_muddy}
+                    partnerDeck={deck_2}
+                    onSetMaster={setMasterDeck}
+                    onTogglePlay={toggleDeckPlay}
                     isAppOpen={isAppOpen}
                     isCompact={isLiveStage}
+                    showTacticalAids={showSmartHelp}
                 />
 
                 {/* MESA CENTRAL SLIM 448PX CON HUD REGRESIVO */}
                 <div className="bw-center-slot">
-                    <CopilotCenterMixer 
-                        deck1={deck_1} 
-                        deck2={deck_2} 
-                        mixer={state?.mixer} 
-                        audit={state?.audit} 
-                        isAppOpen={isAppOpen} 
-                        showInlineHud={true}
-                    />
+                    {isLiveStage && (
+                        <>
+                            <CopilotCenterMixer
+                                deck1={deck_1}
+                                deck2={deck_2}
+                                mixer={state?.mixer}
+                                audit={state?.audit}
+                                isAppOpen={isAppOpen}
+                                showInlineHud={true}
+                                helpPanel={showSmartHelp ? <HelpStepsPanel steps={state?.help_steps} /> : null}
+                            />
+                        </>
+                    )}
                 </div>
 
-                <DeckCard 
+                <DeckCard
                     deck={deck_2} 
                     side="B" 
                     isMaster={deck_2.is_master} 
@@ -2163,6 +2143,33 @@ function LiveCopilotApp() {
     );
 }
 
+const HELP_STEP_STYLES = {
+    pendiente: { dot: "bg-red-500", text: "text-red-300", border: "border-red-500/40", label: "PENDIENTE" },
+    en_curso: { dot: "bg-yellow-400", text: "text-yellow-200", border: "border-yellow-400/50", label: "EN CURSO" },
+    aplicado: { dot: "bg-emerald-400", text: "text-emerald-200", border: "border-emerald-400/50", label: "APLICADO" }
+};
+
+function HelpStepsPanel({ steps }) {
+    if (!Array.isArray(steps) || steps.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-1 p-2 rounded-xl bg-zinc-950/90 border border-zinc-800/80 font-mono text-[10px]" style={{ width: '100%', maxHeight: '170px', overflowY: 'auto' }}>
+            <div className="text-zinc-400 font-bold uppercase tracking-wider">Aprende a pinchar</div>
+            {steps.map(step => {
+                const style = HELP_STEP_STYLES[step.state] || HELP_STEP_STYLES.pendiente;
+                return (
+                    <div key={step.id} className={`flex items-start gap-2 px-2 py-1 rounded-lg border ${style.border}`}>
+                        <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${style.dot}`} />
+                        <div className="flex flex-col">
+                            <span className={`font-bold ${style.text}`}>{step.target} · {style.label}</span>
+                            <span className="text-zinc-300">{step.message}</span>
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+    );
+}
+
 // Subcomponente de Tarjeta de Deck A/B Enriquecido
 const DEFAULT_CABINA_HOT_CUES = [
     { id: 1, time: '00:00.01', color: '#EF4444' },
@@ -2175,7 +2182,7 @@ const DEFAULT_CABINA_HOT_CUES = [
     { id: 8, time: '03:17.65', color: '#3B82F6' }
 ];
 
-function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, onSetMaster = null, onTogglePlay = null, isAppOpen = true, isCompact = false }) {
+function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, onSetMaster = null, onTogglePlay = null, isAppOpen = true, isCompact = false, showTacticalAids = true }) {
     if (!deck) return null;
 
     const cabinaHotCues = useMemo(() => {
@@ -2398,36 +2405,49 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
             </div>
 
             {/* WAVEFORM SERATO EN TIEMPO REAL CON ZOOM Y AYUDAS TÁCTICAS */}
-            <div className="mb-3">
-                <CopilotSeratoWaveform 
-                    deck={deck} 
-                    side={side} 
-                    antiMuddy={antiMuddy} 
-                    partnerDeck={partnerDeck} 
-                    isCompact={isCompact}
-                />
-            </div>
+            {!isEmptyDeck && (
+                <div className="mb-3">
+                    <CopilotSeratoWaveform
+                        deck={deck}
+                        side={side}
+                        antiMuddy={antiMuddy}
+                        partnerDeck={partnerDeck}
+                        isCompact={isCompact}
+                        showTacticalAids={showTacticalAids}
+                    />
+                </div>
+            )}
 
             {/* HUELLA ESPECTRAL ACÚSTICA (SUB / MED / HI) */}
             <div className="space-y-1.5 pt-2 border-t border-zinc-800/60 font-mono text-xs">
-                <div className="flex items-center justify-between text-zinc-400">
-                    <span>Densidad Sub-Graves (Sub-Bass)</span>
-                    <span className={deck.low_ratio >= 44 ? 'text-red-400 font-bold' : 'text-zinc-200'}>{deck.low_ratio}%</span>
+                <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>LUFS</span>
+                    <strong className="text-zinc-200">{deck.lufs} dB</strong>
                 </div>
-                <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden flex">
-                    <div 
-                        className={`h-full transition-all duration-300 ${
-                            deck.low_ratio >= 44 ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-djcyan-400'
-                        }`} 
-                        style={{ width: `${Math.min(100, deck.low_ratio * 1.5)}%` }}
-                    ></div>
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-0.5">
-                    <span>Medios: {deck.mid_ratio}%</span>
-                    <span>Agudos: {deck.high_ratio}%</span>
-                    <span>LUFS: <strong className="text-zinc-300">{deck.lufs} dB</strong></span>
-                </div>
+                {(() => {
+                    const low = Number(deck.low_ratio) || 0;
+                    const mid = Number(deck.mid_ratio) || 0;
+                    const high = Number(deck.high_ratio) || 0;
+                    const total = low + mid + high || 1;
+                    const lowAlert = low >= 44;
+                    return (
+                        <>
+                            <div className="w-full bg-zinc-900 rounded-full h-2.5 overflow-hidden flex">
+                                <div
+                                    className={`h-full transition-all duration-300 ${lowAlert ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-[#22d3ee]'}`}
+                                    style={{ width: `${(low / total) * 100}%` }}
+                                ></div>
+                                <div className="h-full bg-[#f59e0b] transition-all duration-300" style={{ width: `${(mid / total) * 100}%` }}></div>
+                                <div className="h-full bg-[#ffffff] transition-all duration-300" style={{ width: `${(high / total) * 100}%` }}></div>
+                            </div>
+                            <div className="flex items-center justify-between text-[11px] font-bold pt-0.5">
+                                <span className={lowAlert ? 'text-red-400' : 'text-[#22d3ee]'}>Graves {low}%</span>
+                                <span className="text-[#f59e0b]">Medios {mid}%</span>
+                                <span className="text-white">Agudos {high}%</span>
+                            </div>
+                        </>
+                    );
+                })()}
             </div>
 
             {/* COMENTARIO TÁCTICO CABINA */}

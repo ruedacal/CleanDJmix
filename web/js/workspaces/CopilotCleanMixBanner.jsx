@@ -13,7 +13,9 @@ export const CopilotCleanMixBanner = memo(({
     lowEqApplied = false,
     onApplyCorrection = null,
     isAppOpen = true,
-    latency = 2
+    latency = 2,
+    showSmartHelp = true,
+    onToggleSmartHelp = null
 }) => {
     const isDanger = isAppOpen && antiMuddy && antiMuddy.status === 'danger';
     const isWarning = isAppOpen && antiMuddy && antiMuddy.status === 'warning';
@@ -102,6 +104,22 @@ export const CopilotCleanMixBanner = memo(({
                         </span>
                     )}
 
+                    {onToggleSmartHelp && (
+                        <button
+                            type="button"
+                            onClick={onToggleSmartHelp}
+                            aria-pressed={showSmartHelp}
+                            title="Activar o desactivar las ayudas inteligentes del panel y los consejos de cada deck"
+                            className={`font-mono text-[10px] font-black px-2.5 py-0.5 rounded-md border transition-all cursor-pointer ${
+                                showSmartHelp
+                                    ? 'bg-cyan-500 border-cyan-300 text-[#03140E] shadow-[0_0_10px_rgba(34,211,238,0.6)]'
+                                    : 'bg-zinc-900 border-zinc-600 text-zinc-400 hover:text-zinc-200'
+                            }`}
+                        >
+                            AYUDAS INTELIGENTES: {showSmartHelp ? 'ON' : 'OFF'}
+                        </button>
+                    )}
+
                     <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] border border-[#26354F] text-zinc-300">
                         CAMELOT: <strong style={{ color: harmonic?.color || '#38bdf8' }}>{camelotLabel}</strong>
                         {' · '}
@@ -142,6 +160,13 @@ export const CopilotCleanMixBanner = memo(({
                         EQ STANDBY
                     </span>
                 )}
+            </div>
+
+            {/* FILA 3: Aviso de uso */}
+            <div className="flex flex-wrap items-center pt-1.5 border-t border-amber-500/30 font-mono text-[11px] text-amber-100" style={{ columnGap: '1.5rem', rowGap: '0.25rem' }}>
+                <span className="font-bold uppercase tracking-wider text-amber-300">Antes de empezar:</span>
+                {!controllerState?.detected && <span>Conecta tu controladora.</span>}
+                <span>Si has iniciado una pista antes de abrir Copilot, pausala o ve al inicio en los dos decks.</span>
             </div>
         </section>
     );

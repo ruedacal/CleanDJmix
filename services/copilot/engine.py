@@ -24,6 +24,7 @@ from services.copilot.os2l import OS2LReceiver
 from services.copilot.prodjlink import ProDJLinkReceiver
 from services.copilot.waveform_3band import waveform_3band_extractor
 from services.copilot.mixer_audit import CopilotMixerAuditor
+from services.copilot.help_steps import build_help_steps
 
 
 CAMELOT_PALETTE = {
@@ -291,7 +292,7 @@ class CopilotEngine:
         """Recalcula beat (1-4), compás (1-32) y frase (128 compases) desde elapsed_sec."""
         if deck.effective_bpm > 0:
             beats_per_sec = deck.effective_bpm / 60.0
-            total_beats = max(0.0, deck.elapsed_sec * beats_per_sec)
+            total_beats = deck.elapsed_sec * beats_per_sec
             deck.beat_number = int(total_beats % 4) + 1
             deck.bar_number = int((total_beats / 4) % 32) + 1
             deck.phrase_progress = round(((total_beats % 128) / 128.0), 3)
@@ -303,7 +304,7 @@ class CopilotEngine:
     @classmethod
     def _reset_deck_clock(cls, deck: DeckState, elapsed_sec: float) -> None:
         """Ancla el reloj monotónico de alta precisión para evitar deriva de playhead."""
-        clamped = max(0.0, elapsed_sec)
+        clamped = elapsed_sec
         if deck.duration_sec > 0:
             clamped = min(deck.duration_sec, clamped)
         deck.elapsed_sec = clamped
@@ -670,6 +671,7 @@ class CopilotEngine:
                     _caller = inspect.stack()[1].function
                     print(f"[COPILOT-TRACE] toggle_deck_play(deck={target_id}) caller={_caller} prev={d.is_playing}", flush=True)
                 d._manual_transport_override = True
+                d._play_state_known = True
                 # Combo Serato: pulsar Play manteniendo CUE o un Pad Hot Cue bloquea reproducción continua
                 if getattr(d, "_cue_hold_active", False) or getattr(d, "_hot_cue_hold_index", None) is not None:
                     d._cue_hold_active = False
@@ -703,6 +705,7 @@ class CopilotEngine:
             d = self.state.decks.get(target_id)
             if d and d.title and d.bpm > 0:
                 d._manual_transport_override = True
+                d._play_state_known = True
                 d._cue_hold_active = False
                 d._hot_cue_hold_index = None
                 d.is_playing = False
@@ -952,6 +955,7 @@ class CopilotEngine:
                                 d._anchor_elapsed_sec = _start_pos
                                 d.elapsed_sec = _start_pos
                                 d.remaining_sec = max(0.0, dur - _start_pos)
+                                d._play_state_known = True
                                 d.status = "REPRODUCIENDO (AUTOPLAY)"
                             else:
                                 # Carga manual: arrancar posicionado en CUE 1 sin extrapolar
@@ -960,7 +964,8 @@ class CopilotEngine:
                                 d._anchor_elapsed_sec = cue_sec
                                 d.elapsed_sec = cue_sec
                                 d.remaining_sec = max(0.0, dur - cue_sec)
-                                d.status = "CUE (PREPARADO)"
+                                d._play_state_known = False
+                                d.status = "ESTADO DESCONOCIDO"
                             self._sync_deck_metrics(d)
                         else:
                             # SQLite nunca fuerza is_playing=True; solo actualiza estado informativo
@@ -1173,6 +1178,7 @@ class CopilotEngine:
 
     def get_live_state(self) -> Dict[str, Any]:
         """Retorna el estado completo serializado para CopilotWorkspace y endpoints REST/WebSocket."""
+        dj_app = self._check_running_dj_apps()
         with self._lock:
             d1 = self.state.decks.get(1)
             d2 = self.state.decks.get(2)
@@ -1231,7 +1237,14 @@ class CopilotEngine:
             mixer_snapshot = self._mixer_audit.get_mixer_snapshot()
 
             formatted_decks = {d_id: self._format_deck_ui(d) for d_id, d in self.state.decks.items()}
-            dj_app = self._check_running_dj_apps()
+            help_decks = {
+                d_id: {
+                    **formatted_decks[d_id],
+                    "elapsed_sec": d.elapsed_sec,
+                    "cue_sec": self._get_primary_cue_sec(d),
+                }
+                for d_id, d in self.state.decks.items()
+            }
             is_serato_running = dj_app.get("is_open") and dj_app.get("app_id") == "serato"
 
             active_plat = self.platform_mode or ("serato" if is_serato_running else "simulation")
@@ -1260,6 +1273,7 @@ class CopilotEngine:
                 "anti_muddy": anti_muddy_data,
                 "mixer": mixer_snapshot,
                 "audit": mixer_audit_data,
+                "help_steps": build_help_steps(help_decks, mixer_snapshot),
                 "harmonic": self.state.harmonic_relation,
                 "harmonic_relation": self.state.harmonic_relation,
                 "active_alerts": [a.to_dict() for a in self.state.active_alerts],
@@ -1417,7 +1431,7 @@ class CopilotEngine:
                                 with self._lock:
                                     d = self.state.decks.get(target_deck_cc)
                                     if d and d.title and d.duration_sec > 0:
-                                        new_pos = max(0.0, min(d.duration_sec, d.elapsed_sec + (delta * sec_per_tick)))
+                                        new_pos = min(d.duration_sec, d.elapsed_sec + (delta * sec_per_tick))
                                         d.elapsed_sec = new_pos
                                         d._anchor_elapsed_sec = new_pos
                                         if d.is_playing:

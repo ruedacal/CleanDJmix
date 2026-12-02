@@ -93,7 +93,8 @@ export const CopilotCenterMixer = memo(({
     mixer = null,
     audit = null,
     isAppOpen = true,
-    showInlineHud = true // HUD integrado en la mesa central slim
+    showInlineHud = true, // HUD integrado en la mesa central slim
+    helpPanel = null
 }) => {
     const isWorkspaceActive = useWorkspaceActive();
     // Selección interactiva de hitos en cliente
@@ -597,6 +598,8 @@ export const CopilotCenterMixer = memo(({
                 </div>
 
             </div>
+
+            {helpPanel}
 
             {/* 4. FOOTER DE MESA CENTRAL */}
             <div className="mx-footer bw-mx-footer select-none">
