@@ -609,7 +609,6 @@ const CopilotSeratoWaveform = ({
                 </div>
             )}
 
-            {!isEmptyDeck && (<>
             {/* Barra de Control del Waveform + LEYENDA DE FRECUENCIAS */}
             <div className="flex items-center justify-between gap-2 flex-wrap text-xs font-mono">
                 {/* BOTÓN TOGGLE DE AYUDAS TÁCTICAS DJ + LEYENDA 3-BANDAS */}
@@ -657,6 +656,7 @@ const CopilotSeratoWaveform = ({
                 />
             </div>
 
+            {!isEmptyDeck && (<>
             {/* Canvas Minimap Track Overview Completo (0-100%) */}
             <div
                 onClick={handleMinimapClick}
@@ -1876,13 +1876,13 @@ function LiveCopilotApp() {
             )}
 
             {/* BANNER TÁCTICO: MEZCLA LIMPIA V3 */}
-            <CopilotCleanMixBanner 
-                antiMuddy={anti_muddy} 
-                harmonic={harmonic} 
-                controllerState={controllerState} 
-                lufsDelta={state?.lufs_delta} 
-                lowEqApplied={lowEqApplied} 
-                onApplyCorrection={handleApplyCorrection} 
+            <CopilotCleanMixBanner
+                antiMuddy={anti_muddy}
+                harmonic={harmonic}
+                controllerState={controllerState}
+                lufsDelta={state?.lufs_delta}
+                lowEqApplied={lowEqApplied}
+                onApplyCorrection={handleApplyCorrection}
                 isAppOpen={isAppOpen}
                 latency={latency}
                 showSmartHelp={showSmartHelp}
@@ -2055,7 +2055,7 @@ function LiveCopilotApp() {
                                     >
                                         <div className="flex items-start gap-2.5 mb-1.5">
                                             <div className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 border border-zinc-700/60 bg-black">
-                                                <img loading="lazy" decoding="async" 
+                                                <img loading="lazy" decoding="async"
                                                     src={getValidCover(rec.cover)} 
                                                     alt="Cover" 
                                                     onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }} 
@@ -2118,7 +2118,7 @@ function LiveCopilotApp() {
                             Escanea con la cámara de tu tablet o móvil estando conectado al mismo Wi-Fi:
                         </p>
                         <div className="p-3 bg-white rounded-2xl shadow-lg mb-4">
-                            <img loading="lazy" decoding="async" 
+                            <img loading="lazy" decoding="async"
                                 src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(companionUrl)}`} 
                                 alt="Código QR iPad"
                                 className="w-44 h-44 object-contain"
@@ -2195,7 +2195,7 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                 real: true
             }));
         }
-        return DEFAULT_CABINA_HOT_CUES.map(c => ({ ...c, cid: c.id - 1, real: false }));
+        return DEFAULT_CABINA_HOT_CUES;
     }, [deck?.cues]);
 
     if (!isAppOpen) {
@@ -2221,7 +2221,7 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                             className="relative rounded-xl overflow-hidden shrink-0 border border-zinc-800 bg-zinc-950 flex items-center justify-center"
                             style={{ width: '68px', height: '68px', minWidth: '68px', minHeight: '68px', aspectRatio: '1 / 1' }}
                         >
-                            <img loading="lazy" decoding="async" src={DEFAULT_VINYL_SVG} alt="Sin pista" className="w-10 h-10 opacity-30" />
+                            <img src={DEFAULT_VINYL_SVG} alt="Sin pista" className="w-10 h-10 opacity-30" />
                             <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/85 text-[8px] font-mono text-zinc-500">--:--</span>
                         </div>
                         <div className="min-w-0 flex-1 flex flex-col justify-center">
@@ -2321,7 +2321,7 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                         title={!isEmptyDeck ? `Reproducir / Pausar DECK ${side}` : ''}
                     >
                         {deck.cover && !isEmptyDeck ? (
-                            <img loading="lazy" decoding="async" 
+                            <img 
                                 src={getValidCover(deck.cover)} 
                                 alt="Cover" 
                                 onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }} 
@@ -2380,17 +2380,10 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                 </div>
                 <div className="dk-hc-strip">
                     {cabinaHotCues.map((cue, idx) => (
-                        <span
+                        <span 
                             key={cue.id || idx}
                             className="hc-chip"
-                            style={{ borderColor: cue.color || '#00F0FF', cursor: cue.real ? 'pointer' : 'default' }}
-                            onClick={cue.real ? () => {
-                                fetch('/api/copilot/jump_cue', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ deck: deck.deck_num, cue: cue.cid })
-                                }).catch(() => {});
-                            } : undefined}
+                            style={{ borderColor: cue.color || '#00F0FF' }}
                         >
                             <span 
                                 className="hc-badge"
@@ -2405,49 +2398,36 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
             </div>
 
             {/* WAVEFORM SERATO EN TIEMPO REAL CON ZOOM Y AYUDAS TÁCTICAS */}
-            {!isEmptyDeck && (
-                <div className="mb-3">
-                    <CopilotSeratoWaveform
-                        deck={deck}
-                        side={side}
-                        antiMuddy={antiMuddy}
-                        partnerDeck={partnerDeck}
-                        isCompact={isCompact}
-                        showTacticalAids={showTacticalAids}
-                    />
-                </div>
-            )}
+            <div className="mb-3">
+                <CopilotSeratoWaveform 
+                    deck={deck} 
+                    side={side} 
+                    antiMuddy={antiMuddy} 
+                    partnerDeck={partnerDeck} 
+                    isCompact={isCompact}
+                />
+            </div>
 
             {/* HUELLA ESPECTRAL ACÚSTICA (SUB / MED / HI) */}
             <div className="space-y-1.5 pt-2 border-t border-zinc-800/60 font-mono text-xs">
-                <div className="flex items-center justify-between text-[11px] text-zinc-400">
-                    <span>LUFS</span>
-                    <strong className="text-zinc-200">{deck.lufs} dB</strong>
+                <div className="flex items-center justify-between text-zinc-400">
+                    <span>Densidad Sub-Graves (Sub-Bass)</span>
+                    <span className={deck.low_ratio >= 44 ? 'text-red-400 font-bold' : 'text-zinc-200'}>{deck.low_ratio}%</span>
                 </div>
-                {(() => {
-                    const low = Number(deck.low_ratio) || 0;
-                    const mid = Number(deck.mid_ratio) || 0;
-                    const high = Number(deck.high_ratio) || 0;
-                    const total = low + mid + high || 1;
-                    const lowAlert = low >= 44;
-                    return (
-                        <>
-                            <div className="w-full bg-zinc-900 rounded-full h-2.5 overflow-hidden flex">
-                                <div
-                                    className={`h-full transition-all duration-300 ${lowAlert ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-[#22d3ee]'}`}
-                                    style={{ width: `${(low / total) * 100}%` }}
-                                ></div>
-                                <div className="h-full bg-[#f59e0b] transition-all duration-300" style={{ width: `${(mid / total) * 100}%` }}></div>
-                                <div className="h-full bg-[#ffffff] transition-all duration-300" style={{ width: `${(high / total) * 100}%` }}></div>
-                            </div>
-                            <div className="flex items-center justify-between text-[11px] font-bold pt-0.5">
-                                <span className={lowAlert ? 'text-red-400' : 'text-[#22d3ee]'}>Graves {low}%</span>
-                                <span className="text-[#f59e0b]">Medios {mid}%</span>
-                                <span className="text-white">Agudos {high}%</span>
-                            </div>
-                        </>
-                    );
-                })()}
+                <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden flex">
+                    <div 
+                        className={`h-full transition-all duration-300 ${
+                            deck.low_ratio >= 44 ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-djcyan-400'
+                        }`} 
+                        style={{ width: `${Math.min(100, deck.low_ratio * 1.5)}%` }}
+                    ></div>
+                </div>
+
+                <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-0.5">
+                    <span>Medios: {deck.mid_ratio}%</span>
+                    <span>Agudos: {deck.high_ratio}%</span>
+                    <span>LUFS: <strong className="text-zinc-300">{deck.lufs} dB</strong></span>
+                </div>
             </div>
 
             {/* COMENTARIO TÁCTICO CABINA */}
