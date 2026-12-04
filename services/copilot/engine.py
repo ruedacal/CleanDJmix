@@ -415,17 +415,16 @@ class CopilotEngine:
         }
         self.state.global_bpm = 0.0
 
-        try:
-            self._sync_serato_live_state()
-        except Exception:
-            pass
-
         self.prodjlink_receiver = ProDJLinkReceiver(on_packet_callback=self._on_prodjlink_packet)
         self.os2l_receiver = OS2LReceiver(on_event_callback=self._on_os2l_event)
 
         self._running = True
         self._ticker_thread = threading.Thread(target=self._engine_ticker, name="Copilot-Engine-Ticker", daemon=True)
         self._ticker_thread.start()
+
+        # Sincronizar Serato en thread separado (no bloqueante, cada 2 segundos)
+        self._serato_sync_thread = threading.Thread(target=self._serato_sync_worker, name="Copilot-Serato-Sync", daemon=True)
+        self._serato_sync_thread.start()
 
         self._midi_thread = threading.Thread(target=self._midi_listener_worker, name="Copilot-Midi-Listener", daemon=True)
         self._midi_thread.start()
@@ -1352,14 +1351,6 @@ class CopilotEngine:
         while self._running:
             tick_count += 1
 
-            if tick_count % 5 == 0:
-                try:
-                    dj_app = self._check_running_dj_apps()
-                    if dj_app.get("is_open") and dj_app.get("app_id") == "serato":
-                        self._sync_serato_live_state()
-                except Exception:
-                    pass
-
             now_perf = time.perf_counter()
             with self._lock:
                 for _, d in self.state.decks.items():
@@ -1380,6 +1371,17 @@ class CopilotEngine:
                         self._sync_deck_metrics(d)
 
             time.sleep(0.05)
+
+    def _serato_sync_worker(self):
+        """Sincroniza estado Serato cada 2 segundos en thread separado (no-bloqueante)."""
+        while self._running:
+            try:
+                dj_app = self._check_running_dj_apps()
+                if dj_app.get("is_open") and dj_app.get("app_id") == "serato":
+                    self._sync_serato_live_state()
+            except Exception:
+                pass
+            time.sleep(2.0)
 
     def _midi_listener_worker(self):
         """Monitorea puertos MIDI de la controladora (Numark NV II, etc.) en segundo plano sin bloquear."""
