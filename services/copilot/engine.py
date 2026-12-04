@@ -845,6 +845,33 @@ class CopilotEngine:
             })
         return recs
 
+    def _calculate_low_energy_from_waveform(self, filepath: str) -> float:
+        """Calcula el ratio de energía baja (graves) desde el análisis espectral 3Band (0.0-1.0)."""
+        if not filepath:
+            return 0.5
+
+        try:
+            wf = waveform_3band_extractor.get_waveform(filepath, block=False)
+            if not wf or not wf.get("bands_b64"):
+                return 0.5
+
+            import base64
+            import numpy as np
+
+            # Decodificar: array uint8 con shape (N, 3) = [low, mid, high] por columna
+            bands_bytes = base64.b64decode(wf["bands_b64"])
+            bands_arr = np.frombuffer(bands_bytes, dtype=np.uint8).reshape(-1, 3)
+
+            if bands_arr.shape[0] == 0:
+                return 0.5
+
+            # Promediar bajos (columna 0) como ratio 0-255 -> 0.0-1.0
+            avg_low = float(np.mean(bands_arr[:, 0]))
+            ratio = avg_low / 255.0
+            return max(0.0, min(1.0, ratio))
+        except Exception:
+            return 0.5
+
     def _sync_serato_live_state(self) -> bool:
         """Sincroniza en tiempo real los decks con la sesión activa de Serato DJ Pro en macOS/Windows."""
         serato_db = os.path.expanduser("~/Library/Application Support/Serato/Library/master.sqlite")
@@ -944,6 +971,8 @@ class CopilotEngine:
                             d._artwork_data_uri = self._extract_track_artwork(resolved_path) if resolved_path else ""
                             if resolved_path:
                                 waveform_3band_extractor.prefetch_async(resolved_path)
+                                # Calcular energía baja desde el análisis espectral
+                                d.low_energy_level = self._calculate_low_energy_from_waveform(resolved_path)
 
                             cue_sec = self._get_primary_cue_sec(d)
 

@@ -2036,16 +2036,17 @@
     { id: 8, time: "03:17.65", color: "#3B82F6" }
   ];
   function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, onSetMaster = null, onTogglePlay = null, isAppOpen = true, isCompact = false, showTacticalAids = true }) {
+    var _a, _b, _c, _d;
     if (!deck) return null;
     const cabinaHotCues = useMemo2(() => {
       if ((deck == null ? void 0 : deck.cues) && deck.cues.length > 0) {
         return deck.cues.slice(0, 8).map((c, i) => {
-          var _a, _b, _c;
+          var _a2, _b2, _c2;
           return {
             id: c.id || i + 1,
-            cid: (_a = c.cid) != null ? _a : i,
-            time: c.time || ((_b = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _b.time) || "00:00.00",
-            color: c.color || ((_c = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _c.color) || "#00F0FF",
+            cid: (_a2 = c.cid) != null ? _a2 : i,
+            time: c.time || ((_b2 = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _b2.time) || "00:00.00",
+            color: c.color || ((_c2 = DEFAULT_CABINA_HOT_CUES[i]) == null ? void 0 : _c2.color) || "#00F0FF",
             real: true
           };
         });
@@ -2110,7 +2111,7 @@
         style: deck.camelot_color ? { backgroundColor: deck.camelot_color, borderColor: `${deck.camelot_color}cc` } : {}
       },
       deck.camelot || deck.raw_key || (side === "1" || side === "A" ? "6A" : "8A")
-    ), /* @__PURE__ */ React.createElement("div", { className: "dk-metrics-strip" }, /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item energy", title: "Energ\xEDa" }, /* @__PURE__ */ React.createElement(ZapIcon, { size: 11, className: "text-amber-400" }), " ", isEmptyDeck ? 0 : deck.energy || 90, "%"), /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item groove", title: "Groove / Intensidad" }, /* @__PURE__ */ React.createElement(ActivityIcon, { size: 11, className: "text-emerald-400" }), " ", isEmptyDeck ? 0 : deck.groove || 86, "%"), /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item dance", title: "Danzabilidad" }, /* @__PURE__ */ React.createElement(SlidersIcon, { size: 11, className: "text-purple-400" }), " ", isEmptyDeck ? 0 : deck.danceability || 85, "%"), /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item valence", title: "Positividad / Brillo" }, /* @__PURE__ */ React.createElement(SparklesIcon, { size: 11, className: "text-cyan-400" }), " ", isEmptyDeck ? 0 : deck.valence != null ? deck.valence : side === "1" || side === "A" ? 55 : 62, "%")))), /* @__PURE__ */ React.createElement("div", { className: "dk-hotcues-box select-none" }, /* @__PURE__ */ React.createElement("div", { className: "dk-hc-lbl" }, /* @__PURE__ */ React.createElement("span", { className: "dk-hc-dot" }), /* @__PURE__ */ React.createElement("span", null, "8 HOT CUES DE CABINA")), /* @__PURE__ */ React.createElement("div", { className: "dk-hc-strip" }, cabinaHotCues.map((cue, idx) => /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "dk-metrics-strip" }, /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item energy", title: "Energ\xEDa" }, /* @__PURE__ */ React.createElement(ZapIcon, { size: 11, className: "text-amber-400" }), " ", isEmptyDeck ? 0 : deck.energy || 90, "%"), /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item groove", title: "Groove / Intensidad" }, /* @__PURE__ */ React.createElement(ActivityIcon, { size: 11, className: "text-emerald-400" }), " ", isEmptyDeck ? 0 : deck.groove || 86, "%"), /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item dance", title: "Danzabilidad" }, /* @__PURE__ */ React.createElement(SlidersIcon, { size: 11, className: "text-purple-400" }), " ", isEmptyDeck ? 0 : deck.danceability || 85, "%"), /* @__PURE__ */ React.createElement("span", { className: "dk-metric-item valence", title: "Positividad / Brillo" }, /* @__PURE__ */ React.createElement(SparklesIcon, { size: 11, className: "text-cyan-400" }), " ", isEmptyDeck ? 0 : deck.valence != null ? deck.valence : side === "1" || side === "A" ? 55 : 62, "%")))), /* @__PURE__ */ React.createElement("div", { className: "dk-hotcues-box select-none" }, /* @__PURE__ */ React.createElement("div", { className: "dk-hc-lbl" }, /* @__PURE__ */ React.createElement("span", { className: "dk-hc-dot" }), /* @__PURE__ */ React.createElement("span", null, "Hot Cues")), /* @__PURE__ */ React.createElement("div", { className: "dk-hc-strip" }, cabinaHotCues.map((cue, idx) => /* @__PURE__ */ React.createElement(
       "span",
       {
         key: cue.id || idx,
@@ -2135,13 +2136,13 @@
         partnerDeck,
         isCompact
       }
-    )), /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5 pt-2 border-t border-zinc-800/60 font-mono text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Densidad Sub-Graves (Sub-Bass)"), /* @__PURE__ */ React.createElement("span", { className: deck.low_ratio >= 44 ? "text-red-400 font-bold" : "text-zinc-200" }, deck.low_ratio, "%")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-zinc-900 rounded-full h-2 overflow-hidden flex" }, /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("div", { className: "space-y-1.5 pt-2 border-t border-zinc-800/60 font-mono text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Graves"), /* @__PURE__ */ React.createElement("span", { className: deck.low_ratio >= 44 ? "text-red-400 font-bold" : "text-zinc-200" }, Math.round(((_a = deck.low_energy_level) != null ? _a : 0.5) * 100), "%")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-zinc-900 rounded-full h-2 overflow-hidden flex" }, /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: `h-full transition-all duration-300 ${deck.low_ratio >= 44 ? "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" : "bg-djcyan-400"}`,
-        style: { width: `${Math.min(100, deck.low_ratio * 1.5)}%` }
+        className: `h-full transition-all duration-300 ${((_b = deck.low_energy_level) != null ? _b : 0.5) >= 0.44 ? "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]" : "bg-djcyan-400"}`,
+        style: { width: `${Math.min(100, ((_c = deck.low_energy_level) != null ? _c : 0.5) * 100)}%` }
       }
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-zinc-500 pt-0.5" }, /* @__PURE__ */ React.createElement("span", null, "Medios: ", deck.mid_ratio, "%"), /* @__PURE__ */ React.createElement("span", null, "Agudos: ", deck.high_ratio, "%"), /* @__PURE__ */ React.createElement("span", null, "LUFS: ", /* @__PURE__ */ React.createElement("strong", { className: "text-zinc-300" }, deck.lufs, " dB")))), /* @__PURE__ */ React.createElement("div", { className: "mt-2.5 p-2.5 rounded-2xl bg-black/50 border border-zinc-800/80 flex items-start gap-2.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 text-sm shrink-0" }, "\u{1F4AC}"), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "text-[9px] font-mono uppercase text-zinc-500 tracking-wider" }, "Comentario T\xE1ctico DJ (Tag ID3)"), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-xs text-zinc-200 truncate", title: deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b` }, deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b`))));
+    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-zinc-500 pt-0.5" }, /* @__PURE__ */ React.createElement("span", null, "Medios: ", deck.mid_ratio || 62, "%"), /* @__PURE__ */ React.createElement("span", null, "Agudos: ", deck.high_ratio || 38, "%"), /* @__PURE__ */ React.createElement("span", null, "LUFS: ", /* @__PURE__ */ React.createElement("strong", { className: "text-zinc-300" }, ((_d = deck.lufs_momentary) != null ? _d : -14).toFixed(1), " dB")))), /* @__PURE__ */ React.createElement("div", { className: "mt-2.5 p-2.5 rounded-2xl bg-black/50 border border-zinc-800/80 flex items-start gap-2.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 text-sm shrink-0" }, "\u{1F4AC}"), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "text-[9px] font-mono uppercase text-zinc-500 tracking-wider" }, "Comentario T\xE1ctico DJ (Tag ID3)"), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-xs text-zinc-200 truncate", title: deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b` }, deck.comment || deck.tactical_comment || `[${deck.bpm ? Number(deck.bpm).toFixed(1) : "--"} BPM | ${deck.camelot}] Intro 32b \u2022 Drop contundente \u2022 Outro 64b`))));
   }
   if (document.getElementById("copilot-root")) {
     ReactDOM.render(/* @__PURE__ */ React.createElement(LiveCopilotApp, null), document.getElementById("copilot-root"));

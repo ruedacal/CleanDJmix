@@ -2372,11 +2372,11 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                 </div>
             </div>
 
-            {/* FILA 3: 8 HOT CUES DE CABINA */}
+            {/* FILA 3: HOT CUES */}
             <div className="dk-hotcues-box select-none">
                 <div className="dk-hc-lbl">
                     <span className="dk-hc-dot"></span>
-                    <span>8 HOT CUES DE CABINA</span>
+                    <span>Hot Cues</span>
                 </div>
                 <div className="dk-hc-strip">
                     {cabinaHotCues.map((cue, idx) => (
@@ -2411,22 +2411,22 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
             {/* HUELLA ESPECTRAL ACÚSTICA (SUB / MED / HI) */}
             <div className="space-y-1.5 pt-2 border-t border-zinc-800/60 font-mono text-xs">
                 <div className="flex items-center justify-between text-zinc-400">
-                    <span>Densidad Sub-Graves (Sub-Bass)</span>
-                    <span className={deck.low_ratio >= 44 ? 'text-red-400 font-bold' : 'text-zinc-200'}>{deck.low_ratio}%</span>
+                    <span>Graves</span>
+                    <span className={deck.low_ratio >= 44 ? 'text-red-400 font-bold' : 'text-zinc-200'}>{Math.round((deck.low_energy_level ?? 0.5) * 100)}%</span>
                 </div>
                 <div className="w-full bg-zinc-900 rounded-full h-2 overflow-hidden flex">
-                    <div 
+                    <div
                         className={`h-full transition-all duration-300 ${
-                            deck.low_ratio >= 44 ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-djcyan-400'
-                        }`} 
-                        style={{ width: `${Math.min(100, deck.low_ratio * 1.5)}%` }}
+                            (deck.low_energy_level ?? 0.5) >= 0.44 ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]' : 'bg-djcyan-400'
+                        }`}
+                        style={{ width: `${Math.min(100, (deck.low_energy_level ?? 0.5) * 100)}%` }}
                     ></div>
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-0.5">
-                    <span>Medios: {deck.mid_ratio}%</span>
-                    <span>Agudos: {deck.high_ratio}%</span>
-                    <span>LUFS: <strong className="text-zinc-300">{deck.lufs} dB</strong></span>
+                    <span>Medios: {deck.mid_ratio || 62}%</span>
+                    <span>Agudos: {deck.high_ratio || 38}%</span>
+                    <span>LUFS: <strong className="text-zinc-300">{(deck.lufs_momentary ?? -14.0).toFixed(1)} dB</strong></span>
                 </div>
             </div>
 
