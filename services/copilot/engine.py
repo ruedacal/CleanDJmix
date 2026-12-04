@@ -851,25 +851,35 @@ class CopilotEngine:
             return 0.5
 
         try:
+            # Primero, intenta caché sin bloquear
             wf = waveform_3band_extractor.get_waveform(filepath, block=False)
-            if not wf or not wf.get("bands_b64"):
-                return 0.5
+            print(f"[LOW_ENERGY_DEBUG] filepath={filepath}, wf is None={wf is None}")
+            if wf and wf.get("bands_b64"):
+                import base64
+                import numpy as np
 
-            import base64
-            import numpy as np
+                bands_b64 = wf.get("bands_b64")
+                print(f"[LOW_ENERGY_DEBUG] bands_b64 length={len(bands_b64) if bands_b64 else 0}")
 
-            # Decodificar: array uint8 con shape (N, 3) = [low, mid, high] por columna
-            bands_bytes = base64.b64decode(wf["bands_b64"])
-            bands_arr = np.frombuffer(bands_bytes, dtype=np.uint8).reshape(-1, 3)
+                bands_bytes = base64.b64decode(bands_b64)
+                print(f"[LOW_ENERGY_DEBUG] bands_bytes length={len(bands_bytes)}")
 
-            if bands_arr.shape[0] == 0:
-                return 0.5
+                bands_arr = np.frombuffer(bands_bytes, dtype=np.uint8).reshape(-1, 3)
+                print(f"[LOW_ENERGY_DEBUG] bands_arr shape={bands_arr.shape}")
 
-            # Promediar bajos (columna 0) como ratio 0-255 -> 0.0-1.0
-            avg_low = float(np.mean(bands_arr[:, 0]))
-            ratio = avg_low / 255.0
-            return max(0.0, min(1.0, ratio))
-        except Exception:
+                if bands_arr.shape[0] > 0:
+                    avg_low = float(np.mean(bands_arr[:, 0]))
+                    ratio = avg_low / 255.0
+                    print(f"[LOW_ENERGY] {filepath}: avg_low={avg_low:.1f}, ratio={ratio:.3f}")
+                    return max(0.0, min(1.0, ratio))
+            else:
+                print(f"[LOW_ENERGY_DEBUG] No waveform in cache or missing bands_b64")
+
+            return 0.5
+        except Exception as e:
+            print(f"[LOW_ENERGY_CALC] Error calculating low energy for {filepath}: {e}")
+            import traceback
+            traceback.print_exc()
             return 0.5
 
     def _sync_serato_live_state(self) -> bool:
@@ -973,8 +983,12 @@ class CopilotEngine:
                                 waveform_3band_extractor.prefetch_async(resolved_path)
                                 # Calcular energía baja desde el análisis espectral
                                 d.low_energy_level = self._calculate_low_energy_from_waveform(resolved_path)
-
-                            cue_sec = self._get_primary_cue_sec(d)
+                                # Marcar para retrying si no fue calculado exitosamente
+                                d._low_energy_pending = (d.low_energy_level == 0.5)
+                                d._low_energy_filepath = resolved_path
+                                d._low_energy_retry_time = time.time()
+                            else:
+                                d._low_energy_pending = False
 
                             if _is_autoplay_handoff:
                                 _lag_sec = max(0.0, min(15.0, time.time() - float(t["start_time"])))
@@ -1001,6 +1015,20 @@ class CopilotEngine:
                             d._last_serato_played = t["played"]
                             if d.is_playing and getattr(d, "_anchor_perf_ts", None) is None:
                                 self._reset_deck_clock(d, d.elapsed_sec)
+
+                            # Retry low_energy si estaba pendiente
+                            if getattr(d, "_low_energy_pending", False):
+                                now_ts = time.time()
+                                retry_time = getattr(d, "_low_energy_retry_time", now_ts)
+                                if now_ts - retry_time >= 2.0:  # Reintentar cada 2 segundos
+                                    filepath = getattr(d, "_low_energy_filepath", "")
+                                    new_level = self._calculate_low_energy_from_waveform(filepath)
+                                    if new_level != 0.5:  # Encontró el waveform
+                                        d.low_energy_level = new_level
+                                        d._low_energy_pending = False
+                                        print(f"[LOW_ENERGY_RETRY] Updated deck {d.deck_id}: {new_level:.3f}")
+                                    else:
+                                        d._low_energy_retry_time = now_ts
                     else:
                         d.title = ""
                         d.artist = ""
