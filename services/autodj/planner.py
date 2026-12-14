@@ -90,6 +90,9 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
     camelot = normalize_camelot(_text(_first(record, "initialkey", "camelot", "key", "k"), 16))
     genre = _clean_genre_label(_first(record, "genre", "g"))
     subgenre = _clean_genre_label(_first(record, "subgenre", "sg"))
+    energy = _clean_pct(_first(record, "e", "energy", "energy_pct"))
+    danceability = _clean_pct(_first(record, "dance", "danceability", "dance_pct"))
+    cover = _text(_first(record, "cover"), 1200)
     return SessionTrack(
         path=path,
         name=name,
@@ -99,6 +102,9 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
         camelot=camelot,
         genre=genre,
         subgenre=subgenre,
+        energy=energy,
+        danceability=danceability,
+        cover=cover,
     )
 
 
@@ -296,3 +302,19 @@ def _clean_genre_label(value: Any) -> str | None:
     if cleaned is None:
         return None
     return cleaned if normalize_genre_text(cleaned) else None
+
+
+def _clean_pct(value: Any) -> int | None:
+    if value is None or isinstance(value, bool) or value == "":
+        return None
+    try:
+        num = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        return None
+    if not math.isfinite(num) or num < 0.0:
+        return None
+    if 0.0 < num <= 1.0:
+        num *= 100.0
+    if num > 100.0:
+        return None
+    return int(round(num))

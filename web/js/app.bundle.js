@@ -29852,6 +29852,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     }
     stop() {
       this._stopDecksOnly();
+      this.decks.A.loadedIndex = -1;
+      this.decks.B.loadedIndex = -1;
       this.isPlaying = false;
       this.isPaused = false;
       this._emit();
@@ -30063,7 +30065,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this._emit();
     }
     getSnapshot() {
-      var _a, _b, _c, _d;
+      var _a, _b;
       const currentTrack = this.tracks[this.currentIndex] || null;
       const nextTrack = this.tracks[this.currentIndex + 1] || null;
       const activeDeck = this.decks[this.activeDeckId];
@@ -30092,6 +30094,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       const isSessionLive = this.isPlaying || this.isPaused;
       const lockedUntilIndex = !isSessionLive ? -1 : this.transitionState ? this.currentIndex + 1 : this.currentIndex;
+      const deckATrack = this.tracks[this.decks.A.loadedIndex] || (!isSessionLive ? this.tracks[0] || null : null);
+      const deckBTrack = this.tracks[this.decks.B.loadedIndex] || (!isSessionLive ? this.tracks[1] || null : null);
+      const deckASpinning = Boolean(
+        this.isPlaying && (this.activeDeckId === "A" || this.transitionState && (this.transitionState.outDeckId === "A" || this.transitionState.inDeckId === "A"))
+      );
+      const deckBSpinning = Boolean(
+        this.isPlaying && (this.activeDeckId === "B" || this.transitionState && (this.transitionState.outDeckId === "B" || this.transitionState.inDeckId === "B"))
+      );
       return {
         isPlaying: this.isPlaying,
         isPaused: this.isPaused,
@@ -30111,20 +30121,22 @@ Respuesta: ${qa.a}`).join("\n\n"),
         lastError: this.lastError,
         decks: {
           A: {
-            track: this.tracks[this.decks.A.loadedIndex] || null,
+            track: deckATrack,
             currentTime: this.decks.A.audio.currentTime || 0,
-            duration: Number.isFinite(this.decks.A.audio.duration) ? this.decks.A.audio.duration : ((_c = this.tracks[this.decks.A.loadedIndex]) == null ? void 0 : _c.duration_sec) || 0,
+            duration: Number.isFinite(this.decks.A.audio.duration) ? this.decks.A.audio.duration : (deckATrack == null ? void 0 : deckATrack.duration_sec) || 0,
             gain: this.decks.A.gainValue,
             lowDb: this.decks.A.lowGainDb,
-            isActive: this.activeDeckId === "A"
+            isActive: this.activeDeckId === "A",
+            isSpinning: deckASpinning
           },
           B: {
-            track: this.tracks[this.decks.B.loadedIndex] || null,
+            track: deckBTrack,
             currentTime: this.decks.B.audio.currentTime || 0,
-            duration: Number.isFinite(this.decks.B.audio.duration) ? this.decks.B.audio.duration : ((_d = this.tracks[this.decks.B.loadedIndex]) == null ? void 0 : _d.duration_sec) || 0,
+            duration: Number.isFinite(this.decks.B.audio.duration) ? this.decks.B.audio.duration : (deckBTrack == null ? void 0 : deckBTrack.duration_sec) || 0,
             gain: this.decks.B.gainValue,
             lowDb: this.decks.B.lowGainDb,
-            isActive: this.activeDeckId === "B"
+            isActive: this.activeDeckId === "B",
+            isSpinning: deckBSpinning
           }
         }
       };
@@ -30206,6 +30218,24 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     }
     return null;
+  }
+  function getRecordPct(rec, keys) {
+    if (!rec || typeof rec !== "object") return null;
+    for (const k of keys) {
+      const raw = rec[k];
+      if (raw === null || raw === void 0 || raw === "" || raw === "--") continue;
+      let n = parseFloat(String(raw).replace(",", "."));
+      if (!Number.isFinite(n) || n < 0) continue;
+      if (n > 0 && n <= 1) n *= 100;
+      if (n <= 100) return Math.round(n);
+    }
+    return null;
+  }
+  function resolveCoverUrl(item) {
+    if (!item) return DEFAULT_VINYL_SVG2;
+    if (item.has_cover === false && !item.cover) return DEFAULT_VINYL_SVG2;
+    const direct = item.cover || (item.path ? `/cover?path=${encodeURIComponent(item.path)}` : item.f ? `/cover?path=${encodeURIComponent(item.f)}` : null);
+    return getValidCover(direct);
   }
   var IGNORED_GENRE_TOKENS = /* @__PURE__ */ new Set(["", "--", "desconocido", "unknown", "sin genero", "sin g\xE9nero", "n/a", "n/d"]);
   function normalizeGenreText(val) {
@@ -30319,6 +30349,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
         camelot: getRecordKey(rec),
         genre: getRecordGenreTag(rec, ["genre", "g"]),
         subgenre: getRecordGenreTag(rec, ["subgenre", "sg"]),
+        energy: getRecordPct(rec, ["e", "energy", "energy_pct"]),
+        danceability: getRecordPct(rec, ["dance", "danceability", "dance_pct"]),
+        cover: resolveCoverUrl(rec),
         durationSec: dur,
         valid
       });
@@ -30340,16 +30373,59 @@ Respuesta: ${qa.a}`).join("\n\n"),
     }
     return { text: `${Math.round(score * 100)}% Choque`, cls: "bg-rose-950/90 text-rose-300 border-rose-600/70" };
   }
+  var EnergyBar = ({ value, compact = false }) => {
+    const hasVal = value !== null && value !== void 0;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    const textCls = !hasVal ? "text-zinc-500" : value >= 82 ? "text-red-400" : value >= 68 ? "text-amber-400" : "text-djcyan-400";
+    const barCls = !hasVal ? "bg-zinc-700" : value >= 82 ? "bg-gradient-to-r from-amber-500 to-red-500" : value >= 68 ? "bg-gradient-to-r from-yellow-400 to-amber-500" : "bg-gradient-to-r from-cyan-400 to-blue-500";
+    return /* @__PURE__ */ React.createElement("div", { className: `flex flex-col gap-0.5 ${compact ? "w-16 mx-auto" : "w-full"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between w-full text-[9.5px] font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 text-gray-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Zap, { size: 11, className: "inline-block" }), !compact && /* @__PURE__ */ React.createElement("span", null, "Energ\xEDa")), /* @__PURE__ */ React.createElement("span", { className: `font-bold ${textCls}` }, hasVal ? `${value}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750" }, /* @__PURE__ */ React.createElement("div", { className: `h-full rounded-full ${barCls}`, style: { width: `${pct}%` } })));
+  };
+  var DanceBar = ({ value, compact = false }) => {
+    const hasVal = value !== null && value !== void 0;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    return /* @__PURE__ */ React.createElement("div", { className: `flex flex-col gap-0.5 ${compact ? "w-16 mx-auto" : "w-full"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between w-full text-[9.5px] font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 text-gray-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Activity, { size: 11, className: "inline-block" }), !compact && /* @__PURE__ */ React.createElement("span", null, "Bailabilidad")), /* @__PURE__ */ React.createElement("span", { className: `font-bold ${hasVal ? "text-purple-300" : "text-zinc-500"}` }, hasVal ? `${value}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750" }, /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: `h-full rounded-full ${hasVal ? "bg-gradient-to-r from-purple-500 to-pink-500" : "bg-zinc-700"}`,
+        style: { width: `${pct}%` }
+      }
+    )));
+  };
   var DeckCard = ({ deckId, deckState, isPlaying }) => {
     const track = deckState == null ? void 0 : deckState.track;
     const isActive = Boolean(deckState == null ? void 0 : deckState.isActive);
+    const isSpinning = Boolean(deckState == null ? void 0 : deckState.isSpinning);
     const currentTime = (deckState == null ? void 0 : deckState.currentTime) || 0;
     const duration = Math.max(1, (deckState == null ? void 0 : deckState.duration) || (track == null ? void 0 : track.duration_sec) || 1);
     const pct = Math.max(0, Math.min(100, currentTime / duration * 100));
     const cueInPct = track ? Math.min(100, (track.cue_in_sec || 0) / duration * 100) : 0;
     const transStartPct = track ? Math.min(100, (track.transition_start_sec || 0) / duration * 100) : 0;
     const cueOutPct = track ? Math.min(100, (track.cue_out_sec || duration) / duration * 100) : 100;
-    return /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-3.5 transition-all ${isActive ? "bg-[#0e141a] border-cyan-500/60 shadow-[0_0_24px_rgba(34,211,238,0.12)]" : "bg-[#101014] border-white/10"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 mb-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? "bg-cyan-500 text-black" : "bg-zinc-800 text-zinc-300"}` }, "DECK ", deckId), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[11px] text-zinc-400" }, isActive ? isPlaying ? "AL AIRE" : "CARGADO" : track ? "EN CUE" : "VAC\xCDO")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-zinc-300" }, "GAIN ", Math.round(((deckState == null ? void 0 : deckState.gain) || 0) * 100), "%"), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded border ${Math.round((deckState == null ? void 0 : deckState.lowDb) || 0) < -5 ? "bg-amber-950/70 border-amber-500/50 text-amber-300" : "bg-black/50 border-white/10 text-zinc-400"}` }, "LOW ", Math.round((deckState == null ? void 0 : deckState.lowDb) || 0), "dB"))), track ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 mb-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-semibold text-white truncate" }, track.name), /* @__PURE__ */ React.createElement("div", { className: "text-xs text-zinc-400 truncate" }, track.artist || "Artista desconocido")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-[11px] font-mono mb-2.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300" }, track.synced_bpm, " BPM", track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? ` (${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%)` : " (sin stretch)"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-200" }, "KEY ", track.camelot || "--"), /* @__PURE__ */ React.createElement("span", { className: "ml-auto text-zinc-300" }, formatTimeSec(currentTime), " / ", formatTimeSec(track.cue_out_sec || duration))), /* @__PURE__ */ React.createElement("div", { className: "relative h-2.5 w-full rounded-full bg-zinc-900 border border-white/10 overflow-hidden" }, /* @__PURE__ */ React.createElement(
+    const coverUrl = resolveCoverUrl(track);
+    return /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-3.5 transition-all ${isActive ? "bg-[#0c1319] border-cyan-500/65 shadow-[0_0_24px_rgba(34,211,238,0.14)]" : "bg-[#0e0e13] border-djzinc-800"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? "bg-cyan-500 text-black" : "bg-djzinc-800 text-zinc-300 border border-djzinc-700"}` }, "DECK ", deckId), /* @__PURE__ */ React.createElement("span", { className: `font-mono text-[11px] ${isSpinning ? "text-emerald-400 font-semibold" : "text-zinc-400"}` }, isSpinning ? "\u25CF GIRANDO / AL AIRE" : isActive ? isPlaying ? "ACTIVO" : "LISTO" : track ? "EN CUE" : "VAC\xCDO")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-zinc-300" }, "GAIN ", Math.round(((deckState == null ? void 0 : deckState.gain) || 0) * 100), "%"), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded border ${Math.round((deckState == null ? void 0 : deckState.lowDb) || 0) < -5 ? "bg-amber-950/70 border-amber-500/50 text-amber-300" : "bg-black/50 border-white/10 text-zinc-400"}` }, "LOW ", Math.round((deckState == null ? void 0 : deckState.lowDb) || 0), "dB"))), track ? /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3.5 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center" }, /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: `w-full h-full rounded-full bg-[#09090d] border-2 p-2.5 flex items-center justify-center shadow-xl ${isSpinning ? "border-cyan-400/80 shadow-[0_0_24px_rgba(34,211,238,0.3)]" : isActive ? "border-cyan-500/40" : "border-djzinc-700"}`,
+        style: {
+          backgroundImage: "repeating-radial-gradient(circle at center, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 5px)",
+          animation: "spin 2.6s linear infinite",
+          animationPlayState: isSpinning ? "running" : "paused"
+        }
+      },
+      /* @__PURE__ */ React.createElement(
+        "img",
+        {
+          src: coverUrl,
+          alt: track.name || "Cover",
+          className: "w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-white/30 shadow-inner",
+          onError: (e) => {
+            e.target.onerror = null;
+            e.target.src = DEFAULT_VINYL_SVG2;
+          }
+        }
+      ),
+      /* @__PURE__ */ React.createElement("span", { className: "absolute w-3 h-3 rounded-full bg-[#09090b] border border-cyan-400/80 shadow pointer-events-none" })
+    )), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 flex flex-col gap-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-djcyan-400 truncate", title: track.name }, track.name), /* @__PURE__ */ React.createElement("div", { className: "text-xs text-gray-300 truncate", title: track.artist || "Artista desconocido" }, track.artist || "Artista desconocido")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[140px]" }, track.genre || track.subgenre || "Sin g\xE9nero"), /* @__PURE__ */ React.createElement("span", { className: "ws-bpm text-[12px] px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750" }, track.synced_bpm, " BPM", track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? ` (${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%)` : ""), /* @__PURE__ */ React.createElement("span", { title: getHarmonicKeyDisplay(track.camelot) }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: track.camelot }))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2.5 pt-0.5" }, /* @__PURE__ */ React.createElement(EnergyBar, { value: track.energy }), /* @__PURE__ */ React.createElement(DanceBar, { value: track.danceability })))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-2.5 w-full rounded-full bg-djzinc-900 border border-djzinc-750 overflow-hidden" }, /* @__PURE__ */ React.createElement(
       "div",
       {
         className: "absolute inset-y-0 bg-amber-500/25",
@@ -30362,7 +30438,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         className: `h-full transition-all duration-75 ${isActive ? "bg-cyan-400" : "bg-zinc-500"}`,
         style: { width: `${pct}%` }
       }
-    ), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-emerald-400", style: { left: `${cueInPct}%` }, title: `Cue In: ${formatTimeSec(track.cue_in_sec)}` }), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-amber-400", style: { left: `${transStartPct}%` }, title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}` }))) : /* @__PURE__ */ React.createElement("div", { className: "py-5 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista..."));
+    ), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-emerald-400", style: { left: `${cueInPct}%` }, title: `Cue In: ${formatTimeSec(track.cue_in_sec)}` }), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-amber-400", style: { left: `${transStartPct}%` }, title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}` })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Cue In ", formatTimeSec(track.cue_in_sec), " \xB7 Mix ", formatTimeSec(track.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200" }, formatTimeSec(currentTime), " / ", formatTimeSec(track.cue_out_sec || duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-8 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista..."));
   };
   var AutoDJWorkspace = ({
     customLibraries = [],
@@ -30371,7 +30447,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     currentFolder = "",
     lang = "es"
   }) => {
-    var _a, _b, _c, _d, _e;
+    var _a;
     const [remoteLibraries, setRemoteLibraries] = useState32(null);
     const libraries2 = useMemo16(() => {
       if (Array.isArray(remoteLibraries) && remoteLibraries.length > 0) return remoteLibraries;
@@ -30385,6 +30461,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [trackSearch, setTrackSearch] = useState32("");
     const [genreFilterMode, setGenreFilterMode] = useState32("all");
     const [selectedGenreTag, setSelectedGenreTag] = useState32("");
+    const [setupExpanded, setSetupExpanded] = useState32(true);
     const [dragIndex, setDragIndex] = useState32(null);
     const [dragOverIndex, setDragOverIndex] = useState32(null);
     const [folderPathInput, setFolderPathInput] = useState32(currentFolder || "");
@@ -30675,6 +30752,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       } else if (deckSnapshot == null ? void 0 : deckSnapshot.isPaused) {
         eng.resume();
       } else {
+        setSetupExpanded(false);
         eng.play(0);
       }
     };
@@ -30689,6 +30767,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const handleJumpTrack = (index) => {
       var _a2;
       if (!engineRef.current || !((_a2 = sessionPlan == null ? void 0 : sessionPlan.tracks) == null ? void 0 : _a2.length)) return;
+      setSetupExpanded(false);
       engineRef.current.play(index);
     };
     const phaseBadgeClass = (phase) => {
@@ -30697,7 +30776,69 @@ Respuesta: ${qa.a}`).join("\n\n"),
       if (phase === "PAUSA") return "bg-zinc-800 text-zinc-300 border-zinc-600";
       return "bg-zinc-900 text-zinc-400 border-white/10";
     };
-    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("div", { className: "shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0" }, /* @__PURE__ */ React.createElement(ShellIcons.Disc, { size: 19 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h2", { className: "text-base sm:text-lg font-bold text-white tracking-tight truncate" }, "AutoDJ Quir\xFArgico"), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot == null ? void 0 : deckSnapshot.phase)}` }, (deckSnapshot == null ? void 0 : deckSnapshot.phase) || "IDLE")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400 truncate" }, "Sincron\xEDa BPM, fraseo estructurado por g\xE9nero, relevo de graves y ordenaci\xF3n Camelot."))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, sessionPlan && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300" }, "MASTER ", sessionPlan.master_bpm, " BPM"), /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300" }, sessionPlan.returned_count, " pistas \xB7 ", formatTimeSec(sessionPlan.total_est_sec))))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto" }, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-12 gap-5" }, /* @__PURE__ */ React.createElement("section", { className: "xl:col-span-6 rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "1. Origen y selecci\xF3n de pistas"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400" }, "Deduplicaci\xF3n autom\xE1tica por ruta. Elige una colecci\xF3n completa, un crate o tracks concretos.")), /* @__PURE__ */ React.createElement(
+    const renderDecksSection = () => {
+      var _a2, _b, _c, _d;
+      if (!sessionPlan) return null;
+      return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4" }, (sessionPlan.shortfall_reason || sessionPlan.warnings && sessionPlan.warnings.length > 0) && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-amber-950/35 border border-amber-500/40 px-4 py-2.5 flex flex-col gap-1 text-xs text-amber-200" }, sessionPlan.shortfall_reason && /* @__PURE__ */ React.createElement("div", null, "\u2022 ", sessionPlan.shortfall_reason), (sessionPlan.warnings || []).map((w, idx) => /* @__PURE__ */ React.createElement("div", { key: idx }, "\u2022 ", w))), /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-4 shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: handlePlayOrToggle,
+          className: "bw-btn h-10 px-4 bg-cyan-500 text-black font-bold text-xs hover:bg-cyan-400"
+        },
+        (deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) ? /* @__PURE__ */ React.createElement(ShellIcons.Pause, { size: 15 }) : /* @__PURE__ */ React.createElement(ShellIcons.Play, { size: 15 }),
+        /* @__PURE__ */ React.createElement("span", null, (deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) ? "Pausar Sesi\xF3n" : (deckSnapshot == null ? void 0 : deckSnapshot.isPaused) ? "Reanudar Sesi\xF3n" : "Pinchar Sesi\xF3n en Vivo")
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          disabled: !(deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) || (deckSnapshot == null ? void 0 : deckSnapshot.isTransitioning) || !(deckSnapshot == null ? void 0 : deckSnapshot.nextTrack),
+          onClick: handleNextTransition,
+          className: "bw-btn bw-btn-ghost h-10 px-3.5 text-xs border border-white/15 disabled:opacity-40"
+        },
+        /* @__PURE__ */ React.createElement(ShellIcons.Shuffle, { size: 14 }),
+        /* @__PURE__ */ React.createElement("span", null, "Mezclar Siguiente Ahora")
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          disabled: !(deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) && !(deckSnapshot == null ? void 0 : deckSnapshot.isPaused),
+          onClick: handleStop,
+          className: "bw-btn bw-btn-ghost h-10 px-3 text-xs border border-white/15 disabled:opacity-40"
+        },
+        /* @__PURE__ */ React.createElement(ShellIcons.Stop, { size: 14 }),
+        /* @__PURE__ */ React.createElement("span", null, "Detener")
+      )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== null && (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== void 0 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs" }, deckSnapshot.isTransitioning ? /* @__PURE__ */ React.createElement("span", { className: "text-amber-300 font-bold" }, "TRANSICI\xD3N EN CURSO (", deckSnapshot.eqSwapped ? "EQ SWAP OK" : "BLEND", ")") : /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, "Pr\xF3xima mezcla en ", /* @__PURE__ */ React.createElement("strong", { className: "text-cyan-300" }, formatTimeSec(deckSnapshot.countdownSec)))), /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-2 text-xs font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Volume, { size: 14 }), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "range",
+          min: "0",
+          max: "1",
+          step: "0.02",
+          value: (_a2 = deckSnapshot == null ? void 0 : deckSnapshot.masterVolume) != null ? _a2 : 0.9,
+          onChange: (e) => {
+            var _a3;
+            return (_a3 = engineRef.current) == null ? void 0 : _a3.setMasterVolume(parseFloat(e.target.value));
+          },
+          className: "w-24"
+        }
+      )))), (deckSnapshot == null ? void 0 : deckSnapshot.lastError) && /* @__PURE__ */ React.createElement("div", { className: "rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200" }, deckSnapshot.lastError), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement(DeckCard, { deckId: "A", deckState: (_b = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _b.A, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying }), /* @__PURE__ */ React.createElement(DeckCard, { deckId: "B", deckState: (_c = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _c.B, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "DECK A"), /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 h-2 rounded-full bg-zinc-800" }, /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75",
+          style: { left: `${Math.round(((_d = deckSnapshot == null ? void 0 : deckSnapshot.crossfader) != null ? _d : 0) * 100)}%` }
+        }
+      )), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "DECK B"))));
+    };
+    const renderSetupSection = () => /* @__PURE__ */ React.createElement("section", { className: "flex flex-col gap-3" }, sessionPlan && /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#101014] border border-djzinc-800" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 text-xs font-mono text-zinc-300" }, /* @__PURE__ */ React.createElement(ShellIcons.Sliders, { size: 14, className: "text-cyan-400" }), /* @__PURE__ */ React.createElement("span", null, "Origen y g\xE9nero (", recordsToSubmit.length, " pistas \xB7 ", (activeGenreMeta == null ? void 0 : activeGenreMeta.label) || selectedGenre, ")")), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => setSetupExpanded((v) => !v),
+        className: "px-2.5 py-1 rounded-md bg-djzinc-900 hover:bg-djzinc-800 border border-djzinc-750 text-[11px] font-mono text-cyan-300"
+      },
+      setupExpanded ? "Ocultar configuraci\xF3n" : "Editar origen y g\xE9nero"
+    )), (!sessionPlan || setupExpanded) && /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 xl:grid-cols-12 gap-5" }, /* @__PURE__ */ React.createElement("section", { className: "xl:col-span-6 rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "1. Origen y selecci\xF3n de pistas"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400" }, "Deduplicaci\xF3n autom\xE1tica por ruta. Elige colecci\xF3n, crate o pistas filtradas por g\xE9nero.")), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -30840,16 +30981,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
         className: "px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white"
       },
       "Ninguna"
-    )))), /* @__PURE__ */ React.createElement("div", { className: "h-56 overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] divide-y divide-white/5 bw-scroll-thin" }, filteredTracks.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "h-full flex items-center justify-center text-xs text-zinc-500 p-4 text-center" }, "No hay pistas cargadas en esta fuente.") : filteredTracks.slice(0, 300).map((t) => {
+    )))), /* @__PURE__ */ React.createElement("div", { className: "h-64 overflow-auto rounded-xl border border-djzinc-800 bg-[#0b0b0f] bw-scroll-thin" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[10.5px] font-mono uppercase text-djzinc-400" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 w-8 text-center" }, "#"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2.5" }, "Pista"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 text-center" }, "G\xE9nero"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 text-center" }, "BPM"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 text-center" }, "Key"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 text-center hidden sm:table-cell" }, "Energ\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 text-center hidden md:table-cell" }, "Dance"), /* @__PURE__ */ React.createElement("th", { className: "py-2 px-2 text-center" }, "Dur."))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-white/5" }, filteredTracks.length === 0 ? /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", { colSpan: 8, className: "py-12 text-center text-xs text-zinc-500" }, "No hay pistas cargadas en esta fuente.")) : filteredTracks.slice(0, 300).map((t) => {
       const checked = selectionMode === "all" ? t.valid : selectedPaths.has(t.path);
       return /* @__PURE__ */ React.createElement(
-        "div",
+        "tr",
         {
           key: t.path,
           onClick: () => t.valid && toggleTrackSelection(t.path),
-          className: `flex items-center gap-2.5 px-3 py-2 text-xs ${t.valid ? "cursor-pointer hover:bg-white/[0.03]" : "opacity-45 cursor-not-allowed"}`
+          className: `select-none transition-colors ${t.valid ? "cursor-pointer hover:bg-djzinc-850/40" : "opacity-45 cursor-not-allowed"}`
         },
-        /* @__PURE__ */ React.createElement(
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center" }, /* @__PURE__ */ React.createElement(
           "input",
           {
             type: "checkbox",
@@ -30857,16 +30998,31 @@ Respuesta: ${qa.a}`).join("\n\n"),
             disabled: !t.valid,
             onChange: () => {
             },
-            className: "h-3.5 w-3.5 shrink-0"
+            className: "accent-djcyan-500 w-3.5 h-3.5 rounded"
           }
-        ),
-        /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "text-zinc-100 font-medium truncate" }, t.title), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-zinc-500 truncate" }, t.artist || t.path)),
-        t.genre && /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline-block px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 max-w-[110px] truncate shrink-0" }, t.genre),
-        /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[11px] text-cyan-300 shrink-0" }, t.bpm ? `${t.bpm}` : "--"),
-        /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[11px] text-zinc-300 w-8 text-center shrink-0" }, t.camelot || "--"),
-        /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[11px] text-zinc-400 w-12 text-right shrink-0" }, t.valid ? formatTimeSec(t.durationSec) : "0:00")
+        )),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2.5 max-w-[210px]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(
+          "img",
+          {
+            loading: "lazy",
+            decoding: "async",
+            src: t.cover,
+            alt: "cover",
+            className: "w-9 h-9 rounded bg-djzinc-800 object-cover shrink-0 border border-djzinc-700 shadow-sm",
+            onError: (e) => {
+              e.target.onerror = null;
+              e.target.src = DEFAULT_VINYL_SVG2;
+            }
+          }
+        ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-djcyan-400 text-xs truncate" }, t.title), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-mono truncate" }, t.artist || t.path)))),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[90px] inline-block" }, t.genre || "--")),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "ws-bpm text-[12px]" }, t.bpm ? t.bpm.toFixed(1) : "--")),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center", title: getHarmonicKeyDisplay(t.camelot) }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: t.camelot })),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center hidden sm:table-cell" }, /* @__PURE__ */ React.createElement(EnergyBar, { value: t.energy, compact: true })),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center hidden md:table-cell" }, /* @__PURE__ */ React.createElement(DanceBar, { value: t.danceability, compact: true })),
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center font-mono text-gray-400" }, t.valid ? formatTimeSec(t.durationSec) : "0:00")
       );
-    }), filteredTracks.length > 300 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2 text-[11px] font-mono text-zinc-500 text-center" }, "Mostrando 300 de ", filteredTracks.length, " pistas (todas se incluyen en la sesi\xF3n)."))), /* @__PURE__ */ React.createElement("section", { className: "xl:col-span-6 rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "2. G\xE9nero y estructura de mezcla profesional"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400" }, "Cada g\xE9nero define compases de fraseo, ventana de mezcla, ecualizaci\xF3n y curva de crossfade.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-2" }, genres.map((g) => {
+    }))), filteredTracks.length > 300 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2 text-[11px] font-mono text-zinc-500 text-center border-t border-white/5" }, "Mostrando 300 de ", filteredTracks.length, " pistas (todas se incluyen en la sesi\xF3n)."))), /* @__PURE__ */ React.createElement("section", { className: "xl:col-span-6 rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "2. G\xE9nero y estructura de mezcla profesional"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400" }, "Cada g\xE9nero define compases de fraseo, ventana de mezcla, ecualizaci\xF3n y curva de crossfade.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-2" }, genres.map((g) => {
       const active = g.value === selectedGenre;
       return /* @__PURE__ */ React.createElement(
         "button",
@@ -30879,7 +31035,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold truncate ${active ? "text-cyan-300" : "text-white"}` }, g.label),
         /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 mt-0.5" }, g.bpm_min, "\u2013", g.bpm_max, " BPM \xB7 ", g.phrase_bars, "c")
       );
-    })), activeGenreMeta && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-[#09090b] border border-white/10 p-3 flex flex-col gap-2 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300" }, "Default ", activeGenreMeta.default_bpm, " BPM"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Frase ", activeGenreMeta.phrase_bars, "c \xB7 Mezcla ", activeGenreMeta.transition_bars, "c"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Filtro ", activeGenreMeta.filter_type, " \xB7 ", activeGenreMeta.crossfade_curve), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded border ${activeGenreMeta.low_cut_swap ? "bg-emerald-950/60 border-emerald-500/30 text-emerald-300" : "bg-zinc-900 border-white/10 text-zinc-400"}` }, activeGenreMeta.low_cut_swap ? "Low-Cut Swap" : "Cruce Org\xE1nico")), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-300 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-white" }, "EQ:"), " ", activeGenreMeta.eq_strategy), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-400 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-zinc-200" }, "Transici\xF3n:"), " ", activeGenreMeta.transition_style)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1" }, /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "M\xE1x. pistas (2\u2013100)"), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(
+    })), activeGenreMeta && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-[#09090b] border border-white/10 p-3 flex flex-col gap-2 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300" }, "Default ", activeGenreMeta.default_bpm, " BPM"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Frase ", activeGenreMeta.phrase_bars, "c \xB7 Mezcla ", activeGenreMeta.transition_bars, "c"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Filtro ", activeGenreMeta.filter_type, " \xB7 ", activeGenreMeta.crossfade_curve), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded border ${activeGenreMeta.low_cut_swap ? "bg-emerald-950/60 border-emerald-500/30 text-emerald-300" : "bg-zinc-900 border-white/10 text-zinc-400"}` }, activeGenreMeta.low_cut_swap ? "Low-Cut Swap" : "Cruce Org\xE1nico")), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-300 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-white" }, "EQ:"), " ", activeGenreMeta.eq_strategy), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-400 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-zinc-200" }, "Transici\xF3n:"), " ", activeGenreMeta.transition_style)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1" }, /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "M\xE1x. pistas (2\u2013100)"), /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "number",
@@ -30889,7 +31045,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         onChange: (e) => setTargetCount(e.target.value),
         className: "w-full h-9 rounded-lg px-2.5 text-xs font-mono border border-white/15 bg-[#09090b] text-white"
       }
-    ))), /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "Master BPM (opcional)"), /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "Master BPM (opcional)"), /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "number",
@@ -30930,161 +31086,131 @@ Respuesta: ${qa.a}`).join("\n\n"),
       },
       /* @__PURE__ */ React.createElement(ShellIcons.Zap, { size: 15 }),
       /* @__PURE__ */ React.createElement("span", null, planning ? "Calculando mezcla..." : "Generar Sesi\xF3n AutoDJ")
-    )))), sessionPlan && /* @__PURE__ */ React.createElement(React.Fragment, null, (sessionPlan.shortfall_reason || sessionPlan.warnings && sessionPlan.warnings.length > 0) && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-amber-950/35 border border-amber-500/40 px-4 py-2.5 flex flex-col gap-1 text-xs text-amber-200" }, sessionPlan.shortfall_reason && /* @__PURE__ */ React.createElement("div", null, "\u2022 ", sessionPlan.shortfall_reason), (sessionPlan.warnings || []).map((w, idx) => /* @__PURE__ */ React.createElement("div", { key: idx }, "\u2022 ", w))), /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: handlePlayOrToggle,
-        className: "bw-btn h-10 px-4 bg-cyan-500 text-black font-bold text-xs hover:bg-cyan-400"
-      },
-      (deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) ? /* @__PURE__ */ React.createElement(ShellIcons.Pause, { size: 15 }) : /* @__PURE__ */ React.createElement(ShellIcons.Play, { size: 15 }),
-      /* @__PURE__ */ React.createElement("span", null, (deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) ? "Pausar Sesi\xF3n" : (deckSnapshot == null ? void 0 : deckSnapshot.isPaused) ? "Reanudar Sesi\xF3n" : "Pinchar Sesi\xF3n en Vivo")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        disabled: !(deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) || (deckSnapshot == null ? void 0 : deckSnapshot.isTransitioning) || !(deckSnapshot == null ? void 0 : deckSnapshot.nextTrack),
-        onClick: handleNextTransition,
-        className: "bw-btn bw-btn-ghost h-10 px-3.5 text-xs border border-white/15 disabled:opacity-40"
-      },
-      /* @__PURE__ */ React.createElement(ShellIcons.Shuffle, { size: 14 }),
-      /* @__PURE__ */ React.createElement("span", null, "Mezclar Siguiente Ahora")
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        disabled: !(deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) && !(deckSnapshot == null ? void 0 : deckSnapshot.isPaused),
-        onClick: handleStop,
-        className: "bw-btn bw-btn-ghost h-10 px-3 text-xs border border-white/15 disabled:opacity-40"
-      },
-      /* @__PURE__ */ React.createElement(ShellIcons.Stop, { size: 14 }),
-      /* @__PURE__ */ React.createElement("span", null, "Detener")
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== null && (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== void 0 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs" }, deckSnapshot.isTransitioning ? /* @__PURE__ */ React.createElement("span", { className: "text-amber-300 font-bold" }, "TRANSICI\xD3N EN CURSO (", deckSnapshot.eqSwapped ? "EQ SWAP OK" : "BLEND", ")") : /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, "Pr\xF3xima mezcla en ", /* @__PURE__ */ React.createElement("strong", { className: "text-cyan-300" }, formatTimeSec(deckSnapshot.countdownSec)))), /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-2 text-xs font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Volume, { size: 14 }), /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "range",
-        min: "0",
-        max: "1",
-        step: "0.02",
-        value: (_b = deckSnapshot == null ? void 0 : deckSnapshot.masterVolume) != null ? _b : 0.9,
-        onChange: (e) => {
-          var _a2;
-          return (_a2 = engineRef.current) == null ? void 0 : _a2.setMasterVolume(parseFloat(e.target.value));
-        },
-        className: "w-24"
-      }
-    )))), (deckSnapshot == null ? void 0 : deckSnapshot.lastError) && /* @__PURE__ */ React.createElement("div", { className: "rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200" }, deckSnapshot.lastError), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement(DeckCard, { deckId: "A", deckState: (_c = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _c.A, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying }), /* @__PURE__ */ React.createElement(DeckCard, { deckId: "B", deckState: (_d = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _d.B, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "A"), /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 h-2 rounded-full bg-zinc-800" }, /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        className: "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75",
-        style: { left: `${Math.round(((_e = deckSnapshot == null ? void 0 : deckSnapshot.crossfader) != null ? _e : 0) * 100)}%` }
-      }
-    )), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "B"))), /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#101014] border border-white/10 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "Escaleta de Mezcla \u2014 ", sessionPlan.genre_label, " (", sessionPlan.returned_count, " pistas)"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300" }, "Arrastra o usa \u2191\u2193 para reordenar en vivo")), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-400" }, sessionPlan.master_bpm_is_default ? "Master BPM por defecto del g\xE9nero" : "Master BPM sincronizado")), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "bg-[#09090b] border-b border-white/10 font-mono text-[11px] uppercase" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 w-20" }, "Orden"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Pista"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "BPM / Stretch"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Key / Armon\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Cue In"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Mix Start"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "EQ Swap"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Cue Out"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Perfil DSP"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3 text-right" }, "Cabina"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-white/5" }, sessionPlan.tracks.map((t, idx) => {
-      var _a2, _b2;
-      const isLive = Boolean(deckSnapshot == null ? void 0 : deckSnapshot.isSessionLive);
-      const isCurrent = isLive && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) === idx;
-      const isTransitionIncoming = isLive && (deckSnapshot == null ? void 0 : deckSnapshot.isTransitioning) && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) + 1 === idx;
-      const isNext = isLive && !(deckSnapshot == null ? void 0 : deckSnapshot.isTransitioning) && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) + 1 === idx;
-      const isPlayed = isLive && idx < ((_a2 = deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) != null ? _a2 : 0);
-      const canMove = idx > lockedUntilIndex;
-      const isDragging = dragIndex === idx;
-      const isDragOver = dragOverIndex === idx && dragIndex !== null && dragIndex !== idx && canMove;
-      const harm = harmonicBadgeStyle(t.harmonic_to_next);
-      return /* @__PURE__ */ React.createElement(
-        "tr",
-        {
-          key: t.path,
-          draggable: canMove,
-          onDragStart: (e) => {
-            if (!canMove) {
+    )))));
+    const renderEscaletaSection = () => {
+      if (!sessionPlan) return null;
+      return /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#0b0b0f] border border-djzinc-800 overflow-hidden shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 bg-[#101014] border-b border-djzinc-800 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "Escaleta de Sesi\xF3n \u2014 ", sessionPlan.genre_label, " (", sessionPlan.returned_count, " pistas)"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300" }, "Arrastra o usa \u2191\u2193 para reordenar en vivo")), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-400" }, sessionPlan.master_bpm_is_default ? "Master BPM por defecto del g\xE9nero" : "Master BPM sincronizado")), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 w-24" }, "Orden"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Pista"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5" }, "Autor"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "G\xE9nero"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "BPM / Stretch"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Key / Armon\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Energ\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Dance"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 text-center" }, "Cue In \u2192 Mix \u2192 Out"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3 text-right" }, "Cabina"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-white/5" }, sessionPlan.tracks.map((t, idx) => {
+        var _a2, _b;
+        const isLive = Boolean(deckSnapshot == null ? void 0 : deckSnapshot.isSessionLive);
+        const isCurrent = isLive && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) === idx;
+        const isTransitionIncoming = isLive && (deckSnapshot == null ? void 0 : deckSnapshot.isTransitioning) && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) + 1 === idx;
+        const isNext = isLive && !(deckSnapshot == null ? void 0 : deckSnapshot.isTransitioning) && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) + 1 === idx;
+        const isPlayed = isLive && idx < ((_a2 = deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) != null ? _a2 : 0);
+        const canMove = idx > lockedUntilIndex;
+        const isDragging = dragIndex === idx;
+        const isDragOver = dragOverIndex === idx && dragIndex !== null && dragIndex !== idx && canMove;
+        const harm = harmonicBadgeStyle(t.harmonic_to_next);
+        const coverUrl = resolveCoverUrl(t);
+        return /* @__PURE__ */ React.createElement(
+          "tr",
+          {
+            key: t.path,
+            draggable: canMove,
+            onDragStart: (e) => {
+              if (!canMove) {
+                e.preventDefault();
+                return;
+              }
+              setDragIndex(idx);
+              e.dataTransfer.effectAllowed = "move";
+              try {
+                e.dataTransfer.setData("text/plain", String(idx));
+              } catch (_) {
+              }
+            },
+            onDragOver: (e) => {
+              if (!canMove || dragIndex === null) return;
               e.preventDefault();
-              return;
+              e.dataTransfer.dropEffect = "move";
+              if (dragOverIndex !== idx) setDragOverIndex(idx);
+            },
+            onDrop: (e) => {
+              e.preventDefault();
+              if (canMove && dragIndex !== null && dragIndex !== idx) {
+                handleReorderSessionTrack(dragIndex, idx);
+              }
+              setDragIndex(null);
+              setDragOverIndex(null);
+            },
+            onDragEnd: () => {
+              setDragIndex(null);
+              setDragOverIndex(null);
+            },
+            className: `select-none transition-colors ${isCurrent ? "bg-djcyan-950/40 border-l-2 border-djcyan-400" : isTransitionIncoming || isNext ? "bg-amber-500/5 border-l-2 border-amber-400" : "hover:bg-djzinc-850/40"} ${isPlayed ? "opacity-50" : ""} ${isDragging ? "opacity-40 bg-cyan-950/40" : ""} ${isDragOver ? "border-t-2 border-cyan-400 bg-cyan-500/15" : ""}`
+          },
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 font-mono font-bold text-zinc-300 whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, canMove ? /* @__PURE__ */ React.createElement(
+            "span",
+            {
+              className: "cursor-grab active:cursor-grabbing text-zinc-500 hover:text-cyan-300 select-none px-0.5",
+              title: "Arrastra para reordenar"
+            },
+            "\u22EE\u22EE"
+          ) : /* @__PURE__ */ React.createElement(ShellIcons.Lock, { size: 12, className: "text-zinc-500 shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "text-djzinc-500 text-[11px] w-5 text-right" }, t.position), canMove && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-0.5" }, /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              disabled: idx - 1 <= lockedUntilIndex,
+              onClick: () => handleReorderSessionTrack(idx, idx - 1),
+              className: "px-1 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25",
+              title: "Subir un puesto",
+              "aria-label": `Subir pista ${t.position}`
+            },
+            "\u2191"
+          ), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              disabled: idx + 1 >= sessionPlan.tracks.length,
+              onClick: () => handleReorderSessionTrack(idx, idx + 1),
+              className: "px-1 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25",
+              title: "Bajar un puesto",
+              "aria-label": `Bajar pista ${t.position}`
+            },
+            "\u2193"
+          )))),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3 max-w-[260px]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(
+            "img",
+            {
+              loading: "lazy",
+              decoding: "async",
+              src: coverUrl,
+              alt: "cover",
+              className: "w-9 h-9 rounded bg-djzinc-800 object-cover shrink-0 border border-djzinc-700 shadow-sm",
+              onError: (e) => {
+                e.target.onerror = null;
+                e.target.src = DEFAULT_VINYL_SVG2;
+              }
             }
-            setDragIndex(idx);
-            e.dataTransfer.effectAllowed = "move";
-            try {
-              e.dataTransfer.setData("text/plain", String(idx));
-            } catch (_) {
-            }
-          },
-          onDragOver: (e) => {
-            if (!canMove || dragIndex === null) return;
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-            if (dragOverIndex !== idx) setDragOverIndex(idx);
-          },
-          onDrop: (e) => {
-            e.preventDefault();
-            if (canMove && dragIndex !== null && dragIndex !== idx) {
-              handleReorderSessionTrack(dragIndex, idx);
-            }
-            setDragIndex(null);
-            setDragOverIndex(null);
-          },
-          onDragEnd: () => {
-            setDragIndex(null);
-            setDragOverIndex(null);
-          },
-          className: `${isCurrent ? "bg-cyan-500/10" : isTransitionIncoming || isNext ? "bg-amber-500/5" : ""} ${isPlayed ? "opacity-50" : ""} ${isDragging ? "opacity-40 bg-cyan-950/40" : ""} ${isDragOver ? "border-t-2 border-cyan-400 bg-cyan-500/15" : ""}`
-        },
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-2.5 font-mono font-bold text-zinc-300 whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, canMove ? /* @__PURE__ */ React.createElement(
-          "span",
-          {
-            className: "cursor-grab active:cursor-grabbing text-zinc-500 hover:text-cyan-300 select-none px-0.5",
-            title: "Arrastra para reordenar"
-          },
-          "\u22EE\u22EE"
-        ) : /* @__PURE__ */ React.createElement(ShellIcons.Lock, { size: 12, className: "text-zinc-500 shrink-0" }), /* @__PURE__ */ React.createElement("span", null, t.position), canMove && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-0.5 ml-0.5" }, /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            disabled: idx - 1 <= lockedUntilIndex,
-            onClick: () => handleReorderSessionTrack(idx, idx - 1),
-            className: "px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25",
-            title: "Subir un puesto",
-            "aria-label": `Subir pista ${t.position}`
-          },
-          "\u2191"
-        ), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            disabled: idx + 1 >= sessionPlan.tracks.length,
-            onClick: () => handleReorderSessionTrack(idx, idx + 1),
-            className: "px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25",
-            title: "Bajar un puesto",
-            "aria-label": `Bajar pista ${t.position}`
-          },
-          "\u2193"
-        )))),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 max-w-[260px]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, isCurrent && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-cyan-500 text-black font-mono text-[9px] font-bold shrink-0" }, "AL AIRE"), isTransitionIncoming && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-amber-400 text-black font-mono text-[9px] font-bold shrink-0" }, "ENTRANDO"), isNext && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[9px] font-bold shrink-0" }, "SIGUIENTE"), isPlayed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 font-mono text-[9px] shrink-0" }, "YA SON\xD3"), /* @__PURE__ */ React.createElement("span", { className: "font-medium text-white truncate" }, t.name)), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-zinc-500 truncate" }, t.artist || t.path, t.genre ? ` \xB7 ${t.genre}` : "")),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, (_b2 = t.genre_bpm) != null ? _b2 : "--"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-300 font-semibold" }, t.synced_bpm), t.tempo_adjust_pct !== null && t.tempo_adjust_pct !== void 0 && /* @__PURE__ */ React.createElement("span", { className: "ml-1.5 text-[10px] text-zinc-400" }, "(", t.tempo_adjust_pct >= 0 ? "+" : "", t.tempo_adjust_pct, "%)")),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white mr-1.5" }, t.camelot || "--"), t.harmonic_to_next !== null && /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded border text-[10px] ${harm.cls}` }, harm.text)),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono text-emerald-300" }, formatTimeSec(t.cue_in_sec)),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono text-amber-300" }, formatTimeSec(t.transition_start_sec)),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono text-zinc-300" }, t.eq_low_swap_sec !== null ? formatTimeSec(t.eq_low_swap_sec) : "\u2014"),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono text-zinc-300" }, formatTimeSec(t.cue_out_sec)),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap" }, t.filter_type, " \xB7 ", t.crossfade_curve),
-        /* @__PURE__ */ React.createElement("td", { className: "py-2.5 px-3 text-right whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5" }, isLive && canMove && idx > lockedUntilIndex + 1 && /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => handleReorderSessionTrack(idx, lockedUntilIndex + 1),
-            className: "px-2 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500 hover:text-black border border-amber-500/40 text-[11px] font-mono font-semibold text-amber-300 transition-colors",
-            title: "Colocar justo despu\xE9s de la pista actual"
-          },
-          "Siguiente"
-        ), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => handleJumpTrack(idx),
-            className: "px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-cyan-500 hover:text-black border border-white/15 text-[11px] font-mono font-semibold text-white transition-colors"
-          },
-          "Pinchar"
-        )))
-      );
-    }))))))), fsBrowserOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[1300] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" }, /* @__PURE__ */ React.createElement("div", { className: "w-full max-w-lg rounded-2xl bg-[#121216] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white" }, "Seleccionar carpeta de audio local"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setFsBrowserOpen(false), className: "bw-icon-btn", "aria-label": "Cerrar" }, /* @__PURE__ */ React.createElement(ShellIcons.Close, { size: 16 }))), /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-[#09090b] border-b border-white/10 flex items-center gap-2 font-mono text-xs text-cyan-300" }, fsParentPath && /* @__PURE__ */ React.createElement(
+          ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 text-left" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, isCurrent && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-cyan-500 text-black font-mono text-[9px] font-bold shrink-0" }, "AL AIRE"), isTransitionIncoming && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-amber-400 text-black font-mono text-[9px] font-bold shrink-0" }, "ENTRANDO"), isNext && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[9px] font-bold shrink-0" }, "SIGUIENTE"), isPlayed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 font-mono text-[9px] shrink-0" }, "YA SON\xD3"), /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-djcyan-400 text-xs truncate", title: t.name }, t.name)), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-mono truncate", title: t.path }, t.path.split(/[\\/]/).pop())))),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-gray-300 truncate max-w-[140px]", title: t.artist || "" }, t.artist || "--"),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[100px] inline-block shadow-sm" }, t.genre || t.subgenre || "--")),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center" }, /* @__PURE__ */ React.createElement("span", { className: "ws-bpm text-[13px]" }, t.synced_bpm), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-400" }, (_b = t.genre_bpm) != null ? _b : "--", t.tempo_adjust_pct !== null && t.tempo_adjust_pct !== void 0 ? ` (${t.tempo_adjust_pct >= 0 ? "+" : ""}${t.tempo_adjust_pct}%)` : ""))),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center font-mono whitespace-nowrap", title: getHarmonicKeyDisplay(t.camelot) }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center gap-1" }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: t.camelot }), t.harmonic_to_next !== null && /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.2 rounded border text-[9.5px] ${harm.cls}` }, harm.text))),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(EnergyBar, { value: t.energy, compact: true })),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(DanceBar, { value: t.danceability, compact: true })),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center text-[10.5px]" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300" }, formatTimeSec(t.cue_in_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, formatTimeSec(t.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, formatTimeSec(t.cue_out_sec))), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3 text-right whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5" }, isLive && canMove && idx > lockedUntilIndex + 1 && /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleReorderSessionTrack(idx, lockedUntilIndex + 1),
+              className: "px-2 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500 hover:text-black border border-amber-500/40 text-[11px] font-mono font-semibold text-amber-300 transition-colors",
+              title: "Colocar justo despu\xE9s de la pista actual"
+            },
+            "Siguiente"
+          ), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => handleJumpTrack(idx),
+              className: "px-2.5 py-1 rounded-md bg-djzinc-900 hover:bg-cyan-500 hover:text-black border border-djzinc-750 text-[11px] font-mono font-semibold text-white transition-colors"
+            },
+            "Pinchar"
+          )))
+        );
+      })))));
+    };
+    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("div", { className: "shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0" }, /* @__PURE__ */ React.createElement(ShellIcons.Disc, { size: 19 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h2", { className: "text-base sm:text-lg font-bold text-white tracking-tight truncate" }, "AutoDJ Quir\xFArgico"), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot == null ? void 0 : deckSnapshot.phase)}` }, (deckSnapshot == null ? void 0 : deckSnapshot.phase) || "IDLE")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400 truncate" }, "Sincron\xEDa BPM, fraseo estructurado por g\xE9nero, relevo de graves y ordenaci\xF3n Camelot."))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, sessionPlan && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300" }, "MASTER ", sessionPlan.master_bpm, " BPM"), /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300" }, sessionPlan.returned_count, " pistas \xB7 ", formatTimeSec(sessionPlan.total_est_sec))))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto" }, renderDecksSection(), renderSetupSection(), renderEscaletaSection()), fsBrowserOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[1300] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" }, /* @__PURE__ */ React.createElement("div", { className: "w-full max-w-lg rounded-2xl bg-[#121216] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white" }, "Seleccionar carpeta de audio local"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setFsBrowserOpen(false), className: "bw-icon-btn", "aria-label": "Cerrar" }, /* @__PURE__ */ React.createElement(ShellIcons.Close, { size: 16 }))), /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-[#09090b] border-b border-white/10 flex items-center gap-2 font-mono text-xs text-cyan-300" }, fsParentPath && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",

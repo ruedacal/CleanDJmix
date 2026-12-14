@@ -1,4 +1,6 @@
 import { ShellIcons as Icons } from '../shell/icons.jsx';
+import { DEFAULT_VINYL_SVG, getValidCover, getHarmonicKeyDisplay } from '../data/constants.js';
+import { CamelotKeyBadge } from '../shell/workspace-ui.jsx';
 import { AutoDjAudioEngine } from '../services/autoDjAudioEngine.js';
 
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
@@ -79,6 +81,26 @@ function getRecordKey(rec) {
         }
     }
     return null;
+}
+
+function getRecordPct(rec, keys) {
+    if (!rec || typeof rec !== 'object') return null;
+    for (const k of keys) {
+        const raw = rec[k];
+        if (raw === null || raw === undefined || raw === '' || raw === '--') continue;
+        let n = parseFloat(String(raw).replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0) continue;
+        if (n > 0 && n <= 1) n *= 100;
+        if (n <= 100) return Math.round(n);
+    }
+    return null;
+}
+
+function resolveCoverUrl(item) {
+    if (!item) return DEFAULT_VINYL_SVG;
+    if (item.has_cover === false && !item.cover) return DEFAULT_VINYL_SVG;
+    const direct = item.cover || (item.path ? `/cover?path=${encodeURIComponent(item.path)}` : (item.f ? `/cover?path=${encodeURIComponent(item.f)}` : null));
+    return getValidCover(direct);
 }
 
 const IGNORED_GENRE_TOKENS = new Set(['', '--', 'desconocido', 'unknown', 'sin genero', 'sin género', 'n/a', 'n/d']);
@@ -205,6 +227,9 @@ function dedupeRecordsByPath(records) {
             camelot: getRecordKey(rec),
             genre: getRecordGenreTag(rec, ['genre', 'g']),
             subgenre: getRecordGenreTag(rec, ['subgenre', 'sg']),
+            energy: getRecordPct(rec, ['e', 'energy', 'energy_pct']),
+            danceability: getRecordPct(rec, ['dance', 'danceability', 'dance_pct']),
+            cover: resolveCoverUrl(rec),
             durationSec: dur,
             valid,
         });
@@ -228,25 +253,83 @@ function harmonicBadgeStyle(score) {
     return { text: `${Math.round(score * 100)}% Choque`, cls: 'bg-rose-950/90 text-rose-300 border-rose-600/70' };
 }
 
+const EnergyBar = ({ value, compact = false }) => {
+    const hasVal = value !== null && value !== undefined;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    const textCls = !hasVal
+        ? 'text-zinc-500'
+        : value >= 82
+            ? 'text-red-400'
+            : value >= 68
+                ? 'text-amber-400'
+                : 'text-djcyan-400';
+    const barCls = !hasVal
+        ? 'bg-zinc-700'
+        : value >= 82
+            ? 'bg-gradient-to-r from-amber-500 to-red-500'
+            : value >= 68
+                ? 'bg-gradient-to-r from-yellow-400 to-amber-500'
+                : 'bg-gradient-to-r from-cyan-400 to-blue-500';
+
+    return (
+        <div className={`flex flex-col gap-0.5 ${compact ? 'w-16 mx-auto' : 'w-full'}`}>
+            <div className="flex items-center justify-between w-full text-[9.5px] font-mono">
+                <span className="inline-flex items-center gap-1 text-gray-400">
+                    <Icons.Zap size={11} className="inline-block" />
+                    {!compact && <span>Energía</span>}
+                </span>
+                <span className={`font-bold ${textCls}`}>{hasVal ? `${value}%` : '--'}</span>
+            </div>
+            <div className="w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750">
+                <div className={`h-full rounded-full ${barCls}`} style={{ width: `${pct}%` }} />
+            </div>
+        </div>
+    );
+};
+
+const DanceBar = ({ value, compact = false }) => {
+    const hasVal = value !== null && value !== undefined;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    return (
+        <div className={`flex flex-col gap-0.5 ${compact ? 'w-16 mx-auto' : 'w-full'}`}>
+            <div className="flex items-center justify-between w-full text-[9.5px] font-mono">
+                <span className="inline-flex items-center gap-1 text-gray-400">
+                    <Icons.Activity size={11} className="inline-block" />
+                    {!compact && <span>Bailabilidad</span>}
+                </span>
+                <span className={`font-bold ${hasVal ? 'text-purple-300' : 'text-zinc-500'}`}>{hasVal ? `${value}%` : '--'}</span>
+            </div>
+            <div className="w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750">
+                <div
+                    className={`h-full rounded-full ${hasVal ? 'bg-gradient-to-r from-purple-500 to-pink-500' : 'bg-zinc-700'}`}
+                    style={{ width: `${pct}%` }}
+                />
+            </div>
+        </div>
+    );
+};
+
 const DeckCard = ({ deckId, deckState, isPlaying }) => {
     const track = deckState?.track;
     const isActive = Boolean(deckState?.isActive);
+    const isSpinning = Boolean(deckState?.isSpinning);
     const currentTime = deckState?.currentTime || 0;
     const duration = Math.max(1, deckState?.duration || track?.duration_sec || 1);
     const pct = Math.max(0, Math.min(100, (currentTime / duration) * 100));
     const cueInPct = track ? Math.min(100, ((track.cue_in_sec || 0) / duration) * 100) : 0;
     const transStartPct = track ? Math.min(100, ((track.transition_start_sec || 0) / duration) * 100) : 0;
     const cueOutPct = track ? Math.min(100, ((track.cue_out_sec || duration) / duration) * 100) : 100;
+    const coverUrl = resolveCoverUrl(track);
 
     return (
-        <div className={`rounded-xl border p-3.5 transition-all ${isActive ? 'bg-[#0e141a] border-cyan-500/60 shadow-[0_0_24px_rgba(34,211,238,0.12)]' : 'bg-[#101014] border-white/10'}`}>
-            <div className="flex items-center justify-between gap-2 mb-2">
+        <div className={`rounded-xl border p-3.5 transition-all ${isActive ? 'bg-[#0c1319] border-cyan-500/65 shadow-[0_0_24px_rgba(34,211,238,0.14)]' : 'bg-[#0e0e13] border-djzinc-800'}`}>
+            <div className="flex items-center justify-between gap-2 mb-3">
                 <div className="flex items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? 'bg-cyan-500 text-black' : 'bg-zinc-800 text-zinc-300'}`}>
+                    <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? 'bg-cyan-500 text-black' : 'bg-djzinc-800 text-zinc-300 border border-djzinc-700'}`}>
                         DECK {deckId}
                     </span>
-                    <span className="font-mono text-[11px] text-zinc-400">
-                        {isActive ? (isPlaying ? 'AL AIRE' : 'CARGADO') : (track ? 'EN CUE' : 'VACÍO')}
+                    <span className={`font-mono text-[11px] ${isSpinning ? 'text-emerald-400 font-semibold' : 'text-zinc-400'}`}>
+                        {isSpinning ? '● GIRANDO / AL AIRE' : (isActive ? (isPlaying ? 'ACTIVO' : 'LISTO') : (track ? 'EN CUE' : 'VACÍO'))}
                     </span>
                 </div>
                 <div className="flex items-center gap-2 font-mono text-[11px]">
@@ -260,43 +343,84 @@ const DeckCard = ({ deckId, deckState, isPlaying }) => {
             </div>
 
             {track ? (
-                <>
-                    <div className="min-w-0 mb-2">
-                        <div className="text-sm font-semibold text-white truncate">{track.name}</div>
-                        <div className="text-xs text-zinc-400 truncate">{track.artist || 'Artista desconocido'}</div>
+                <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                        {/* DISCO GIRATORIO CON CARÁTULA */}
+                        <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
+                            <div
+                                className={`w-full h-full rounded-full bg-[#09090d] border-2 p-2.5 flex items-center justify-center shadow-xl ${isSpinning ? 'border-cyan-400/80 shadow-[0_0_24px_rgba(34,211,238,0.3)]' : (isActive ? 'border-cyan-500/40' : 'border-djzinc-700')}`}
+                                style={{
+                                    backgroundImage: 'repeating-radial-gradient(circle at center, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 5px)',
+                                    animation: 'spin 2.6s linear infinite',
+                                    animationPlayState: isSpinning ? 'running' : 'paused',
+                                }}
+                            >
+                                <img
+                                    src={coverUrl}
+                                    alt={track.name || 'Cover'}
+                                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-white/30 shadow-inner"
+                                    onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }}
+                                />
+                                <span className="absolute w-3 h-3 rounded-full bg-[#09090b] border border-cyan-400/80 shadow pointer-events-none" />
+                            </div>
+                        </div>
+
+                        {/* DATOS BÁSICOS: CANCIÓN, AUTOR, GÉNERO, BPM, CAMELOT */}
+                        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+                            <div className="min-w-0">
+                                <div className="text-sm font-bold text-djcyan-400 truncate" title={track.name}>
+                                    {track.name}
+                                </div>
+                                <div className="text-xs text-gray-300 truncate" title={track.artist || 'Artista desconocido'}>
+                                    {track.artist || 'Artista desconocido'}
+                                </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[140px]">
+                                    {track.genre || track.subgenre || 'Sin género'}
+                                </span>
+                                <span className="ws-bpm text-[12px] px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750">
+                                    {track.synced_bpm} BPM
+                                    {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
+                                        ? ` (${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%)`
+                                        : ''}
+                                </span>
+                                <span title={getHarmonicKeyDisplay(track.camelot)}>
+                                    <CamelotKeyBadge value={track.camelot} />
+                                </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+                                <EnergyBar value={track.energy} />
+                                <DanceBar value={track.danceability} />
+                            </div>
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono mb-2.5">
-                        <span className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
-                            {track.synced_bpm} BPM
-                            {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
-                                ? ` (${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%)`
-                                : ' (sin stretch)'}
-                        </span>
-                        <span className="px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-200">
-                            KEY {track.camelot || '--'}
-                        </span>
-                        <span className="ml-auto text-zinc-300">
-                            {formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}
-                        </span>
+                    {/* BARRA DE PROGRESO Y MARCADORES CUE */}
+                    <div className="flex flex-col gap-1">
+                        <div className="relative h-2.5 w-full rounded-full bg-djzinc-900 border border-djzinc-750 overflow-hidden">
+                            <div
+                                className="absolute inset-y-0 bg-amber-500/25"
+                                style={{ left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` }}
+                                title="Zona de mezcla"
+                            />
+                            <div
+                                className={`h-full transition-all duration-75 ${isActive ? 'bg-cyan-400' : 'bg-zinc-500'}`}
+                                style={{ width: `${pct}%` }}
+                            />
+                            <div className="absolute inset-y-0 w-0.5 bg-emerald-400" style={{ left: `${cueInPct}%` }} title={`Cue In: ${formatTimeSec(track.cue_in_sec)}`} />
+                            <div className="absolute inset-y-0 w-0.5 bg-amber-400" style={{ left: `${transStartPct}%` }} title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`} />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
+                            <span>Cue In {formatTimeSec(track.cue_in_sec)} · Mix {formatTimeSec(track.transition_start_sec)}</span>
+                            <span className="text-zinc-200">{formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}</span>
+                        </div>
                     </div>
-
-                    <div className="relative h-2.5 w-full rounded-full bg-zinc-900 border border-white/10 overflow-hidden">
-                        <div
-                            className="absolute inset-y-0 bg-amber-500/25"
-                            style={{ left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` }}
-                            title="Zona de mezcla"
-                        />
-                        <div
-                            className={`h-full transition-all duration-75 ${isActive ? 'bg-cyan-400' : 'bg-zinc-500'}`}
-                            style={{ width: `${pct}%` }}
-                        />
-                        <div className="absolute inset-y-0 w-0.5 bg-emerald-400" style={{ left: `${cueInPct}%` }} title={`Cue In: ${formatTimeSec(track.cue_in_sec)}`} />
-                        <div className="absolute inset-y-0 w-0.5 bg-amber-400" style={{ left: `${transStartPct}%` }} title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`} />
-                    </div>
-                </>
+                </div>
             ) : (
-                <div className="py-5 text-center text-xs text-zinc-500 font-mono">
+                <div className="py-8 text-center text-xs text-zinc-500 font-mono">
                     Esperando pista...
                 </div>
             )}
@@ -325,6 +449,7 @@ export const AutoDJWorkspace = ({
     const [trackSearch, setTrackSearch] = useState('');
     const [genreFilterMode, setGenreFilterMode] = useState('all'); // 'all' | 'match_session' | 'tag'
     const [selectedGenreTag, setSelectedGenreTag] = useState('');
+    const [setupExpanded, setSetupExpanded] = useState(true);
 
     // Drag & Drop en vivo sobre escaleta (hasta 100 pistas)
     const [dragIndex, setDragIndex] = useState(null);
@@ -492,7 +617,6 @@ export const AutoDJWorkspace = ({
         [validTracks, matchesActiveGenreFilter]
     );
 
-    // Al cambiar fuente o lista válida, preseleccionar todas las pistas válidas en modo manual
     useEffect(() => {
         setSelectedPaths(new Set(validTracks.map((t) => t.path)));
     }, [sourceType, selectedLibId, selectedFolderId, folderRecords]);
@@ -669,6 +793,7 @@ export const AutoDJWorkspace = ({
         } else if (deckSnapshot?.isPaused) {
             eng.resume();
         } else {
+            setSetupExpanded(false);
             eng.play(0);
         }
     };
@@ -683,6 +808,7 @@ export const AutoDJWorkspace = ({
 
     const handleJumpTrack = (index) => {
         if (!engineRef.current || !sessionPlan?.tracks?.length) return;
+        setSetupExpanded(false);
         engineRef.current.play(index);
     };
 
@@ -693,53 +819,139 @@ export const AutoDJWorkspace = ({
         return 'bg-zinc-900 text-zinc-400 border-white/10';
     };
 
-    return (
-        <div className="flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin">
-            {/* CABECERA DE CABINA AUTODJ */}
-            <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
-                        <Icons.Disc size={19} />
+    const renderDecksSection = () => {
+        if (!sessionPlan) return null;
+        return (
+            <div className="flex flex-col gap-4">
+                {(sessionPlan.shortfall_reason || (sessionPlan.warnings && sessionPlan.warnings.length > 0)) && (
+                    <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 px-4 py-2.5 flex flex-col gap-1 text-xs text-amber-200">
+                        {sessionPlan.shortfall_reason && <div>• {sessionPlan.shortfall_reason}</div>}
+                        {(sessionPlan.warnings || []).map((w, idx) => (
+                            <div key={idx}>• {w}</div>
+                        ))}
                     </div>
-                    <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight truncate">
-                                AutoDJ Quirúrgico
-                            </h2>
-                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot?.phase)}`}>
-                                {deckSnapshot?.phase || 'IDLE'}
-                            </span>
+                )}
+
+                <section className="rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-4 shadow-xl">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                onClick={handlePlayOrToggle}
+                                className="bw-btn h-10 px-4 bg-cyan-500 text-black font-bold text-xs hover:bg-cyan-400"
+                            >
+                                {deckSnapshot?.isPlaying ? <Icons.Pause size={15} /> : <Icons.Play size={15} />}
+                                <span>
+                                    {deckSnapshot?.isPlaying
+                                        ? 'Pausar Sesión'
+                                        : (deckSnapshot?.isPaused ? 'Reanudar Sesión' : 'Pinchar Sesión en Vivo')}
+                                </span>
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={!deckSnapshot?.isPlaying || deckSnapshot?.isTransitioning || !deckSnapshot?.nextTrack}
+                                onClick={handleNextTransition}
+                                className="bw-btn bw-btn-ghost h-10 px-3.5 text-xs border border-white/15 disabled:opacity-40"
+                            >
+                                <Icons.Shuffle size={14} />
+                                <span>Mezclar Siguiente Ahora</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={!deckSnapshot?.isPlaying && !deckSnapshot?.isPaused}
+                                onClick={handleStop}
+                                className="bw-btn bw-btn-ghost h-10 px-3 text-xs border border-white/15 disabled:opacity-40"
+                            >
+                                <Icons.Stop size={14} />
+                                <span>Detener</span>
+                            </button>
                         </div>
-                        <p className="text-xs text-zinc-400 truncate">
-                            Sincronía BPM, fraseo estructurado por género, relevo de graves y ordenación Camelot.
-                        </p>
+
+                        <div className="flex flex-wrap items-center gap-4">
+                            {deckSnapshot?.countdownSec !== null && deckSnapshot?.countdownSec !== undefined && (
+                                <div className="px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs">
+                                    {deckSnapshot.isTransitioning ? (
+                                        <span className="text-amber-300 font-bold">
+                                            TRANSICIÓN EN CURSO ({deckSnapshot.eqSwapped ? 'EQ SWAP OK' : 'BLEND'})
+                                        </span>
+                                    ) : (
+                                        <span className="text-zinc-300">
+                                            Próxima mezcla en <strong className="text-cyan-300">{formatTimeSec(deckSnapshot.countdownSec)}</strong>
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+
+                            <label className="flex items-center gap-2 text-xs font-mono text-zinc-400">
+                                <Icons.Volume size={14} />
+                                <input
+                                    type="range"
+                                    min="0"
+                                    max="1"
+                                    step="0.02"
+                                    value={deckSnapshot?.masterVolume ?? 0.9}
+                                    onChange={(e) => engineRef.current?.setMasterVolume(parseFloat(e.target.value))}
+                                    className="w-24"
+                                />
+                            </label>
+                        </div>
                     </div>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    {sessionPlan && (
-                        <>
-                            <div className="px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300">
-                                MASTER {sessionPlan.master_bpm} BPM
-                            </div>
-                            <div className="px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300">
-                                {sessionPlan.returned_count} pistas · {formatTimeSec(sessionPlan.total_est_sec)}
-                            </div>
-                        </>
+                    {deckSnapshot?.lastError && (
+                        <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200">
+                            {deckSnapshot.lastError}
+                        </div>
                     )}
-                </div>
-            </div>
 
-            <div className="flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto">
-                {/* BLOQUE SUPERIOR: FUENTES + GÉNERO Y REGLAS */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                        <DeckCard deckId="A" deckState={deckSnapshot?.decks?.A} isPlaying={deckSnapshot?.isPlaying} />
+                        <DeckCard deckId="B" deckState={deckSnapshot?.decks?.B} isPlaying={deckSnapshot?.isPlaying} />
+                    </div>
+
+                    <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]">
+                        <span className="text-cyan-400 font-bold">DECK A</span>
+                        <div className="relative flex-1 h-2 rounded-full bg-zinc-800">
+                            <div
+                                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75"
+                                style={{ left: `${Math.round((deckSnapshot?.crossfader ?? 0) * 100)}%` }}
+                            />
+                        </div>
+                        <span className="text-cyan-400 font-bold">DECK B</span>
+                    </div>
+                </section>
+            </div>
+        );
+    };
+
+    const renderSetupSection = () => (
+        <section className="flex flex-col gap-3">
+            {sessionPlan && (
+                <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#101014] border border-djzinc-800">
+                    <div className="flex items-center gap-2 text-xs font-mono text-zinc-300">
+                        <Icons.Sliders size={14} className="text-cyan-400" />
+                        <span>Origen y género ({recordsToSubmit.length} pistas · {activeGenreMeta?.label || selectedGenre})</span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => setSetupExpanded((v) => !v)}
+                        className="px-2.5 py-1 rounded-md bg-djzinc-900 hover:bg-djzinc-800 border border-djzinc-750 text-[11px] font-mono text-cyan-300"
+                    >
+                        {setupExpanded ? 'Ocultar configuración' : 'Editar origen y género'}
+                    </button>
+                </div>
+            )}
+
+            {(!sessionPlan || setupExpanded) && (
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-                    {/* PANEL IZQUIERDO: FUENTE DE COLECCIONES / TRACKS / CARPETA */}
-                    <section className="xl:col-span-6 rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-3.5">
+                    {/* PANEL IZQUIERDO: ORIGEN Y LISTADO ESTILO AUDITORÍA */}
+                    <section className="xl:col-span-6 rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                                 <h3 className="text-sm font-semibold text-white">1. Origen y selección de pistas</h3>
                                 <p className="text-xs text-zinc-400">
-                                    Deduplicación automática por ruta. Elige una colección completa, un crate o tracks concretos.
+                                    Deduplicación automática por ruta. Elige colección, crate o pistas filtradas por género.
                                 </p>
                             </div>
                             <button
@@ -753,7 +965,6 @@ export const AutoDJWorkspace = ({
                             </button>
                         </div>
 
-                        {/* Tabs de origen */}
                         <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09090b] border border-white/10">
                             {[
                                 { id: 'collection', label: 'Colecciones' },
@@ -846,7 +1057,6 @@ export const AutoDJWorkspace = ({
                             </div>
                         )}
 
-                        {/* Resumen de pistas deduplicadas + selector modo */}
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
                             <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                                 <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300">
@@ -883,7 +1093,6 @@ export const AutoDJWorkspace = ({
                             </div>
                         </div>
 
-                        {/* Filtro por género + Buscador de tracks */}
                         <div className="flex flex-col gap-2">
                             <div className="flex flex-wrap items-center gap-2">
                                 <label className="flex items-center gap-2 flex-1 min-w-[210px]">
@@ -959,51 +1168,90 @@ export const AutoDJWorkspace = ({
                             </div>
                         </div>
 
-                        <div className="h-56 overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] divide-y divide-white/5 bw-scroll-thin">
-                            {filteredTracks.length === 0 ? (
-                                <div className="h-full flex items-center justify-center text-xs text-zinc-500 p-4 text-center">
-                                    No hay pistas cargadas en esta fuente.
-                                </div>
-                            ) : (
-                                filteredTracks.slice(0, 300).map((t) => {
-                                    const checked = selectionMode === 'all' ? t.valid : selectedPaths.has(t.path);
-                                    return (
-                                        <div
-                                            key={t.path}
-                                            onClick={() => t.valid && toggleTrackSelection(t.path)}
-                                            className={`flex items-center gap-2.5 px-3 py-2 text-xs ${t.valid ? 'cursor-pointer hover:bg-white/[0.03]' : 'opacity-45 cursor-not-allowed'}`}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={checked}
-                                                disabled={!t.valid}
-                                                onChange={() => {}}
-                                                className="h-3.5 w-3.5 shrink-0"
-                                            />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="text-zinc-100 font-medium truncate">{t.title}</div>
-                                                <div className="text-[11px] text-zinc-500 truncate">{t.artist || t.path}</div>
-                                            </div>
-                                            {t.genre && (
-                                                <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 max-w-[110px] truncate shrink-0">
-                                                    {t.genre}
-                                                </span>
-                                            )}
-                                            <span className="font-mono text-[11px] text-cyan-300 shrink-0">
-                                                {t.bpm ? `${t.bpm}` : '--'}
-                                            </span>
-                                            <span className="font-mono text-[11px] text-zinc-300 w-8 text-center shrink-0">
-                                                {t.camelot || '--'}
-                                            </span>
-                                            <span className="font-mono text-[11px] text-zinc-400 w-12 text-right shrink-0">
-                                                {t.valid ? formatTimeSec(t.durationSec) : '0:00'}
-                                            </span>
-                                        </div>
-                                    );
-                                })
-                            )}
+                        {/* TABLA ESTILO AUDITORÍA CON CARÁTULAS */}
+                        <div className="h-64 overflow-auto rounded-xl border border-djzinc-800 bg-[#0b0b0f] bw-scroll-thin">
+                            <table className="w-full text-left border-collapse text-xs">
+                                <thead className="sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[10.5px] font-mono uppercase text-djzinc-400">
+                                    <tr>
+                                        <th className="py-2 px-2 w-8 text-center">#</th>
+                                        <th className="py-2 px-2.5">Pista</th>
+                                        <th className="py-2 px-2 text-center">Género</th>
+                                        <th className="py-2 px-2 text-center">BPM</th>
+                                        <th className="py-2 px-2 text-center">Key</th>
+                                        <th className="py-2 px-2 text-center hidden sm:table-cell">Energía</th>
+                                        <th className="py-2 px-2 text-center hidden md:table-cell">Dance</th>
+                                        <th className="py-2 px-2 text-center">Dur.</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-white/5">
+                                    {filteredTracks.length === 0 ? (
+                                        <tr>
+                                            <td colSpan={8} className="py-12 text-center text-xs text-zinc-500">
+                                                No hay pistas cargadas en esta fuente.
+                                            </td>
+                                        </tr>
+                                    ) : (
+                                        filteredTracks.slice(0, 300).map((t) => {
+                                            const checked = selectionMode === 'all' ? t.valid : selectedPaths.has(t.path);
+                                            return (
+                                                <tr
+                                                    key={t.path}
+                                                    onClick={() => t.valid && toggleTrackSelection(t.path)}
+                                                    className={`select-none transition-colors ${t.valid ? 'cursor-pointer hover:bg-djzinc-850/40' : 'opacity-45 cursor-not-allowed'}`}
+                                                >
+                                                    <td className="py-1.5 px-2 text-center">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={checked}
+                                                            disabled={!t.valid}
+                                                            onChange={() => {}}
+                                                            className="accent-djcyan-500 w-3.5 h-3.5 rounded"
+                                                        />
+                                                    </td>
+                                                    <td className="py-1.5 px-2.5 max-w-[210px]">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <img
+                                                                loading="lazy"
+                                                                decoding="async"
+                                                                src={t.cover}
+                                                                alt="cover"
+                                                                className="w-9 h-9 rounded bg-djzinc-800 object-cover shrink-0 border border-djzinc-700 shadow-sm"
+                                                                onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }}
+                                                            />
+                                                            <div className="flex flex-col min-w-0">
+                                                                <span className="font-semibold text-djcyan-400 text-xs truncate">{t.title}</span>
+                                                                <span className="text-[10px] text-gray-500 font-mono truncate">{t.artist || t.path}</span>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center">
+                                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[90px] inline-block">
+                                                            {t.genre || '--'}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center">
+                                                        <span className="ws-bpm text-[12px]">{t.bpm ? t.bpm.toFixed(1) : '--'}</span>
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center" title={getHarmonicKeyDisplay(t.camelot)}>
+                                                        <CamelotKeyBadge value={t.camelot} />
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center hidden sm:table-cell">
+                                                        <EnergyBar value={t.energy} compact />
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center hidden md:table-cell">
+                                                        <DanceBar value={t.danceability} compact />
+                                                    </td>
+                                                    <td className="py-1.5 px-2 text-center font-mono text-gray-400">
+                                                        {t.valid ? formatTimeSec(t.durationSec) : '0:00'}
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    )}
+                                </tbody>
+                            </table>
                             {filteredTracks.length > 300 && (
-                                <div className="px-3 py-2 text-[11px] font-mono text-zinc-500 text-center">
+                                <div className="px-3 py-2 text-[11px] font-mono text-zinc-500 text-center border-t border-white/5">
                                     Mostrando 300 de {filteredTracks.length} pistas (todas se incluyen en la sesión).
                                 </div>
                             )}
@@ -1011,7 +1259,7 @@ export const AutoDJWorkspace = ({
                     </section>
 
                     {/* PANEL DERECHO: GÉNERO Y PARÁMETROS QUIRÚRGICOS */}
-                    <section className="xl:col-span-6 rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-3.5">
+                    <section className="xl:col-span-6 rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-3.5">
                         <div>
                             <h3 className="text-sm font-semibold text-white">2. Género y estructura de mezcla profesional</h3>
                             <p className="text-xs text-zinc-400">
@@ -1068,16 +1316,14 @@ export const AutoDJWorkspace = ({
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                             <label className="flex flex-col gap-1">
                                 <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Máx. pistas (2–100)</span>
-                                <div className="flex items-center gap-1.5">
-                                    <input
-                                        type="number"
-                                        min={2}
-                                        max={100}
-                                        value={targetCount}
-                                        onChange={(e) => setTargetCount(e.target.value)}
-                                        className="w-full h-9 rounded-lg px-2.5 text-xs font-mono border border-white/15 bg-[#09090b] text-white"
-                                    />
-                                </div>
+                                <input
+                                    type="number"
+                                    min={2}
+                                    max={100}
+                                    value={targetCount}
+                                    onChange={(e) => setTargetCount(e.target.value)}
+                                    className="w-full h-9 rounded-lg px-2.5 text-xs font-mono border border-white/15 bg-[#09090b] text-white"
+                                />
                             </label>
 
                             <label className="flex flex-col gap-1">
@@ -1138,316 +1384,303 @@ export const AutoDJWorkspace = ({
                         </div>
                     </section>
                 </div>
+            )}
+        </section>
+    );
 
-                {/* CABINA DUAL-DECK + ESCALETA QUIRÚRGICA */}
-                {sessionPlan && (
-                    <>
-                        {/* ALERTAS DEL PLANIFICADOR */}
-                        {(sessionPlan.shortfall_reason || (sessionPlan.warnings && sessionPlan.warnings.length > 0)) && (
-                            <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 px-4 py-2.5 flex flex-col gap-1 text-xs text-amber-200">
-                                {sessionPlan.shortfall_reason && <div>• {sessionPlan.shortfall_reason}</div>}
-                                {(sessionPlan.warnings || []).map((w, idx) => (
-                                    <div key={idx}>• {w}</div>
-                                ))}
-                            </div>
-                        )}
+    const renderEscaletaSection = () => {
+        if (!sessionPlan) return null;
+        return (
+            <section className="rounded-2xl bg-[#0b0b0f] border border-djzinc-800 overflow-hidden shadow-xl">
+                <div className="px-4 py-3 bg-[#101014] border-b border-djzinc-800 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm font-semibold text-white">
+                            Escaleta de Sesión — {sessionPlan.genre_label} ({sessionPlan.returned_count} pistas)
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300">
+                            Arrastra o usa ↑↓ para reordenar en vivo
+                        </span>
+                    </div>
+                    <span className="text-xs font-mono text-zinc-400">
+                        {sessionPlan.master_bpm_is_default ? 'Master BPM por defecto del género' : 'Master BPM sincronizado'}
+                    </span>
+                </div>
 
-                        {/* CONSOLA DE MEZCLA DUAL-DECK */}
-                        <section className="rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-4">
-                            <div className="flex flex-wrap items-center justify-between gap-3">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={handlePlayOrToggle}
-                                        className="bw-btn h-10 px-4 bg-cyan-500 text-black font-bold text-xs hover:bg-cyan-400"
+                <div className="overflow-x-auto bw-scroll-thin">
+                    <table className="w-full text-left border-collapse text-xs">
+                        <thead className="sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400">
+                            <tr>
+                                <th className="py-2.5 px-2.5 w-24">Orden</th>
+                                <th className="py-2.5 px-3">Pista</th>
+                                <th className="py-2.5 px-2.5">Autor</th>
+                                <th className="py-2.5 px-2 text-center">Género</th>
+                                <th className="py-2.5 px-2 text-center">BPM / Stretch</th>
+                                <th className="py-2.5 px-2 text-center">Key / Armonía</th>
+                                <th className="py-2.5 px-2 text-center">Energía</th>
+                                <th className="py-2.5 px-2 text-center">Dance</th>
+                                <th className="py-2.5 px-2.5 text-center">Cue In → Mix → Out</th>
+                                <th className="py-2.5 px-3 text-right">Cabina</th>
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                            {sessionPlan.tracks.map((t, idx) => {
+                                const isLive = Boolean(deckSnapshot?.isSessionLive);
+                                const isCurrent = isLive && deckSnapshot?.currentIndex === idx;
+                                const isTransitionIncoming = isLive && deckSnapshot?.isTransitioning && deckSnapshot?.currentIndex + 1 === idx;
+                                const isNext = isLive && !deckSnapshot?.isTransitioning && deckSnapshot?.currentIndex + 1 === idx;
+                                const isPlayed = isLive && idx < (deckSnapshot?.currentIndex ?? 0);
+                                const canMove = idx > lockedUntilIndex;
+                                const isDragging = dragIndex === idx;
+                                const isDragOver = dragOverIndex === idx && dragIndex !== null && dragIndex !== idx && canMove;
+                                const harm = harmonicBadgeStyle(t.harmonic_to_next);
+                                const coverUrl = resolveCoverUrl(t);
+
+                                return (
+                                    <tr
+                                        key={t.path}
+                                        draggable={canMove}
+                                        onDragStart={(e) => {
+                                            if (!canMove) {
+                                                e.preventDefault();
+                                                return;
+                                            }
+                                            setDragIndex(idx);
+                                            e.dataTransfer.effectAllowed = 'move';
+                                            try { e.dataTransfer.setData('text/plain', String(idx)); } catch (_) {}
+                                        }}
+                                        onDragOver={(e) => {
+                                            if (!canMove || dragIndex === null) return;
+                                            e.preventDefault();
+                                            e.dataTransfer.dropEffect = 'move';
+                                            if (dragOverIndex !== idx) setDragOverIndex(idx);
+                                        }}
+                                        onDrop={(e) => {
+                                            e.preventDefault();
+                                            if (canMove && dragIndex !== null && dragIndex !== idx) {
+                                                handleReorderSessionTrack(dragIndex, idx);
+                                            }
+                                            setDragIndex(null);
+                                            setDragOverIndex(null);
+                                        }}
+                                        onDragEnd={() => {
+                                            setDragIndex(null);
+                                            setDragOverIndex(null);
+                                        }}
+                                        className={`select-none transition-colors ${isCurrent ? 'bg-djcyan-950/40 border-l-2 border-djcyan-400' : (isTransitionIncoming || isNext ? 'bg-amber-500/5 border-l-2 border-amber-400' : 'hover:bg-djzinc-850/40')} ${isPlayed ? 'opacity-50' : ''} ${isDragging ? 'opacity-40 bg-cyan-950/40' : ''} ${isDragOver ? 'border-t-2 border-cyan-400 bg-cyan-500/15' : ''}`}
                                     >
-                                        {deckSnapshot?.isPlaying ? <Icons.Pause size={15} /> : <Icons.Play size={15} />}
-                                        <span>
-                                            {deckSnapshot?.isPlaying
-                                                ? 'Pausar Sesión'
-                                                : (deckSnapshot?.isPaused ? 'Reanudar Sesión' : 'Pinchar Sesión en Vivo')}
-                                        </span>
-                                    </button>
+                                        <td className="py-2 px-2.5 font-mono font-bold text-zinc-300 whitespace-nowrap">
+                                            <div className="flex items-center gap-1.5">
+                                                {canMove ? (
+                                                    <span
+                                                        className="cursor-grab active:cursor-grabbing text-zinc-500 hover:text-cyan-300 select-none px-0.5"
+                                                        title="Arrastra para reordenar"
+                                                    >
+                                                        ⋮⋮
+                                                    </span>
+                                                ) : (
+                                                    <Icons.Lock size={12} className="text-zinc-500 shrink-0" />
+                                                )}
+                                                <span className="text-djzinc-500 text-[11px] w-5 text-right">{t.position}</span>
+                                                {canMove && (
+                                                    <div className="flex items-center gap-0.5">
+                                                        <button
+                                                            type="button"
+                                                            disabled={idx - 1 <= lockedUntilIndex}
+                                                            onClick={() => handleReorderSessionTrack(idx, idx - 1)}
+                                                            className="px-1 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25"
+                                                            title="Subir un puesto"
+                                                            aria-label={`Subir pista ${t.position}`}
+                                                        >
+                                                            ↑
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            disabled={idx + 1 >= sessionPlan.tracks.length}
+                                                            onClick={() => handleReorderSessionTrack(idx, idx + 1)}
+                                                            className="px-1 py-0.5 rounded bg-djzinc-900 border border-djzinc-750 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25"
+                                                            title="Bajar un puesto"
+                                                            aria-label={`Bajar pista ${t.position}`}
+                                                        >
+                                                            ↓
+                                                        </button>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </td>
 
-                                    <button
-                                        type="button"
-                                        disabled={!deckSnapshot?.isPlaying || deckSnapshot?.isTransitioning || !deckSnapshot?.nextTrack}
-                                        onClick={handleNextTransition}
-                                        className="bw-btn bw-btn-ghost h-10 px-3.5 text-xs border border-white/15 disabled:opacity-40"
-                                    >
-                                        <Icons.Shuffle size={14} />
-                                        <span>Mezclar Siguiente Ahora</span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        disabled={!deckSnapshot?.isPlaying && !deckSnapshot?.isPaused}
-                                        onClick={handleStop}
-                                        className="bw-btn bw-btn-ghost h-10 px-3 text-xs border border-white/15 disabled:opacity-40"
-                                    >
-                                        <Icons.Stop size={14} />
-                                        <span>Detener</span>
-                                    </button>
-                                </div>
-
-                                <div className="flex flex-wrap items-center gap-4">
-                                    {deckSnapshot?.countdownSec !== null && deckSnapshot?.countdownSec !== undefined && (
-                                        <div className="px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs">
-                                            {deckSnapshot.isTransitioning ? (
-                                                <span className="text-amber-300 font-bold">
-                                                    TRANSICIÓN EN CURSO ({deckSnapshot.eqSwapped ? 'EQ SWAP OK' : 'BLEND'})
-                                                </span>
-                                            ) : (
-                                                <span className="text-zinc-300">
-                                                    Próxima mezcla en <strong className="text-cyan-300">{formatTimeSec(deckSnapshot.countdownSec)}</strong>
-                                                </span>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    <label className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-                                        <Icons.Volume size={14} />
-                                        <input
-                                            type="range"
-                                            min="0"
-                                            max="1"
-                                            step="0.02"
-                                            value={deckSnapshot?.masterVolume ?? 0.9}
-                                            onChange={(e) => engineRef.current?.setMasterVolume(parseFloat(e.target.value))}
-                                            className="w-24"
-                                        />
-                                    </label>
-                                </div>
-                            </div>
-
-                            {deckSnapshot?.lastError && (
-                                <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200">
-                                    {deckSnapshot.lastError}
-                                </div>
-                            )}
-
-                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-                                <DeckCard deckId="A" deckState={deckSnapshot?.decks?.A} isPlaying={deckSnapshot?.isPlaying} />
-                                <DeckCard deckId="B" deckState={deckSnapshot?.decks?.B} isPlaying={deckSnapshot?.isPlaying} />
-                            </div>
-
-                            {/* Crossfader visual */}
-                            <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]">
-                                <span className="text-cyan-400 font-bold">A</span>
-                                <div className="relative flex-1 h-2 rounded-full bg-zinc-800">
-                                    <div
-                                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75"
-                                        style={{ left: `${Math.round((deckSnapshot?.crossfader ?? 0) * 100)}%` }}
-                                    />
-                                </div>
-                                <span className="text-cyan-400 font-bold">B</span>
-                            </div>
-                        </section>
-
-                        {/* ESCALETA DE CUES Y TRANSICIONES (DRAG & DROP EN VIVO) */}
-                        <section className="rounded-2xl bg-[#101014] border border-white/10 overflow-hidden">
-                            <div className="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="text-sm font-semibold text-white">
-                                        Escaleta de Mezcla — {sessionPlan.genre_label} ({sessionPlan.returned_count} pistas)
-                                    </h3>
-                                    <span className="px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300">
-                                        Arrastra o usa ↑↓ para reordenar en vivo
-                                    </span>
-                                </div>
-                                <span className="text-xs font-mono text-zinc-400">
-                                    {sessionPlan.master_bpm_is_default ? 'Master BPM por defecto del género' : 'Master BPM sincronizado'}
-                                </span>
-                            </div>
-
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left border-collapse text-xs">
-                                    <thead className="bg-[#09090b] border-b border-white/10 font-mono text-[11px] uppercase">
-                                        <tr>
-                                            <th className="py-2.5 px-2.5 w-20">Orden</th>
-                                            <th className="py-2.5 px-3">Pista</th>
-                                            <th className="py-2.5 px-3">BPM / Stretch</th>
-                                            <th className="py-2.5 px-3">Key / Armonía</th>
-                                            <th className="py-2.5 px-3">Cue In</th>
-                                            <th className="py-2.5 px-3">Mix Start</th>
-                                            <th className="py-2.5 px-3">EQ Swap</th>
-                                            <th className="py-2.5 px-3">Cue Out</th>
-                                            <th className="py-2.5 px-3">Perfil DSP</th>
-                                            <th className="py-2.5 px-3 text-right">Cabina</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-white/5">
-                                        {sessionPlan.tracks.map((t, idx) => {
-                                            const isLive = Boolean(deckSnapshot?.isSessionLive);
-                                            const isCurrent = isLive && deckSnapshot?.currentIndex === idx;
-                                            const isTransitionIncoming = isLive && deckSnapshot?.isTransitioning && deckSnapshot?.currentIndex + 1 === idx;
-                                            const isNext = isLive && !deckSnapshot?.isTransitioning && deckSnapshot?.currentIndex + 1 === idx;
-                                            const isPlayed = isLive && idx < (deckSnapshot?.currentIndex ?? 0);
-                                            const canMove = idx > lockedUntilIndex;
-                                            const isDragging = dragIndex === idx;
-                                            const isDragOver = dragOverIndex === idx && dragIndex !== null && dragIndex !== idx && canMove;
-                                            const harm = harmonicBadgeStyle(t.harmonic_to_next);
-
-                                            return (
-                                                <tr
-                                                    key={t.path}
-                                                    draggable={canMove}
-                                                    onDragStart={(e) => {
-                                                        if (!canMove) {
-                                                            e.preventDefault();
-                                                            return;
-                                                        }
-                                                        setDragIndex(idx);
-                                                        e.dataTransfer.effectAllowed = 'move';
-                                                        try { e.dataTransfer.setData('text/plain', String(idx)); } catch (_) {}
-                                                    }}
-                                                    onDragOver={(e) => {
-                                                        if (!canMove || dragIndex === null) return;
-                                                        e.preventDefault();
-                                                        e.dataTransfer.dropEffect = 'move';
-                                                        if (dragOverIndex !== idx) setDragOverIndex(idx);
-                                                    }}
-                                                    onDrop={(e) => {
-                                                        e.preventDefault();
-                                                        if (canMove && dragIndex !== null && dragIndex !== idx) {
-                                                            handleReorderSessionTrack(dragIndex, idx);
-                                                        }
-                                                        setDragIndex(null);
-                                                        setDragOverIndex(null);
-                                                    }}
-                                                    onDragEnd={() => {
-                                                        setDragIndex(null);
-                                                        setDragOverIndex(null);
-                                                    }}
-                                                    className={`${isCurrent ? 'bg-cyan-500/10' : (isTransitionIncoming || isNext ? 'bg-amber-500/5' : '')} ${isPlayed ? 'opacity-50' : ''} ${isDragging ? 'opacity-40 bg-cyan-950/40' : ''} ${isDragOver ? 'border-t-2 border-cyan-400 bg-cyan-500/15' : ''}`}
-                                                >
-                                                    <td className="py-2.5 px-2.5 font-mono font-bold text-zinc-300 whitespace-nowrap">
-                                                        <div className="flex items-center gap-1.5">
-                                                            {canMove ? (
-                                                                <span
-                                                                    className="cursor-grab active:cursor-grabbing text-zinc-500 hover:text-cyan-300 select-none px-0.5"
-                                                                    title="Arrastra para reordenar"
-                                                                >
-                                                                    ⋮⋮
-                                                                </span>
-                                                            ) : (
-                                                                <Icons.Lock size={12} className="text-zinc-500 shrink-0" />
-                                                            )}
-                                                            <span>{t.position}</span>
-                                                            {canMove && (
-                                                                <div className="flex items-center gap-0.5 ml-0.5">
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={idx - 1 <= lockedUntilIndex}
-                                                                        onClick={() => handleReorderSessionTrack(idx, idx - 1)}
-                                                                        className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25"
-                                                                        title="Subir un puesto"
-                                                                        aria-label={`Subir pista ${t.position}`}
-                                                                    >
-                                                                        ↑
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        disabled={idx + 1 >= sessionPlan.tracks.length}
-                                                                        onClick={() => handleReorderSessionTrack(idx, idx + 1)}
-                                                                        className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25"
-                                                                        title="Bajar un puesto"
-                                                                        aria-label={`Bajar pista ${t.position}`}
-                                                                    >
-                                                                        ↓
-                                                                    </button>
-                                                                </div>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    <td className="py-2.5 px-3 max-w-[260px]">
-                                                        <div className="flex items-center gap-1.5">
-                                                            {isCurrent && (
-                                                                <span className="px-1.5 py-0.2 rounded bg-cyan-500 text-black font-mono text-[9px] font-bold shrink-0">
-                                                                    AL AIRE
-                                                                </span>
-                                                            )}
-                                                            {isTransitionIncoming && (
-                                                                <span className="px-1.5 py-0.2 rounded bg-amber-400 text-black font-mono text-[9px] font-bold shrink-0">
-                                                                    ENTRANDO
-                                                                </span>
-                                                            )}
-                                                            {isNext && (
-                                                                <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[9px] font-bold shrink-0">
-                                                                    SIGUIENTE
-                                                                </span>
-                                                            )}
-                                                            {isPlayed && (
-                                                                <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 font-mono text-[9px] shrink-0">
-                                                                    YA SONÓ
-                                                                </span>
-                                                            )}
-                                                            <span className="font-medium text-white truncate">{t.name}</span>
-                                                        </div>
-                                                        <div className="text-[11px] text-zinc-500 truncate">
-                                                            {t.artist || t.path}
-                                                            {t.genre ? ` · ${t.genre}` : ''}
-                                                        </div>
-                                                    </td>
-                                                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">
-                                                        <span className="text-zinc-300">{t.genre_bpm ?? '--'}</span>
-                                                        <span className="text-zinc-500"> → </span>
-                                                        <span className="text-cyan-300 font-semibold">{t.synced_bpm}</span>
-                                                        {t.tempo_adjust_pct !== null && t.tempo_adjust_pct !== undefined && (
-                                                            <span className="ml-1.5 text-[10px] text-zinc-400">
-                                                                ({t.tempo_adjust_pct >= 0 ? '+' : ''}{t.tempo_adjust_pct}%)
+                                        <td className="py-2 px-3 max-w-[260px]">
+                                            <div className="flex items-center gap-3">
+                                                <img
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    src={coverUrl}
+                                                    alt="cover"
+                                                    className="w-9 h-9 rounded bg-djzinc-800 object-cover shrink-0 border border-djzinc-700 shadow-sm"
+                                                    onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }}
+                                                />
+                                                <div className="flex flex-col min-w-0 text-left">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        {isCurrent && (
+                                                            <span className="px-1.5 py-0.2 rounded bg-cyan-500 text-black font-mono text-[9px] font-bold shrink-0">
+                                                                AL AIRE
                                                             </span>
                                                         )}
-                                                    </td>
-                                                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">
-                                                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white mr-1.5">
-                                                            {t.camelot || '--'}
+                                                        {isTransitionIncoming && (
+                                                            <span className="px-1.5 py-0.2 rounded bg-amber-400 text-black font-mono text-[9px] font-bold shrink-0">
+                                                                ENTRANDO
+                                                            </span>
+                                                        )}
+                                                        {isNext && (
+                                                            <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[9px] font-bold shrink-0">
+                                                                SIGUIENTE
+                                                            </span>
+                                                        )}
+                                                        {isPlayed && (
+                                                            <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 font-mono text-[9px] shrink-0">
+                                                                YA SONÓ
+                                                            </span>
+                                                        )}
+                                                        <span className="font-semibold text-djcyan-400 text-xs truncate" title={t.name}>
+                                                            {t.name}
                                                         </span>
-                                                        {t.harmonic_to_next !== null && (
-                                                            <span className={`px-1.5 py-0.5 rounded border text-[10px] ${harm.cls}`}>
-                                                                {harm.text}
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td className="py-2.5 px-3 font-mono text-emerald-300">{formatTimeSec(t.cue_in_sec)}</td>
-                                                    <td className="py-2.5 px-3 font-mono text-amber-300">{formatTimeSec(t.transition_start_sec)}</td>
-                                                    <td className="py-2.5 px-3 font-mono text-zinc-300">
-                                                        {t.eq_low_swap_sec !== null ? formatTimeSec(t.eq_low_swap_sec) : '—'}
-                                                    </td>
-                                                    <td className="py-2.5 px-3 font-mono text-zinc-300">{formatTimeSec(t.cue_out_sec)}</td>
-                                                    <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
-                                                        {t.filter_type} · {t.crossfade_curve}
-                                                    </td>
-                                                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                                                        <div className="inline-flex items-center gap-1.5">
-                                                            {isLive && canMove && idx > lockedUntilIndex + 1 && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => handleReorderSessionTrack(idx, lockedUntilIndex + 1)}
-                                                                    className="px-2 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500 hover:text-black border border-amber-500/40 text-[11px] font-mono font-semibold text-amber-300 transition-colors"
-                                                                    title="Colocar justo después de la pista actual"
-                                                                >
-                                                                    Siguiente
-                                                                </button>
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => handleJumpTrack(idx)}
-                                                                className="px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-cyan-500 hover:text-black border border-white/15 text-[11px] font-mono font-semibold text-white transition-colors"
-                                                            >
-                                                                Pinchar
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
+                                                    </div>
+                                                    <span className="text-[10px] text-gray-500 font-mono truncate" title={t.path}>
+                                                        {t.path.split(/[\\/]/).pop()}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </td>
+
+                                        <td className="py-2 px-2.5 text-gray-300 truncate max-w-[140px]" title={t.artist || ''}>
+                                            {t.artist || '--'}
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center">
+                                            <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[100px] inline-block shadow-sm">
+                                                {t.genre || t.subgenre || '--'}
+                                            </span>
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center font-mono whitespace-nowrap">
+                                            <div className="flex flex-col items-center">
+                                                <span className="ws-bpm text-[13px]">{t.synced_bpm}</span>
+                                                <span className="text-[9.5px] text-zinc-400">
+                                                    {t.genre_bpm ?? '--'}
+                                                    {t.tempo_adjust_pct !== null && t.tempo_adjust_pct !== undefined
+                                                        ? ` (${t.tempo_adjust_pct >= 0 ? '+' : ''}${t.tempo_adjust_pct}%)`
+                                                        : ''}
+                                                </span>
+                                            </div>
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center font-mono whitespace-nowrap" title={getHarmonicKeyDisplay(t.camelot)}>
+                                            <div className="flex flex-col items-center gap-1">
+                                                <CamelotKeyBadge value={t.camelot} />
+                                                {t.harmonic_to_next !== null && (
+                                                    <span className={`px-1.5 py-0.2 rounded border text-[9.5px] ${harm.cls}`}>
+                                                        {harm.text}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center">
+                                            <EnergyBar value={t.energy} compact />
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center">
+                                            <DanceBar value={t.danceability} compact />
+                                        </td>
+
+                                        <td className="py-2 px-2.5 text-center font-mono whitespace-nowrap">
+                                            <div className="flex flex-col items-center text-[10.5px]">
+                                                <div>
+                                                    <span className="text-emerald-300">{formatTimeSec(t.cue_in_sec)}</span>
+                                                    <span className="text-zinc-600"> → </span>
+                                                    <span className="text-amber-300">{formatTimeSec(t.transition_start_sec)}</span>
+                                                    <span className="text-zinc-600"> → </span>
+                                                    <span className="text-zinc-300">{formatTimeSec(t.cue_out_sec)}</span>
+                                                </div>
+                                                <span className="text-[9.5px] text-zinc-500">
+                                                    {t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} · ` : ''}
+                                                    {t.filter_type} · {t.crossfade_curve}
+                                                </span>
+                                            </div>
+                                        </td>
+
+                                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                                            <div className="inline-flex items-center gap-1.5">
+                                                {isLive && canMove && idx > lockedUntilIndex + 1 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleReorderSessionTrack(idx, lockedUntilIndex + 1)}
+                                                        className="px-2 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500 hover:text-black border border-amber-500/40 text-[11px] font-mono font-semibold text-amber-300 transition-colors"
+                                                        title="Colocar justo después de la pista actual"
+                                                    >
+                                                        Siguiente
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleJumpTrack(idx)}
+                                                    className="px-2.5 py-1 rounded-md bg-djzinc-900 hover:bg-cyan-500 hover:text-black border border-djzinc-750 text-[11px] font-mono font-semibold text-white transition-colors"
+                                                >
+                                                    Pinchar
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        );
+    };
+
+    return (
+        <div className="flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin">
+            {/* CABECERA DE CABINA AUTODJ */}
+            <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
+                        <Icons.Disc size={19} />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight truncate">
+                                AutoDJ Quirúrgico
+                            </h2>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot?.phase)}`}>
+                                {deckSnapshot?.phase || 'IDLE'}
+                            </span>
+                        </div>
+                        <p className="text-xs text-zinc-400 truncate">
+                            Sincronía BPM, fraseo estructurado por género, relevo de graves y ordenación Camelot.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {sessionPlan && (
+                        <>
+                            <div className="px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300">
+                                MASTER {sessionPlan.master_bpm} BPM
                             </div>
-                        </section>
-                    </>
-                )}
+                            <div className="px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300">
+                                {sessionPlan.returned_count} pistas · {formatTimeSec(sessionPlan.total_est_sec)}
+                            </div>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <div className="flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto">
+                {/* UNA VEZ COMIENZA/EXISTE SESIÓN: DECKS ENCIMA DE ORIGEN Y GÉNERO */}
+                {renderDecksSection()}
+                {renderSetupSection()}
+                {renderEscaletaSection()}
             </div>
 
             {/* MODAL EXPLORADOR DE CARPETA LOCAL */}

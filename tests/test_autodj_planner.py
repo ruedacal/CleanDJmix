@@ -326,15 +326,21 @@ def test_normalize_record_extracts_and_cleans_genre_tags():
         "duration": "4:00",
         "genre": "Tech House",
         "subgenre": "Minimal Tech House",
+        "e": 78,
+        "dance": 91,
+        "cover": "/cover?path=/m/tech.flac",
     })
     t2 = normalize_record({
         "path": "/m/unk.flac",
         "duration": "4:00",
         "genre": "Desconocido",
         "subgenre": "--",
+        "energy": 0.72,
     })
     assert t1 is not None and t1.genre == "Tech House" and t1.subgenre == "Minimal Tech House"
+    assert t1.energy == 78 and t1.danceability == 91 and t1.cover == "/cover?path=/m/tech.flac"
     assert t2 is not None and t2.genre is None and t2.subgenre is None
+    assert t2.energy == 72 and t2.danceability is None
 
 
 def test_filter_tracks_by_genre_matches_precisely_without_cross_bleed():

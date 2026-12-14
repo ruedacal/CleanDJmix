@@ -21,6 +21,9 @@ class SessionTrack(BaseModel):
     camelot: str | None = Field(default=None, max_length=3)
     genre: str | None = Field(default=None, max_length=120)
     subgenre: str | None = Field(default=None, max_length=120)
+    energy: int | None = Field(default=None, ge=0, le=100)
+    danceability: int | None = Field(default=None, ge=0, le=100)
+    cover: str | None = Field(default=None, max_length=1200)
 
 
 class TrackCuePlan(SessionTrack):

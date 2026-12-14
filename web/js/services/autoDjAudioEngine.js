@@ -309,6 +309,8 @@ export class AutoDjAudioEngine {
 
     stop() {
         this._stopDecksOnly();
+        this.decks.A.loadedIndex = -1;
+        this.decks.B.loadedIndex = -1;
         this.isPlaying = false;
         this.isPaused = false;
         this._emit();
@@ -582,6 +584,17 @@ export class AutoDjAudioEngine {
             ? -1
             : (this.transitionState ? this.currentIndex + 1 : this.currentIndex);
 
+        const deckATrack = this.tracks[this.decks.A.loadedIndex] || (!isSessionLive ? (this.tracks[0] || null) : null);
+        const deckBTrack = this.tracks[this.decks.B.loadedIndex] || (!isSessionLive ? (this.tracks[1] || null) : null);
+        const deckASpinning = Boolean(
+            this.isPlaying &&
+            (this.activeDeckId === 'A' || (this.transitionState && (this.transitionState.outDeckId === 'A' || this.transitionState.inDeckId === 'A')))
+        );
+        const deckBSpinning = Boolean(
+            this.isPlaying &&
+            (this.activeDeckId === 'B' || (this.transitionState && (this.transitionState.outDeckId === 'B' || this.transitionState.inDeckId === 'B')))
+        );
+
         return {
             isPlaying: this.isPlaying,
             isPaused: this.isPaused,
@@ -601,20 +614,22 @@ export class AutoDjAudioEngine {
             lastError: this.lastError,
             decks: {
                 A: {
-                    track: this.tracks[this.decks.A.loadedIndex] || null,
+                    track: deckATrack,
                     currentTime: this.decks.A.audio.currentTime || 0,
-                    duration: Number.isFinite(this.decks.A.audio.duration) ? this.decks.A.audio.duration : (this.tracks[this.decks.A.loadedIndex]?.duration_sec || 0),
+                    duration: Number.isFinite(this.decks.A.audio.duration) ? this.decks.A.audio.duration : (deckATrack?.duration_sec || 0),
                     gain: this.decks.A.gainValue,
                     lowDb: this.decks.A.lowGainDb,
                     isActive: this.activeDeckId === 'A',
+                    isSpinning: deckASpinning,
                 },
                 B: {
-                    track: this.tracks[this.decks.B.loadedIndex] || null,
+                    track: deckBTrack,
                     currentTime: this.decks.B.audio.currentTime || 0,
-                    duration: Number.isFinite(this.decks.B.audio.duration) ? this.decks.B.audio.duration : (this.tracks[this.decks.B.loadedIndex]?.duration_sec || 0),
+                    duration: Number.isFinite(this.decks.B.audio.duration) ? this.decks.B.audio.duration : (deckBTrack?.duration_sec || 0),
                     gain: this.decks.B.gainValue,
                     lowDb: this.decks.B.lowGainDb,
                     isActive: this.activeDeckId === 'B',
+                    isSpinning: deckBSpinning,
                 },
             },
         };
