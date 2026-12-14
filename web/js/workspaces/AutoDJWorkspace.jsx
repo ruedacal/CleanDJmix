@@ -1,0 +1,1216 @@
+import { ShellIcons as Icons } from '../shell/icons.jsx';
+import { AutoDjAudioEngine } from '../services/autoDjAudioEngine.js';
+
+const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+function formatTimeSec(sec) {
+    if (sec === null || sec === undefined || !Number.isFinite(sec) || sec < 0) return '0:00';
+    const whole = Math.floor(sec);
+    const h = Math.floor(whole / 3600);
+    const m = Math.floor((whole % 3600) / 60);
+    const s = whole % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function getRecordPath(rec) {
+    if (!rec || typeof rec !== 'object') return '';
+    for (const k of ['path', 'file_path', 'f', 'filename']) {
+        const v = rec[k];
+        if (typeof v === 'string' && v.trim() && v.trim() !== '--') return v.trim();
+    }
+    return '';
+}
+
+function parseRecordDurationSec(rec) {
+    if (!rec || typeof rec !== 'object') return 0;
+    const raw = rec.duration_sec !== undefined && rec.duration_sec !== null ? rec.duration_sec : rec.duration;
+    if (raw === null || raw === undefined || raw === '' || raw === '--') return 0;
+    if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 && raw <= 36000 ? raw : 0;
+    const m = String(raw).trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+    if (!m) return 0;
+    const h = m[1] !== undefined ? parseInt(m[1], 10) : 0;
+    const min = parseInt(m[2], 10);
+    const sec = parseInt(m[3], 10);
+    if (sec >= 60 || (m[1] !== undefined && min >= 60)) return 0;
+    const total = h * 3600 + min * 60 + sec;
+    return total > 0 && total <= 36000 ? total : 0;
+}
+
+function getRecordTitle(rec) {
+    if (!rec) return 'Sin título';
+    for (const k of ['title', 't', 'name']) {
+        const v = rec[k];
+        if (typeof v === 'string' && v.trim() && v.trim() !== '--') return v.trim();
+    }
+    const p = getRecordPath(rec);
+    if (!p) return 'Sin título';
+    const base = p.split(/[\\/]/).pop() || p;
+    return base.replace(/\.[^.]+$/, '').trim() || 'Sin título';
+}
+
+function getRecordArtist(rec) {
+    if (!rec) return '';
+    for (const k of ['artist', 'a']) {
+        const v = rec[k];
+        if (typeof v === 'string' && v.trim() && v.trim() !== '--') return v.trim();
+    }
+    return '';
+}
+
+function getRecordBpm(rec) {
+    if (!rec) return null;
+    for (const k of ['bpm', 'b']) {
+        const v = rec[k];
+        if (v === null || v === undefined || v === '' || v === '--') continue;
+        const n = parseFloat(String(v).replace(',', '.'));
+        if (Number.isFinite(n) && n > 40 && n <= 240) return Math.round(n * 100) / 100;
+    }
+    return null;
+}
+
+function getRecordKey(rec) {
+    if (!rec) return null;
+    for (const k of ['initialkey', 'camelot', 'key', 'k']) {
+        const v = rec[k];
+        if (typeof v === 'string') {
+            const clean = v.trim().toUpperCase();
+            if (/^(?:[1-9]|1[0-2])[AB]$/.test(clean)) return clean;
+        }
+    }
+    return null;
+}
+
+function flattenFolderTree(folders, prefix = '') {
+    const out = [];
+    if (!Array.isArray(folders)) return out;
+    for (const f of folders) {
+        if (!f || typeof f !== 'object') continue;
+        const label = prefix ? `${prefix} / ${f.name || 'Carpeta'}` : (f.name || 'Carpeta');
+        out.push({ id: f.id, label, tracks: Array.isArray(f.tracks) ? f.tracks : [] });
+        if (Array.isArray(f.subfolders) && f.subfolders.length > 0) {
+            out.push(...flattenFolderTree(f.subfolders, label));
+        }
+        if (Array.isArray(f.children) && f.children.length > 0) {
+            out.push(...flattenFolderTree(f.children, label));
+        }
+    }
+    return out;
+}
+
+function collectLibraryRecords(lib, folderId) {
+    if (!lib) return [];
+    if (folderId && folderId !== '__ALL__') {
+        const flat = flattenFolderTree(lib.folders || []);
+        const found = flat.find((f) => f.id === folderId);
+        return found ? found.tracks : [];
+    }
+    const combined = [...(lib.tracks || [])];
+    for (const f of flattenFolderTree(lib.folders || [])) {
+        combined.push(...f.tracks);
+    }
+    return combined;
+}
+
+function dedupeRecordsByPath(records) {
+    const seen = new Set();
+    const unique = [];
+    let invalidCount = 0;
+    for (const rec of records || []) {
+        const path = getRecordPath(rec);
+        if (!path) {
+            invalidCount += 1;
+            continue;
+        }
+        if (seen.has(path)) continue;
+        seen.add(path);
+        const dur = parseRecordDurationSec(rec);
+        const valid = dur > 0;
+        if (!valid) invalidCount += 1;
+        unique.push({
+            raw: rec,
+            path,
+            title: getRecordTitle(rec),
+            artist: getRecordArtist(rec),
+            bpm: getRecordBpm(rec),
+            camelot: getRecordKey(rec),
+            durationSec: dur,
+            valid,
+        });
+    }
+    return { items: unique, invalidCount };
+}
+
+function harmonicBadgeStyle(score) {
+    if (score === null || score === undefined) {
+        return { text: 'N/D', cls: 'bg-zinc-900 text-zinc-400 border-zinc-700' };
+    }
+    if (score >= 0.95) {
+        return { text: `${Math.round(score * 100)}% Exacta`, cls: 'bg-emerald-950/90 text-emerald-300 border-emerald-600/70' };
+    }
+    if (score >= 0.85) {
+        return { text: `${Math.round(score * 100)}% Armónica`, cls: 'bg-cyan-950/90 text-cyan-300 border-cyan-600/70' };
+    }
+    if (score >= 0.65) {
+        return { text: `${Math.round(score * 100)}% Neutro`, cls: 'bg-amber-950/90 text-amber-300 border-amber-600/70' };
+    }
+    return { text: `${Math.round(score * 100)}% Choque`, cls: 'bg-rose-950/90 text-rose-300 border-rose-600/70' };
+}
+
+const DeckCard = ({ deckId, deckState, isPlaying }) => {
+    const track = deckState?.track;
+    const isActive = Boolean(deckState?.isActive);
+    const currentTime = deckState?.currentTime || 0;
+    const duration = Math.max(1, deckState?.duration || track?.duration_sec || 1);
+    const pct = Math.max(0, Math.min(100, (currentTime / duration) * 100));
+    const cueInPct = track ? Math.min(100, ((track.cue_in_sec || 0) / duration) * 100) : 0;
+    const transStartPct = track ? Math.min(100, ((track.transition_start_sec || 0) / duration) * 100) : 0;
+    const cueOutPct = track ? Math.min(100, ((track.cue_out_sec || duration) / duration) * 100) : 100;
+
+    return (
+        <div className={`rounded-xl border p-3.5 transition-all ${isActive ? 'bg-[#0e141a] border-cyan-500/60 shadow-[0_0_24px_rgba(34,211,238,0.12)]' : 'bg-[#101014] border-white/10'}`}>
+            <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? 'bg-cyan-500 text-black' : 'bg-zinc-800 text-zinc-300'}`}>
+                        DECK {deckId}
+                    </span>
+                    <span className="font-mono text-[11px] text-zinc-400">
+                        {isActive ? (isPlaying ? 'AL AIRE' : 'CARGADO') : (track ? 'EN CUE' : 'VACÍO')}
+                    </span>
+                </div>
+                <div className="flex items-center gap-2 font-mono text-[11px]">
+                    <span className="px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-zinc-300">
+                        GAIN {Math.round((deckState?.gain || 0) * 100)}%
+                    </span>
+                    <span className={`px-1.5 py-0.5 rounded border ${Math.round(deckState?.lowDb || 0) < -5 ? 'bg-amber-950/70 border-amber-500/50 text-amber-300' : 'bg-black/50 border-white/10 text-zinc-400'}`}>
+                        LOW {Math.round(deckState?.lowDb || 0)}dB
+                    </span>
+                </div>
+            </div>
+
+            {track ? (
+                <>
+                    <div className="min-w-0 mb-2">
+                        <div className="text-sm font-semibold text-white truncate">{track.name}</div>
+                        <div className="text-xs text-zinc-400 truncate">{track.artist || 'Artista desconocido'}</div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono mb-2.5">
+                        <span className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
+                            {track.synced_bpm} BPM
+                            {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
+                                ? ` (${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%)`
+                                : ' (sin stretch)'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-200">
+                            KEY {track.camelot || '--'}
+                        </span>
+                        <span className="ml-auto text-zinc-300">
+                            {formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}
+                        </span>
+                    </div>
+
+                    <div className="relative h-2.5 w-full rounded-full bg-zinc-900 border border-white/10 overflow-hidden">
+                        <div
+                            className="absolute inset-y-0 bg-amber-500/25"
+                            style={{ left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` }}
+                            title="Zona de mezcla"
+                        />
+                        <div
+                            className={`h-full transition-all duration-75 ${isActive ? 'bg-cyan-400' : 'bg-zinc-500'}`}
+                            style={{ width: `${pct}%` }}
+                        />
+                        <div className="absolute inset-y-0 w-0.5 bg-emerald-400" style={{ left: `${cueInPct}%` }} title={`Cue In: ${formatTimeSec(track.cue_in_sec)}`} />
+                        <div className="absolute inset-y-0 w-0.5 bg-amber-400" style={{ left: `${transStartPct}%` }} title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`} />
+                    </div>
+                </>
+            ) : (
+                <div className="py-5 text-center text-xs text-zinc-500 font-mono">
+                    Esperando pista...
+                </div>
+            )}
+        </div>
+    );
+};
+
+export const AutoDJWorkspace = ({
+    customLibraries = [],
+    activeCustomLibId = '',
+    auditTracks = [],
+    currentFolder = '',
+    lang = 'es',
+}) => {
+    const [remoteLibraries, setRemoteLibraries] = useState(null);
+    const libraries = useMemo(() => {
+        if (Array.isArray(remoteLibraries) && remoteLibraries.length > 0) return remoteLibraries;
+        return Array.isArray(customLibraries) ? customLibraries : [];
+    }, [remoteLibraries, customLibraries]);
+
+    const [sourceType, setSourceType] = useState('collection'); // 'collection' | 'folder' | 'audit'
+    const [selectedLibId, setSelectedLibId] = useState(() => activeCustomLibId || '__ALL_LIBS__');
+    const [selectedFolderId, setSelectedFolderId] = useState('__ALL__');
+    const [selectionMode, setSelectionMode] = useState('all'); // 'all' | 'manual'
+    const [selectedPaths, setSelectedPaths] = useState(() => new Set());
+    const [trackSearch, setTrackSearch] = useState('');
+
+    // Carpeta local
+    const [folderPathInput, setFolderPathInput] = useState(currentFolder || '');
+    const [folderRecords, setFolderRecords] = useState([]);
+    const [folderLoading, setFolderLoading] = useState(false);
+    const [folderStatusMsg, setFolderStatusMsg] = useState('');
+    const [fsBrowserOpen, setFsBrowserOpen] = useState(false);
+    const [fsCurrentPath, setFsCurrentPath] = useState('');
+    const [fsParentPath, setFsParentPath] = useState('');
+    const [fsFolders, setFsFolders] = useState([]);
+    const [fsLoading, setFsLoading] = useState(false);
+
+    // Géneros y parámetros de mezcla
+    const [genres, setGenres] = useState([]);
+    const [selectedGenre, setSelectedGenre] = useState('techno');
+    const [targetCount, setTargetCount] = useState(25);
+    const [masterBpmOverride, setMasterBpmOverride] = useState('');
+    const [reorderHarmonic, setReorderHarmonic] = useState(true);
+
+    // Plan de sesión y estado HTTP
+    const [planning, setPlanning] = useState(false);
+    const [planError, setPlanError] = useState('');
+    const [sessionPlan, setSessionPlan] = useState(null);
+
+    // Motor de mezcla Dual-Deck WebAudio
+    const engineRef = useRef(null);
+    const [deckSnapshot, setDeckSnapshot] = useState(null);
+
+    useEffect(() => {
+        const engine = new AutoDjAudioEngine((snap) => setDeckSnapshot(snap));
+        engineRef.current = engine;
+        setDeckSnapshot(engine.getSnapshot());
+        return () => {
+            engine.destroy();
+            engineRef.current = null;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (activeCustomLibId && selectedLibId === '__ALL_LIBS__') {
+            setSelectedLibId(activeCustomLibId);
+        }
+    }, [activeCustomLibId]);
+
+    useEffect(() => {
+        let active = true;
+        fetch('/api/autodj/genres')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((data) => {
+                if (!active || !data) return;
+                const list = Array.isArray(data.all_genres) && data.all_genres.length > 0
+                    ? data.all_genres
+                    : (Array.isArray(data.genres) ? data.genres : []);
+                if (list.length > 0) {
+                    setGenres(list);
+                    if (!list.some((g) => g.value === selectedGenre)) {
+                        setSelectedGenre(list[0].value);
+                    }
+                }
+            })
+            .catch(() => {});
+        return () => { active = false; };
+    }, []);
+
+    const refreshCollectionsFromBackend = async () => {
+        try {
+            const r = await fetch('/api/biblioteca/cargar');
+            if (!r.ok) return;
+            const res = await r.json();
+            if (res?.status === 'success' && res?.data && Array.isArray(res.data.libraries)) {
+                setRemoteLibraries(res.data.libraries);
+            }
+        } catch (err) {
+            setPlanError(`No se pudo refrescar la colección: ${err?.message || err}`);
+        }
+    };
+
+    const currentLibrary = useMemo(() => {
+        if (selectedLibId === '__ALL_LIBS__') return null;
+        return libraries.find((l) => l.id === selectedLibId) || libraries[0] || null;
+    }, [libraries, selectedLibId]);
+
+    const folderOptions = useMemo(() => {
+        if (!currentLibrary) return [];
+        return flattenFolderTree(currentLibrary.folders || []);
+    }, [currentLibrary]);
+
+    useEffect(() => {
+        setSelectedFolderId('__ALL__');
+    }, [selectedLibId]);
+
+    const rawSourceRecords = useMemo(() => {
+        if (sourceType === 'folder') {
+            return folderRecords;
+        }
+        if (sourceType === 'audit') {
+            return Array.isArray(auditTracks) ? auditTracks : [];
+        }
+        if (selectedLibId === '__ALL_LIBS__') {
+            const all = [];
+            for (const lib of libraries) {
+                all.push(...collectLibraryRecords(lib, '__ALL__'));
+            }
+            return all;
+        }
+        return collectLibraryRecords(currentLibrary, selectedFolderId);
+    }, [sourceType, folderRecords, auditTracks, selectedLibId, libraries, currentLibrary, selectedFolderId]);
+
+    const { items: dedupedTracks, invalidCount } = useMemo(
+        () => dedupeRecordsByPath(rawSourceRecords),
+        [rawSourceRecords]
+    );
+
+    const validTracks = useMemo(() => dedupedTracks.filter((t) => t.valid), [dedupedTracks]);
+
+    // Al cambiar fuente o lista válida, preseleccionar todas las pistas válidas en modo manual
+    useEffect(() => {
+        setSelectedPaths(new Set(validTracks.map((t) => t.path)));
+    }, [sourceType, selectedLibId, selectedFolderId, folderRecords]);
+
+    const filteredTracks = useMemo(() => {
+        const q = trackSearch.trim().toLowerCase();
+        if (!q) return dedupedTracks;
+        return dedupedTracks.filter(
+            (t) =>
+                t.title.toLowerCase().includes(q) ||
+                t.artist.toLowerCase().includes(q) ||
+                t.path.toLowerCase().includes(q) ||
+                (t.camelot && t.camelot.toLowerCase().includes(q)) ||
+                (t.bpm && String(t.bpm).includes(q))
+        );
+    }, [dedupedTracks, trackSearch]);
+
+    const toggleTrackSelection = (path) => {
+        setSelectionMode('manual');
+        setSelectedPaths((prev) => {
+            const next = new Set(prev);
+            if (next.has(path)) next.delete(path);
+            else next.add(path);
+            return next;
+        });
+    };
+
+    const loadDirectoryFromBackend = async (pathStr) => {
+        const clean = String(pathStr || '').trim();
+        setFolderLoading(true);
+        setFolderStatusMsg('');
+        setPlanError('');
+        try {
+            const body = clean ? { path: clean } : {};
+            const r = await fetch('/api/load_directory', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+            if (!r.ok) {
+                throw new Error(`HTTP ${r.status}`);
+            }
+            const data = await r.json();
+            const tracks = Array.isArray(data?.tracks) ? data.tracks : (Array.isArray(data) ? data : []);
+            if (data?.status === 'error' && tracks.length === 0) {
+                setFolderStatusMsg(data.msg || 'No se pudo cargar esa carpeta en el backend local.');
+            } else {
+                setFolderRecords(tracks);
+                setFolderStatusMsg(`✓ ${tracks.length} pistas leídas desde carpeta local.`);
+            }
+        } catch (err) {
+            setFolderStatusMsg(`No se pudo leer la carpeta (${err?.message || err}). En web remota usa Colecciones.`);
+        } finally {
+            setFolderLoading(false);
+        }
+    };
+
+    const openFsBrowser = async (startPath = '') => {
+        setFsBrowserOpen(true);
+        setFsLoading(true);
+        try {
+            const target = startPath || folderPathInput || '';
+            const r = await fetch('/api/listar_subcarpetas?ruta=' + encodeURIComponent(target));
+            if (r.ok) {
+                const data = await r.json();
+                setFsCurrentPath(data.current || target);
+                setFsParentPath(data.parent || '');
+                setFsFolders(Array.isArray(data.folders) ? data.folders : []);
+            }
+        } catch (_) {
+            setFolderStatusMsg('Explorador de carpetas locales no disponible en servidor remoto.');
+        } finally {
+            setFsLoading(false);
+        }
+    };
+
+    const navigateFsBrowser = async (targetPath) => {
+        setFsLoading(true);
+        try {
+            const r = await fetch('/api/listar_subcarpetas?ruta=' + encodeURIComponent(targetPath || ''));
+            if (r.ok) {
+                const data = await r.json();
+                setFsCurrentPath(data.current || targetPath);
+                setFsParentPath(data.parent || '');
+                setFsFolders(Array.isArray(data.folders) ? data.folders : []);
+            }
+        } finally {
+            setFsLoading(false);
+        }
+    };
+
+    const activeGenreMeta = useMemo(
+        () => genres.find((g) => g.value === selectedGenre) || genres[0] || null,
+        [genres, selectedGenre]
+    );
+
+    const recordsToSubmit = useMemo(() => {
+        const base = selectionMode === 'manual'
+            ? validTracks.filter((t) => selectedPaths.has(t.path))
+            : validTracks;
+        return base.slice(0, 5000).map((t) => t.raw);
+    }, [selectionMode, validTracks, selectedPaths]);
+
+    const handleGenerateSession = async () => {
+        setPlanError('');
+        if (recordsToSubmit.length < 2) {
+            setPlanError('Selecciona al menos 2 pistas válidas (con ruta y duración) para planificar una sesión.');
+            return;
+        }
+        const count = Math.max(2, Math.min(100, parseInt(targetCount, 10) || 25));
+        let bpmOverride = null;
+        if (String(masterBpmOverride).trim() !== '') {
+            const parsed = parseFloat(String(masterBpmOverride).replace(',', '.'));
+            if (!Number.isFinite(parsed) || parsed <= 50 || parsed > 240) {
+                setPlanError('El Master BPM manual debe estar entre 51 y 240.');
+                return;
+            }
+            bpmOverride = parsed;
+        }
+
+        setPlanning(true);
+        try {
+            const r = await fetch('/api/autodj/session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    genre: selectedGenre,
+                    records: recordsToSubmit,
+                    target_track_count: count,
+                    master_bpm_override: bpmOverride,
+                    reorder_harmonic: reorderHarmonic,
+                }),
+            });
+            const body = await r.json().catch(() => ({}));
+            if (!r.ok || body?.status !== 'success' || !body?.data) {
+                throw new Error(body?.detail || body?.message || `Error HTTP ${r.status}`);
+            }
+            setSessionPlan(body.data);
+            if (engineRef.current) {
+                engineRef.current.loadSession(body.data.tracks || []);
+            }
+        } catch (err) {
+            setPlanError(err?.message || 'Error al generar el plan AutoDJ.');
+        } finally {
+            setPlanning(false);
+        }
+    };
+
+    const handlePlayOrToggle = () => {
+        const eng = engineRef.current;
+        if (!eng || !sessionPlan?.tracks?.length) return;
+        if (deckSnapshot?.isPlaying) {
+            eng.pause();
+        } else if (deckSnapshot?.isPaused) {
+            eng.resume();
+        } else {
+            eng.play(0);
+        }
+    };
+
+    const handleStop = () => {
+        engineRef.current?.stop();
+    };
+
+    const handleNextTransition = () => {
+        engineRef.current?.triggerNextTransition();
+    };
+
+    const handleJumpTrack = (index) => {
+        if (!engineRef.current || !sessionPlan?.tracks?.length) return;
+        engineRef.current.play(index);
+    };
+
+    const phaseBadgeClass = (phase) => {
+        if (phase === 'MEZCLA ACTIVA' || phase === 'EQ SWAP') return 'bg-amber-500/20 text-amber-300 border-amber-500/50';
+        if (phase === 'GROOVE' || phase === 'ENTRADA') return 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50';
+        if (phase === 'PAUSA') return 'bg-zinc-800 text-zinc-300 border-zinc-600';
+        return 'bg-zinc-900 text-zinc-400 border-white/10';
+    };
+
+    return (
+        <div className="flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin">
+            {/* CABECERA DE CABINA AUTODJ */}
+            <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0">
+                        <Icons.Disc size={19} />
+                    </div>
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                            <h2 className="text-base sm:text-lg font-bold text-white tracking-tight truncate">
+                                AutoDJ Quirúrgico
+                            </h2>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot?.phase)}`}>
+                                {deckSnapshot?.phase || 'IDLE'}
+                            </span>
+                        </div>
+                        <p className="text-xs text-zinc-400 truncate">
+                            Sincronía BPM, fraseo estructurado por género, relevo de graves y ordenación Camelot.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {sessionPlan && (
+                        <>
+                            <div className="px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300">
+                                MASTER {sessionPlan.master_bpm} BPM
+                            </div>
+                            <div className="px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300">
+                                {sessionPlan.returned_count} pistas · {formatTimeSec(sessionPlan.total_est_sec)}
+                            </div>
+                        </>
+                    )}
+                </div>
+            </div>
+
+            <div className="flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto">
+                {/* BLOQUE SUPERIOR: FUENTES + GÉNERO Y REGLAS */}
+                <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                    {/* PANEL IZQUIERDO: FUENTE DE COLECCIONES / TRACKS / CARPETA */}
+                    <section className="xl:col-span-6 rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <h3 className="text-sm font-semibold text-white">1. Origen y selección de pistas</h3>
+                                <p className="text-xs text-zinc-400">
+                                    Deduplicación automática por ruta. Elige una colección completa, un crate o tracks concretos.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={refreshCollectionsFromBackend}
+                                className="bw-btn bw-btn-ghost h-8 px-2.5 text-xs border border-white/10"
+                                title="Recargar colecciones desde backend"
+                            >
+                                <Icons.Refresh size={13} />
+                                <span>Sincronizar</span>
+                            </button>
+                        </div>
+
+                        {/* Tabs de origen */}
+                        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#09090b] border border-white/10">
+                            {[
+                                { id: 'collection', label: 'Colecciones' },
+                                { id: 'folder', label: 'Carpeta local' },
+                                { id: 'audit', label: `Auditoría (${auditTracks?.length || 0})` },
+                            ].map((tab) => (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setSourceType(tab.id)}
+                                    className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors ${sourceType === tab.id ? 'bg-cyan-500 text-black font-semibold' : 'text-zinc-400 hover:text-white'}`}
+                                >
+                                    {tab.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {sourceType === 'collection' && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <label className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Colección</span>
+                                    <select
+                                        value={selectedLibId}
+                                        onChange={(e) => setSelectedLibId(e.target.value)}
+                                        className="h-9 rounded-lg px-2.5 text-xs border border-white/15 bg-[#09090b] text-white"
+                                    >
+                                        <option value="__ALL_LIBS__">Todas las colecciones ({libraries.length})</option>
+                                        {libraries.map((lib) => (
+                                            <option key={lib.id} value={lib.id}>
+                                                {lib.name} ({(lib.tracks || []).length} pistas)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+
+                                <label className="flex flex-col gap-1">
+                                    <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Carpeta / Crate</span>
+                                    <select
+                                        value={selectedFolderId}
+                                        disabled={!currentLibrary || folderOptions.length === 0}
+                                        onChange={(e) => setSelectedFolderId(e.target.value)}
+                                        className="h-9 rounded-lg px-2.5 text-xs border border-white/15 bg-[#09090b] text-white disabled:opacity-50"
+                                    >
+                                        <option value="__ALL__">Toda la colección</option>
+                                        {folderOptions.map((f) => (
+                                            <option key={f.id} value={f.id}>
+                                                {f.label} ({f.tracks.length})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            </div>
+                        )}
+
+                        {sourceType === 'folder' && (
+                            <div className="flex flex-col gap-2">
+                                <div className="flex flex-wrap gap-2">
+                                    <input
+                                        type="text"
+                                        value={folderPathInput}
+                                        onChange={(e) => setFolderPathInput(e.target.value)}
+                                        placeholder="/Ruta/A/Tu/Musica (solo backend local)"
+                                        className="flex-1 min-w-[200px] h-9 rounded-lg px-3 text-xs border border-white/15 bg-[#09090b] text-white"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => openFsBrowser()}
+                                        className="bw-btn bw-btn-ghost h-9 px-3 text-xs border border-white/15"
+                                    >
+                                        <Icons.Folder size={14} />
+                                        <span>Explorar</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={folderLoading}
+                                        onClick={() => loadDirectoryFromBackend(folderPathInput)}
+                                        className="bw-btn h-9 px-3 text-xs bg-cyan-500 text-black font-semibold hover:bg-cyan-400"
+                                    >
+                                        {folderLoading ? 'Leyendo...' : 'Cargar carpeta'}
+                                    </button>
+                                </div>
+                                <p className="text-[11px] text-zinc-500">
+                                    Nota multiplataforma: las carpetas locales funcionan cuando el motor corre en tu equipo. En web remota usa Colecciones.
+                                </p>
+                                {folderStatusMsg && (
+                                    <div className="text-xs font-mono text-cyan-300 bg-cyan-950/30 border border-cyan-500/30 rounded-lg px-2.5 py-1.5">
+                                        {folderStatusMsg}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Resumen de pistas deduplicadas + selector modo */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-white/5">
+                            <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                                <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/30 text-emerald-300">
+                                    {validTracks.length} válidas
+                                </span>
+                                {invalidCount > 0 && (
+                                    <span className="px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-400" title="Registros sin duración o ruta válida">
+                                        {invalidCount} omitidas
+                                    </span>
+                                )}
+                                <span className="text-zinc-400">
+                                    Selección: <strong className="text-white">{recordsToSubmit.length}</strong>
+                                </span>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectionMode('all');
+                                        setSelectedPaths(new Set(validTracks.map((t) => t.path)));
+                                    }}
+                                    className={`px-2 py-1 rounded text-[11px] border ${selectionMode === 'all' ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' : 'bg-zinc-900 border-white/10 text-zinc-400'}`}
+                                >
+                                    Toda la selección
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectionMode('manual')}
+                                    className={`px-2 py-1 rounded text-[11px] border ${selectionMode === 'manual' ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300' : 'bg-zinc-900 border-white/10 text-zinc-400'}`}
+                                >
+                                    Elegir tracks
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Buscador y lista de tracks */}
+                        <div className="flex items-center gap-2">
+                            <div className="relative flex-1">
+                                <Icons.Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                                <input
+                                    type="search"
+                                    value={trackSearch}
+                                    onChange={(e) => setTrackSearch(e.target.value)}
+                                    placeholder="Buscar por título, artista, BPM o Camelot..."
+                                    className="w-full h-8 rounded-lg pl-8 pr-2.5 text-xs border border-white/10 bg-[#09090b] text-white"
+                                />
+                            </div>
+                            {selectionMode === 'manual' && (
+                                <>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedPaths(new Set(validTracks.map((t) => t.path)))}
+                                        className="px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white"
+                                    >
+                                        Todas
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedPaths(new Set())}
+                                        className="px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white"
+                                    >
+                                        Ninguna
+                                    </button>
+                                </>
+                            )}
+                        </div>
+
+                        <div className="h-56 overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] divide-y divide-white/5 bw-scroll-thin">
+                            {filteredTracks.length === 0 ? (
+                                <div className="h-full flex items-center justify-center text-xs text-zinc-500 p-4 text-center">
+                                    No hay pistas cargadas en esta fuente.
+                                </div>
+                            ) : (
+                                filteredTracks.slice(0, 300).map((t) => {
+                                    const checked = selectionMode === 'all' ? t.valid : selectedPaths.has(t.path);
+                                    return (
+                                        <div
+                                            key={t.path}
+                                            onClick={() => t.valid && toggleTrackSelection(t.path)}
+                                            className={`flex items-center gap-2.5 px-3 py-2 text-xs ${t.valid ? 'cursor-pointer hover:bg-white/[0.03]' : 'opacity-45 cursor-not-allowed'}`}
+                                        >
+                                            <input
+                                                type="checkbox"
+                                                checked={checked}
+                                                disabled={!t.valid}
+                                                onChange={() => {}}
+                                                className="h-3.5 w-3.5 shrink-0"
+                                            />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="text-zinc-100 font-medium truncate">{t.title}</div>
+                                                <div className="text-[11px] text-zinc-500 truncate">{t.artist || t.path}</div>
+                                            </div>
+                                            <span className="font-mono text-[11px] text-cyan-300 shrink-0">
+                                                {t.bpm ? `${t.bpm}` : '--'}
+                                            </span>
+                                            <span className="font-mono text-[11px] text-zinc-300 w-8 text-center shrink-0">
+                                                {t.camelot || '--'}
+                                            </span>
+                                            <span className="font-mono text-[11px] text-zinc-400 w-12 text-right shrink-0">
+                                                {t.valid ? formatTimeSec(t.durationSec) : '0:00'}
+                                            </span>
+                                        </div>
+                                    );
+                                })
+                            )}
+                            {filteredTracks.length > 300 && (
+                                <div className="px-3 py-2 text-[11px] font-mono text-zinc-500 text-center">
+                                    Mostrando 300 de {filteredTracks.length} pistas (todas se incluyen en la sesión).
+                                </div>
+                            )}
+                        </div>
+                    </section>
+
+                    {/* PANEL DERECHO: GÉNERO Y PARÁMETROS QUIRÚRGICOS */}
+                    <section className="xl:col-span-6 rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-3.5">
+                        <div>
+                            <h3 className="text-sm font-semibold text-white">2. Género y estructura de mezcla profesional</h3>
+                            <p className="text-xs text-zinc-400">
+                                Cada género define compases de fraseo, ventana de mezcla, ecualización y curva de crossfade.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            {genres.map((g) => {
+                                const active = g.value === selectedGenre;
+                                return (
+                                    <button
+                                        key={g.value}
+                                        type="button"
+                                        onClick={() => setSelectedGenre(g.value)}
+                                        className={`text-left rounded-xl p-2.5 border transition-all ${active ? 'bg-cyan-500/15 border-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.18)]' : 'bg-[#09090b] border-white/10 hover:border-white/25'}`}
+                                    >
+                                        <div className={`text-xs font-semibold truncate ${active ? 'text-cyan-300' : 'text-white'}`}>
+                                            {g.label}
+                                        </div>
+                                        <div className="text-[11px] font-mono text-zinc-400 mt-0.5">
+                                            {g.bpm_min}–{g.bpm_max} BPM · {g.phrase_bars}c
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {activeGenreMeta && (
+                            <div className="rounded-xl bg-[#09090b] border border-white/10 p-3 flex flex-col gap-2 text-xs">
+                                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                    <span className="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300">
+                                        Default {activeGenreMeta.default_bpm} BPM
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300">
+                                        Frase {activeGenreMeta.phrase_bars}c · Mezcla {activeGenreMeta.transition_bars}c
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300">
+                                        Filtro {activeGenreMeta.filter_type} · {activeGenreMeta.crossfade_curve}
+                                    </span>
+                                    <span className={`px-2 py-0.5 rounded border ${activeGenreMeta.low_cut_swap ? 'bg-emerald-950/60 border-emerald-500/30 text-emerald-300' : 'bg-zinc-900 border-white/10 text-zinc-400'}`}>
+                                        {activeGenreMeta.low_cut_swap ? 'Low-Cut Swap' : 'Cruce Orgánico'}
+                                    </span>
+                                </div>
+                                <div className="text-zinc-300 leading-relaxed">
+                                    <strong className="text-white">EQ:</strong> {activeGenreMeta.eq_strategy}
+                                </div>
+                                <div className="text-zinc-400 leading-relaxed">
+                                    <strong className="text-zinc-200">Transición:</strong> {activeGenreMeta.transition_style}
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                            <label className="flex flex-col gap-1">
+                                <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Máx. pistas (2–100)</span>
+                                <div className="flex items-center gap-1.5">
+                                    <input
+                                        type="number"
+                                        min={2}
+                                        max={100}
+                                        value={targetCount}
+                                        onChange={(e) => setTargetCount(e.target.value)}
+                                        className="w-full h-9 rounded-lg px-2.5 text-xs font-mono border border-white/15 bg-[#09090b] text-white"
+                                    />
+                                </div>
+                            </label>
+
+                            <label className="flex flex-col gap-1">
+                                <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Master BPM (opcional)</span>
+                                <input
+                                    type="number"
+                                    min={51}
+                                    max={240}
+                                    step="0.1"
+                                    value={masterBpmOverride}
+                                    onChange={(e) => setMasterBpmOverride(e.target.value)}
+                                    placeholder={activeGenreMeta ? `Auto (${activeGenreMeta.default_bpm})` : 'Auto'}
+                                    className="w-full h-9 rounded-lg px-2.5 text-xs font-mono border border-white/15 bg-[#09090b] text-white"
+                                />
+                            </label>
+
+                            <div className="flex flex-col justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setReorderHarmonic((v) => !v)}
+                                    aria-pressed={reorderHarmonic}
+                                    className={`h-9 px-3 rounded-lg border text-xs font-medium flex items-center justify-center gap-2 ${reorderHarmonic ? 'bg-cyan-500/15 border-cyan-400/60 text-cyan-300' : 'bg-[#09090b] border-white/15 text-zinc-400'}`}
+                                >
+                                    <Icons.Sparkles size={14} />
+                                    <span>{reorderHarmonic ? 'Orden Camelot: ON' : 'Orden Camelot: OFF'}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {planError && (
+                            <div className="rounded-xl bg-rose-950/60 border border-rose-500/50 px-3 py-2 text-xs text-rose-200">
+                                {planError}
+                            </div>
+                        )}
+
+                        <div className="mt-auto pt-1 flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex items-center gap-1.5">
+                                {[10, 25, 50, 100].map((n) => (
+                                    <button
+                                        key={n}
+                                        type="button"
+                                        onClick={() => setTargetCount(n)}
+                                        className={`px-2.5 py-1 rounded-md font-mono text-[11px] border ${Number(targetCount) === n ? 'bg-white text-black border-white font-bold' : 'bg-[#09090b] text-zinc-400 border-white/10 hover:text-white'}`}
+                                    >
+                                        {n}
+                                    </button>
+                                ))}
+                            </div>
+                            <button
+                                type="button"
+                                disabled={planning || recordsToSubmit.length < 2}
+                                onClick={handleGenerateSession}
+                                className="bw-btn h-10 px-5 text-xs font-bold uppercase tracking-wider bg-cyan-500 text-black hover:bg-cyan-400 disabled:opacity-40"
+                            >
+                                <Icons.Zap size={15} />
+                                <span>{planning ? 'Calculando mezcla...' : 'Generar Sesión AutoDJ'}</span>
+                            </button>
+                        </div>
+                    </section>
+                </div>
+
+                {/* CABINA DUAL-DECK + ESCALETA QUIRÚRGICA */}
+                {sessionPlan && (
+                    <>
+                        {/* ALERTAS DEL PLANIFICADOR */}
+                        {(sessionPlan.shortfall_reason || (sessionPlan.warnings && sessionPlan.warnings.length > 0)) && (
+                            <div className="rounded-xl bg-amber-950/35 border border-amber-500/40 px-4 py-2.5 flex flex-col gap-1 text-xs text-amber-200">
+                                {sessionPlan.shortfall_reason && <div>• {sessionPlan.shortfall_reason}</div>}
+                                {(sessionPlan.warnings || []).map((w, idx) => (
+                                    <div key={idx}>• {w}</div>
+                                ))}
+                            </div>
+                        )}
+
+                        {/* CONSOLA DE MEZCLA DUAL-DECK */}
+                        <section className="rounded-2xl bg-[#101014] border border-white/10 p-4 flex flex-col gap-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={handlePlayOrToggle}
+                                        className="bw-btn h-10 px-4 bg-cyan-500 text-black font-bold text-xs hover:bg-cyan-400"
+                                    >
+                                        {deckSnapshot?.isPlaying ? <Icons.Pause size={15} /> : <Icons.Play size={15} />}
+                                        <span>
+                                            {deckSnapshot?.isPlaying
+                                                ? 'Pausar Sesión'
+                                                : (deckSnapshot?.isPaused ? 'Reanudar Sesión' : 'Pinchar Sesión en Vivo')}
+                                        </span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={!deckSnapshot?.isPlaying || deckSnapshot?.isTransitioning || !deckSnapshot?.nextTrack}
+                                        onClick={handleNextTransition}
+                                        className="bw-btn bw-btn-ghost h-10 px-3.5 text-xs border border-white/15 disabled:opacity-40"
+                                    >
+                                        <Icons.Shuffle size={14} />
+                                        <span>Mezclar Siguiente Ahora</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        disabled={!deckSnapshot?.isPlaying && !deckSnapshot?.isPaused}
+                                        onClick={handleStop}
+                                        className="bw-btn bw-btn-ghost h-10 px-3 text-xs border border-white/15 disabled:opacity-40"
+                                    >
+                                        <Icons.Stop size={14} />
+                                        <span>Detener</span>
+                                    </button>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-4">
+                                    {deckSnapshot?.countdownSec !== null && deckSnapshot?.countdownSec !== undefined && (
+                                        <div className="px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs">
+                                            {deckSnapshot.isTransitioning ? (
+                                                <span className="text-amber-300 font-bold">
+                                                    TRANSICIÓN EN CURSO ({deckSnapshot.eqSwapped ? 'EQ SWAP OK' : 'BLEND'})
+                                                </span>
+                                            ) : (
+                                                <span className="text-zinc-300">
+                                                    Próxima mezcla en <strong className="text-cyan-300">{formatTimeSec(deckSnapshot.countdownSec)}</strong>
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <label className="flex items-center gap-2 text-xs font-mono text-zinc-400">
+                                        <Icons.Volume size={14} />
+                                        <input
+                                            type="range"
+                                            min="0"
+                                            max="1"
+                                            step="0.02"
+                                            value={deckSnapshot?.masterVolume ?? 0.9}
+                                            onChange={(e) => engineRef.current?.setMasterVolume(parseFloat(e.target.value))}
+                                            className="w-24"
+                                        />
+                                    </label>
+                                </div>
+                            </div>
+
+                            {deckSnapshot?.lastError && (
+                                <div className="rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200">
+                                    {deckSnapshot.lastError}
+                                </div>
+                            )}
+
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                                <DeckCard deckId="A" deckState={deckSnapshot?.decks?.A} isPlaying={deckSnapshot?.isPlaying} />
+                                <DeckCard deckId="B" deckState={deckSnapshot?.decks?.B} isPlaying={deckSnapshot?.isPlaying} />
+                            </div>
+
+                            {/* Crossfader visual */}
+                            <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]">
+                                <span className="text-cyan-400 font-bold">A</span>
+                                <div className="relative flex-1 h-2 rounded-full bg-zinc-800">
+                                    <div
+                                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75"
+                                        style={{ left: `${Math.round((deckSnapshot?.crossfader ?? 0) * 100)}%` }}
+                                    />
+                                </div>
+                                <span className="text-cyan-400 font-bold">B</span>
+                            </div>
+                        </section>
+
+                        {/* ESCALETA DE CUES Y TRANSICIONES */}
+                        <section className="rounded-2xl bg-[#101014] border border-white/10 overflow-hidden">
+                            <div className="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-white">
+                                    Escaleta de Mezcla — {sessionPlan.genre_label} ({sessionPlan.returned_count} pistas)
+                                </h3>
+                                <span className="text-xs font-mono text-zinc-400">
+                                    {sessionPlan.master_bpm_is_default ? 'Master BPM por defecto del género' : 'Master BPM sincronizado'}
+                                </span>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse text-xs">
+                                    <thead className="bg-[#09090b] border-b border-white/10 font-mono text-[11px] uppercase">
+                                        <tr>
+                                            <th className="py-2.5 px-3">#</th>
+                                            <th className="py-2.5 px-3">Pista</th>
+                                            <th className="py-2.5 px-3">BPM / Stretch</th>
+                                            <th className="py-2.5 px-3">Key / Armonía</th>
+                                            <th className="py-2.5 px-3">Cue In</th>
+                                            <th className="py-2.5 px-3">Mix Start</th>
+                                            <th className="py-2.5 px-3">EQ Swap</th>
+                                            <th className="py-2.5 px-3">Cue Out</th>
+                                            <th className="py-2.5 px-3">Perfil DSP</th>
+                                            <th className="py-2.5 px-3 text-right">Cabina</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-white/5">
+                                        {sessionPlan.tracks.map((t, idx) => {
+                                            const isCurrent = deckSnapshot?.isPlaying && deckSnapshot?.currentIndex === idx;
+                                            const isNext = deckSnapshot?.isPlaying && deckSnapshot?.currentIndex + 1 === idx;
+                                            const harm = harmonicBadgeStyle(t.harmonic_to_next);
+                                            return (
+                                                <tr
+                                                    key={`${t.path}-${t.position}`}
+                                                    className={isCurrent ? 'bg-cyan-500/10' : (isNext ? 'bg-amber-500/5' : '')}
+                                                >
+                                                    <td className="py-2.5 px-3 font-mono font-bold text-zinc-300">
+                                                        {t.position}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 max-w-[260px]">
+                                                        <div className="flex items-center gap-1.5">
+                                                            {isCurrent && <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />}
+                                                            {isNext && <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />}
+                                                            <span className="font-medium text-white truncate">{t.name}</span>
+                                                        </div>
+                                                        <div className="text-[11px] text-zinc-500 truncate">{t.artist || t.path}</div>
+                                                    </td>
+                                                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                                                        <span className="text-zinc-300">{t.genre_bpm ?? '--'}</span>
+                                                        <span className="text-zinc-500"> → </span>
+                                                        <span className="text-cyan-300 font-semibold">{t.synced_bpm}</span>
+                                                        {t.tempo_adjust_pct !== null && t.tempo_adjust_pct !== undefined && (
+                                                            <span className="ml-1.5 text-[10px] text-zinc-400">
+                                                                ({t.tempo_adjust_pct >= 0 ? '+' : ''}{t.tempo_adjust_pct}%)
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 font-mono whitespace-nowrap">
+                                                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white mr-1.5">
+                                                            {t.camelot || '--'}
+                                                        </span>
+                                                        {t.harmonic_to_next !== null && (
+                                                            <span className={`px-1.5 py-0.5 rounded border text-[10px] ${harm.cls}`}>
+                                                                {harm.text}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 font-mono text-emerald-300">{formatTimeSec(t.cue_in_sec)}</td>
+                                                    <td className="py-2.5 px-3 font-mono text-amber-300">{formatTimeSec(t.transition_start_sec)}</td>
+                                                    <td className="py-2.5 px-3 font-mono text-zinc-300">
+                                                        {t.eq_low_swap_sec !== null ? formatTimeSec(t.eq_low_swap_sec) : '—'}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 font-mono text-zinc-300">{formatTimeSec(t.cue_out_sec)}</td>
+                                                    <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
+                                                        {t.filter_type} · {t.crossfade_curve}
+                                                    </td>
+                                                    <td className="py-2.5 px-3 text-right">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleJumpTrack(idx)}
+                                                            className="px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-cyan-500 hover:text-black border border-white/15 text-[11px] font-mono font-semibold text-white transition-colors"
+                                                        >
+                                                            Pinchar
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    </>
+                )}
+            </div>
+
+            {/* MODAL EXPLORADOR DE CARPETA LOCAL */}
+            {fsBrowserOpen && (
+                <div className="fixed inset-0 z-[1300] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+                    <div className="w-full max-w-lg rounded-2xl bg-[#121216] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+                        <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                            <span className="text-sm font-semibold text-white">Seleccionar carpeta de audio local</span>
+                            <button type="button" onClick={() => setFsBrowserOpen(false)} className="bw-icon-btn" aria-label="Cerrar">
+                                <Icons.Close size={16} />
+                            </button>
+                        </div>
+                        <div className="px-4 py-2 bg-[#09090b] border-b border-white/10 flex items-center gap-2 font-mono text-xs text-cyan-300">
+                            {fsParentPath && (
+                                <button
+                                    type="button"
+                                    onClick={() => navigateFsBrowser(fsParentPath)}
+                                    className="px-2 py-1 rounded bg-zinc-900 border border-white/15 text-zinc-200 hover:text-white"
+                                >
+                                    Subir
+                                </button>
+                            )}
+                            <span className="truncate">{fsCurrentPath || '/'}</span>
+                        </div>
+                        <div className="flex-1 overflow-y-auto p-2 divide-y divide-white/5">
+                            {fsLoading ? (
+                                <div className="py-8 text-center text-xs text-zinc-400">Cargando carpetas...</div>
+                            ) : fsFolders.length === 0 ? (
+                                <div className="py-8 text-center text-xs text-zinc-500">Sin subcarpetas en esta ruta.</div>
+                            ) : (
+                                fsFolders.map((f) => {
+                                    const p = f.path || f;
+                                    const name = f.name || String(p).split(/[\\/]/).pop();
+                                    return (
+                                        <button
+                                            key={p}
+                                            type="button"
+                                            onClick={() => navigateFsBrowser(p)}
+                                            className="w-full flex items-center gap-2.5 px-3 py-2 text-left text-xs text-zinc-200 hover:bg-white/5 rounded-lg"
+                                        >
+                                            <Icons.Folder size={15} className="text-cyan-400 shrink-0" />
+                                            <span className="truncate">{name}</span>
+                                        </button>
+                                    );
+                                })
+                            )}
+                        </div>
+                        <div className="px-4 py-3 border-t border-white/10 flex justify-end gap-2">
+                            <button type="button" onClick={() => setFsBrowserOpen(false)} className="bw-btn bw-btn-ghost h-9 px-3 text-xs">
+                                Cancelar
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setFolderPathInput(fsCurrentPath);
+                                    setFsBrowserOpen(false);
+                                    loadDirectoryFromBackend(fsCurrentPath);
+                                }}
+                                className="bw-btn h-9 px-4 text-xs bg-cyan-500 text-black font-bold"
+                            >
+                                Usar esta carpeta
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+};

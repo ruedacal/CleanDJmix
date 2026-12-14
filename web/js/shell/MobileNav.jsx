@@ -105,6 +105,19 @@ export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, h
 
                         <button
                             type="button"
+                            onClick={() => choose('autodj')}
+                            aria-current={activeTab === 'autodj' ? 'page' : undefined}
+                            className={`bw-sheet-tile ${activeTab === 'autodj' ? 'is-active' : ''}`}
+                        >
+                            <ShellIcons.Disc size={20} className="text-cyan-400" />
+                            <span className="flex flex-col items-start min-w-0">
+                                <span className="text-sm font-medium text-white truncate">AutoDJ</span>
+                                <span className="text-xs text-zinc-500 leading-snug text-left">Sesión automática quirúrgica por género</span>
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
                             onClick={() => choose('library')}
                             aria-current={activeTab === 'library' ? 'page' : undefined}
                             className={`bw-sheet-tile ${activeTab === 'library' ? 'is-active' : ''}`}

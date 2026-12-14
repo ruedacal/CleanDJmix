@@ -1,0 +1,60 @@
+"""Modelos de entrada y salida de AutoDj."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from services.autodj.profiles import DJGenre
+
+MAX_SESSION_TRACKS = 100
+MAX_SESSION_RECORDS = 5000
+
+
+class SessionTrack(BaseModel):
+    path: str = Field(..., min_length=1, max_length=1000)
+    name: str = Field(..., min_length=1, max_length=300)
+    artist: str | None = Field(default=None, max_length=300)
+    duration_sec: float = Field(..., gt=0.0, le=36000.0)
+    bpm: float | None = Field(default=None, gt=40.0, le=240.0)
+    camelot: str | None = Field(default=None, max_length=3)
+
+
+class TrackCuePlan(SessionTrack):
+    position: int = Field(..., ge=1)
+    genre_bpm: float | None
+    synced_bpm: float
+    tempo_adjust_pct: float | None
+    tempo_ratio: float | None
+    harmonic_to_next: float | None
+    beat_duration_sec: float
+    phrase_duration_sec: float
+    cue_in_sec: float
+    cue_out_sec: float
+    transition_start_sec: float
+    transition_duration_sec: float
+    eq_low_swap_sec: float | None
+    filter_type: str
+    crossfade_curve: str
+
+
+class SessionRequest(BaseModel):
+    genre: DJGenre
+    records: list[dict[str, Any]] = Field(default_factory=list, max_length=MAX_SESSION_RECORDS)
+    target_track_count: int = Field(default=MAX_SESSION_TRACKS, ge=2, le=MAX_SESSION_TRACKS)
+    master_bpm_override: float | None = Field(default=None, gt=50.0, le=240.0)
+    reorder_harmonic: bool = True
+
+
+class SessionResponse(BaseModel):
+    genre: DJGenre
+    genre_label: str
+    master_bpm: float
+    master_bpm_is_default: bool
+    total_est_sec: float
+    requested_count: int
+    returned_count: int
+    shortfall_reason: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    tracks: list[TrackCuePlan]
