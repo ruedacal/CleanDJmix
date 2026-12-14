@@ -402,10 +402,71 @@ export class AutoDjAudioEngine {
         this._setDeckGain(inDeck, 1);
 
         this.activeDeckId = ts.inDeckId;
-        this.currentIndex = Math.min(this.tracks.length - 1, this.currentIndex + 1);
+        const landedIdx = this.tracks.findIndex((t) => t.path === inDeck.loadedPath);
+        this.currentIndex = landedIdx >= 0
+            ? landedIdx
+            : Math.min(this.tracks.length - 1, this.currentIndex + 1);
+        inDeck.loadedIndex = this.currentIndex;
         this.transitionState = null;
 
         this._preloadNext(this.currentIndex + 1, ts.outDeckId);
+        this._emit();
+    }
+
+    updateQueue(newTracks) {
+        const list = Array.isArray(newTracks) ? [...newTracks] : [];
+        if (!this.isPlaying && !this.isPaused) {
+            this.tracks = list;
+            this.currentIndex = 0;
+            this._emit();
+            return;
+        }
+
+        const activeDeck = this.decks[this.activeDeckId];
+        const standbyId = this.activeDeckId === 'A' ? 'B' : 'A';
+        const standbyDeck = this.decks[standbyId];
+        const activePath = activeDeck?.loadedPath || this.tracks[this.currentIndex]?.path || null;
+
+        this.tracks = list;
+        if (activePath) {
+            const newActiveIdx = this.tracks.findIndex((t) => t.path === activePath);
+            if (newActiveIdx >= 0) {
+                this.currentIndex = newActiveIdx;
+                activeDeck.loadedIndex = newActiveIdx;
+            }
+        }
+
+        if (this.transitionState) {
+            const outDeck = this.decks[this.transitionState.outDeckId];
+            const inDeck = this.decks[this.transitionState.inDeckId];
+            if (outDeck?.loadedPath) {
+                const outIdx = this.tracks.findIndex((t) => t.path === outDeck.loadedPath);
+                if (outIdx >= 0) {
+                    outDeck.loadedIndex = outIdx;
+                    this.currentIndex = outIdx;
+                }
+            }
+            if (inDeck?.loadedPath) {
+                const inIdx = this.tracks.findIndex((t) => t.path === inDeck.loadedPath);
+                if (inIdx >= 0) inDeck.loadedIndex = inIdx;
+            }
+        } else {
+            const nextIdx = this.currentIndex + 1;
+            const newNextTrack = this.tracks[nextIdx] || null;
+            if (!newNextTrack) {
+                standbyDeck.loadedPath = null;
+                standbyDeck.loadedIndex = -1;
+                try {
+                    standbyDeck.audio.pause();
+                    standbyDeck.audio.removeAttribute('src');
+                    standbyDeck.audio.load();
+                } catch (_) {}
+            } else if (standbyDeck.loadedPath !== newNextTrack.path) {
+                this._preloadNext(nextIdx, standbyId);
+            } else {
+                standbyDeck.loadedIndex = nextIdx;
+            }
+        }
         this._emit();
     }
 
@@ -516,9 +577,16 @@ export class AutoDjAudioEngine {
             phase = 'PAUSA';
         }
 
+        const isSessionLive = this.isPlaying || this.isPaused;
+        const lockedUntilIndex = !isSessionLive
+            ? -1
+            : (this.transitionState ? this.currentIndex + 1 : this.currentIndex);
+
         return {
             isPlaying: this.isPlaying,
             isPaused: this.isPaused,
+            isSessionLive,
+            lockedUntilIndex,
             currentIndex: this.currentIndex,
             activeDeckId: this.activeDeckId,
             standbyDeckId: standbyId,

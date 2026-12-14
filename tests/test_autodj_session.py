@@ -67,3 +67,38 @@ def test_create_session_reorder_harmonic_false_preserves_ranking_order():
         )
     )
     assert [t.name for t in resp.tracks] == ["Close", "Mid", "Far"]
+
+
+def test_create_session_filters_by_genre_and_reports_excluded_count():
+    records = [
+        {"path": "/m/t1.flac", "title": "Tech 1", "bpm": "134.0", "genre": "Techno", "duration": "5:00"},
+        {"path": "/m/t2.flac", "title": "Tech 2", "bpm": "135.0", "genre": "Techno", "duration": "5:00"},
+        {"path": "/m/h1.flac", "title": "House 1", "bpm": "125.0", "genre": "House", "duration": "5:00"},
+    ]
+    resp = create_session(
+        SessionRequest(
+            genre=DJGenre.TECHNO,
+            records=records,
+            target_track_count=10,
+            filter_by_genre=True,
+        )
+    )
+    assert [t.name for t in resp.tracks] == ["Tech 1", "Tech 2"]
+    assert any("1 pistas omitidas por filtro de género" in w for w in resp.warnings)
+
+
+def test_create_session_filters_by_explicit_genre_filter_tags():
+    records = [
+        {"path": "/m/t1.flac", "title": "Tech 1", "bpm": "134.0", "genre": "Techno", "duration": "5:00"},
+        {"path": "/m/h1.flac", "title": "House 1", "bpm": "125.0", "genre": "House", "duration": "5:00"},
+        {"path": "/m/tr1.flac", "title": "Trance 1", "bpm": "138.0", "genre": "Trance", "duration": "5:00"},
+    ]
+    resp = create_session(
+        SessionRequest(
+            genre=DJGenre.TECHNO,
+            records=records,
+            target_track_count=10,
+            genre_filter=["Trance"],
+        )
+    )
+    assert [t.name for t in resp.tracks] == ["Trance 1"]

@@ -2,7 +2,13 @@ from fastapi import APIRouter
 
 from application.autodj_session import create_session
 from services.autodj.models import SessionRequest
-from services.autodj.profiles import DJGenre, GENRE_LABELS, GENRE_PROFILES, INITIAL_GENRES
+from services.autodj.profiles import (
+    DJGenre,
+    GENRE_LABELS,
+    GENRE_PROFILES,
+    GENRE_TAG_ALIASES,
+    INITIAL_GENRES,
+)
 
 router = APIRouter(tags=["autodj"])
 
@@ -25,6 +31,7 @@ def _serialize_genre(genre: DJGenre) -> dict:
         "low_cut_swap": profile.low_cut_swap,
         "filter_type": profile.filter_type,
         "crossfade_curve": profile.crossfade_curve,
+        "tag_aliases": list(GENRE_TAG_ALIASES.get(genre, ())),
     }
 
 

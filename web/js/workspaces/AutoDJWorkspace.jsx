@@ -81,6 +81,75 @@ function getRecordKey(rec) {
     return null;
 }
 
+const IGNORED_GENRE_TOKENS = new Set(['', '--', 'desconocido', 'unknown', 'sin genero', 'sin género', 'n/a', 'n/d']);
+
+function normalizeGenreText(val) {
+    if (!val || typeof val !== 'string') return '';
+    const norm = val.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+    return IGNORED_GENRE_TOKENS.has(norm) ? '' : norm;
+}
+
+function getRecordGenreTag(rec, keys) {
+    if (!rec || typeof rec !== 'object') return '';
+    for (const k of keys) {
+        const v = rec[k];
+        if (typeof v === 'string' && normalizeGenreText(v)) {
+            return v.trim();
+        }
+    }
+    return '';
+}
+
+function computeClientHarmonicScore(keyA, keyB) {
+    if (!keyA || !keyB) return null;
+    const mA = String(keyA).trim().toUpperCase().match(/^(\d{1,2})([AB])$/);
+    const mB = String(keyB).trim().toUpperCase().match(/^(\d{1,2})([AB])$/);
+    if (!mA || !mB) return null;
+    const numA = parseInt(mA[1], 10);
+    const letA = mA[2];
+    const numB = parseInt(mB[1], 10);
+    const letB = mB[2];
+    if (numA < 1 || numA > 12 || numB < 1 || numB > 12) return null;
+    if (numA === numB && letA === letB) return 1.0;
+    const diff = Math.min(Math.abs(numA - numB), 12 - Math.abs(numA - numB));
+    if (diff === 1 && letA === letB) return 0.92;
+    if (diff === 0 && letA !== letB) return 0.88;
+    if (diff === 2 && letA === letB) return 0.72;
+    return Math.round(Math.max(0.2, 0.55 - diff * 0.08) * 100) / 100;
+}
+
+function recomputeOrderedTracks(list, lockedUntilIndex) {
+    const round3 = (n) => Math.round(n * 1000) / 1000;
+    return list.map((track, idx) => {
+        const nextTrack = idx < list.length - 1 ? list[idx + 1] : null;
+        const harmonic = nextTrack ? computeClientHarmonicScore(track.camelot, nextTrack.camelot) : null;
+
+        if (idx <= lockedUntilIndex) {
+            return {
+                ...track,
+                position: idx + 1,
+                harmonic_to_next: harmonic,
+            };
+        }
+
+        const cueIn = idx === 0
+            ? 0.0
+            : round3(Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15));
+        const barSec = (track.beat_duration_sec || 0.5) * 4;
+        const cueOut = Math.max(cueIn + barSec, track.cue_out_sec || track.duration_sec || 0);
+        const transStart = Math.max(cueIn + barSec, Math.min(cueOut, track.transition_start_sec || cueOut));
+
+        return {
+            ...track,
+            position: idx + 1,
+            cue_in_sec: cueIn,
+            cue_out_sec: round3(cueOut),
+            transition_start_sec: round3(transStart),
+            harmonic_to_next: harmonic,
+        };
+    });
+}
+
 function flattenFolderTree(folders, prefix = '') {
     const out = [];
     if (!Array.isArray(folders)) return out;
@@ -134,6 +203,8 @@ function dedupeRecordsByPath(records) {
             artist: getRecordArtist(rec),
             bpm: getRecordBpm(rec),
             camelot: getRecordKey(rec),
+            genre: getRecordGenreTag(rec, ['genre', 'g']),
+            subgenre: getRecordGenreTag(rec, ['subgenre', 'sg']),
             durationSec: dur,
             valid,
         });
@@ -252,6 +323,12 @@ export const AutoDJWorkspace = ({
     const [selectionMode, setSelectionMode] = useState('all'); // 'all' | 'manual'
     const [selectedPaths, setSelectedPaths] = useState(() => new Set());
     const [trackSearch, setTrackSearch] = useState('');
+    const [genreFilterMode, setGenreFilterMode] = useState('all'); // 'all' | 'match_session' | 'tag'
+    const [selectedGenreTag, setSelectedGenreTag] = useState('');
+
+    // Drag & Drop en vivo sobre escaleta (hasta 100 pistas)
+    const [dragIndex, setDragIndex] = useState(null);
+    const [dragOverIndex, setDragOverIndex] = useState(null);
 
     // Carpeta local
     const [folderPathInput, setFolderPathInput] = useState(currentFolder || '');
@@ -367,6 +444,54 @@ export const AutoDJWorkspace = ({
 
     const validTracks = useMemo(() => dedupedTracks.filter((t) => t.valid), [dedupedTracks]);
 
+    const activeGenreMeta = useMemo(
+        () => genres.find((g) => g.value === selectedGenre) || genres[0] || null,
+        [genres, selectedGenre]
+    );
+
+    const availableGenreTags = useMemo(() => {
+        const counts = new Map();
+        const display = new Map();
+        for (const t of validTracks) {
+            const seenForTrack = new Set();
+            for (const rawTag of [t.genre, t.subgenre]) {
+                const norm = normalizeGenreText(rawTag);
+                if (!norm || seenForTrack.has(norm)) continue;
+                seenForTrack.add(norm);
+                counts.set(norm, (counts.get(norm) || 0) + 1);
+                if (!display.has(norm)) display.set(norm, rawTag);
+            }
+        }
+        return Array.from(counts.entries())
+            .sort((a, b) => b[1] - a[1])
+            .map(([norm, count]) => ({ norm, label: display.get(norm) || norm, count }));
+    }, [validTracks]);
+
+    const matchesActiveGenreFilter = useCallback((track) => {
+        if (genreFilterMode === 'all') return true;
+        const gNorm = normalizeGenreText(track.genre);
+        const sgNorm = normalizeGenreText(track.subgenre);
+        if (!gNorm && !sgNorm) return false;
+        if (genreFilterMode === 'tag') {
+            const target = normalizeGenreText(selectedGenreTag);
+            if (!target) return true;
+            return gNorm === target || sgNorm === target;
+        }
+        if (genreFilterMode === 'match_session') {
+            const aliases = Array.isArray(activeGenreMeta?.tag_aliases)
+                ? activeGenreMeta.tag_aliases.map(normalizeGenreText).filter(Boolean)
+                : [];
+            if (aliases.length === 0) return true;
+            return aliases.includes(gNorm) || aliases.includes(sgNorm);
+        }
+        return true;
+    }, [genreFilterMode, selectedGenreTag, activeGenreMeta]);
+
+    const validGenreFilteredTracks = useMemo(
+        () => validTracks.filter(matchesActiveGenreFilter),
+        [validTracks, matchesActiveGenreFilter]
+    );
+
     // Al cambiar fuente o lista válida, preseleccionar todas las pistas válidas en modo manual
     useEffect(() => {
         setSelectedPaths(new Set(validTracks.map((t) => t.path)));
@@ -374,16 +499,20 @@ export const AutoDJWorkspace = ({
 
     const filteredTracks = useMemo(() => {
         const q = trackSearch.trim().toLowerCase();
-        if (!q) return dedupedTracks;
-        return dedupedTracks.filter(
-            (t) =>
+        return dedupedTracks.filter((t) => {
+            if (genreFilterMode !== 'all' && !matchesActiveGenreFilter(t)) return false;
+            if (!q) return true;
+            return (
                 t.title.toLowerCase().includes(q) ||
                 t.artist.toLowerCase().includes(q) ||
                 t.path.toLowerCase().includes(q) ||
+                (t.genre && t.genre.toLowerCase().includes(q)) ||
+                (t.subgenre && t.subgenre.toLowerCase().includes(q)) ||
                 (t.camelot && t.camelot.toLowerCase().includes(q)) ||
                 (t.bpm && String(t.bpm).includes(q))
-        );
-    }, [dedupedTracks, trackSearch]);
+            );
+        });
+    }, [dedupedTracks, trackSearch, genreFilterMode, matchesActiveGenreFilter]);
 
     const toggleTrackSelection = (path) => {
         setSelectionMode('manual');
@@ -459,22 +588,17 @@ export const AutoDJWorkspace = ({
         }
     };
 
-    const activeGenreMeta = useMemo(
-        () => genres.find((g) => g.value === selectedGenre) || genres[0] || null,
-        [genres, selectedGenre]
-    );
-
     const recordsToSubmit = useMemo(() => {
         const base = selectionMode === 'manual'
-            ? validTracks.filter((t) => selectedPaths.has(t.path))
-            : validTracks;
+            ? validGenreFilteredTracks.filter((t) => selectedPaths.has(t.path))
+            : validGenreFilteredTracks;
         return base.slice(0, 5000).map((t) => t.raw);
-    }, [selectionMode, validTracks, selectedPaths]);
+    }, [selectionMode, validGenreFilteredTracks, selectedPaths]);
 
     const handleGenerateSession = async () => {
         setPlanError('');
         if (recordsToSubmit.length < 2) {
-            setPlanError('Selecciona al menos 2 pistas válidas (con ruta y duración) para planificar una sesión.');
+            setPlanError('Selecciona al menos 2 pistas válidas (con ruta, duración y género compatible) para planificar una sesión.');
             return;
         }
         const count = Math.max(2, Math.min(100, parseInt(targetCount, 10) || 25));
@@ -499,6 +623,8 @@ export const AutoDJWorkspace = ({
                     target_track_count: count,
                     master_bpm_override: bpmOverride,
                     reorder_harmonic: reorderHarmonic,
+                    filter_by_genre: genreFilterMode === 'match_session',
+                    genre_filter: genreFilterMode === 'tag' && selectedGenreTag ? [selectedGenreTag] : null,
                 }),
             });
             const body = await r.json().catch(() => ({}));
@@ -515,6 +641,25 @@ export const AutoDJWorkspace = ({
             setPlanning(false);
         }
     };
+
+    const lockedUntilIndex = deckSnapshot?.lockedUntilIndex ?? -1;
+
+    const handleReorderSessionTrack = useCallback((fromIdx, toIdx) => {
+        if (fromIdx === toIdx || fromIdx === null || toIdx === null) return;
+        if (!sessionPlan || !Array.isArray(sessionPlan.tracks)) return;
+        if (fromIdx <= lockedUntilIndex || toIdx <= lockedUntilIndex) return;
+        if (fromIdx < 0 || toIdx < 0 || fromIdx >= sessionPlan.tracks.length || toIdx >= sessionPlan.tracks.length) return;
+
+        const copy = [...sessionPlan.tracks];
+        const [moved] = copy.splice(fromIdx, 1);
+        copy.splice(toIdx, 0, moved);
+        const updated = recomputeOrderedTracks(copy, lockedUntilIndex);
+
+        setSessionPlan((prev) => (prev ? { ...prev, tracks: updated } : prev));
+        if (engineRef.current) {
+            engineRef.current.updateQueue(updated);
+        }
+    }, [sessionPlan, lockedUntilIndex]);
 
     const handlePlayOrToggle = () => {
         const eng = engineRef.current;
@@ -738,36 +883,80 @@ export const AutoDJWorkspace = ({
                             </div>
                         </div>
 
-                        {/* Buscador y lista de tracks */}
-                        <div className="flex items-center gap-2">
-                            <div className="relative flex-1">
-                                <Icons.Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-                                <input
-                                    type="search"
-                                    value={trackSearch}
-                                    onChange={(e) => setTrackSearch(e.target.value)}
-                                    placeholder="Buscar por título, artista, BPM o Camelot..."
-                                    className="w-full h-8 rounded-lg pl-8 pr-2.5 text-xs border border-white/10 bg-[#09090b] text-white"
-                                />
-                            </div>
-                            {selectionMode === 'manual' && (
-                                <>
+                        {/* Filtro por género + Buscador de tracks */}
+                        <div className="flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <label className="flex items-center gap-2 flex-1 min-w-[210px]">
+                                    <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400 shrink-0">Género:</span>
+                                    <select
+                                        value={genreFilterMode === 'tag' ? `tag:${selectedGenreTag}` : genreFilterMode}
+                                        onChange={(e) => {
+                                            const val = e.target.value;
+                                            if (val.startsWith('tag:')) {
+                                                setGenreFilterMode('tag');
+                                                setSelectedGenreTag(val.slice(4));
+                                            } else {
+                                                setGenreFilterMode(val);
+                                                setSelectedGenreTag('');
+                                            }
+                                        }}
+                                        className="flex-1 h-8 rounded-lg px-2 text-xs border border-white/15 bg-[#09090b] text-white"
+                                    >
+                                        <option value="all">Todos los géneros ({validTracks.length})</option>
+                                        <option value="match_session">
+                                            Coincidir con {activeGenreMeta?.label || selectedGenre}
+                                        </option>
+                                        {availableGenreTags.map((g) => (
+                                            <option key={g.norm} value={`tag:${g.label}`}>
+                                                Tag: {g.label} ({g.count})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                                {genreFilterMode !== 'all' && (
                                     <button
                                         type="button"
-                                        onClick={() => setSelectedPaths(new Set(validTracks.map((t) => t.path)))}
+                                        onClick={() => {
+                                            setGenreFilterMode('all');
+                                            setSelectedGenreTag('');
+                                        }}
                                         className="px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white"
                                     >
-                                        Todas
+                                        Limpiar filtro
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedPaths(new Set())}
-                                        className="px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white"
-                                    >
-                                        Ninguna
-                                    </button>
-                                </>
-                            )}
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <div className="relative flex-1">
+                                    <Icons.Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+                                    <input
+                                        type="search"
+                                        value={trackSearch}
+                                        onChange={(e) => setTrackSearch(e.target.value)}
+                                        placeholder="Buscar por título, artista, género, BPM o Camelot..."
+                                        className="w-full h-8 rounded-lg pl-8 pr-2.5 text-xs border border-white/10 bg-[#09090b] text-white"
+                                    />
+                                </div>
+                                {selectionMode === 'manual' && (
+                                    <>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedPaths(new Set(validGenreFilteredTracks.map((t) => t.path)))}
+                                            className="px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-300 hover:text-white"
+                                        >
+                                            Todas
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedPaths(new Set())}
+                                            className="px-2 py-1 rounded text-[11px] bg-zinc-900 border border-white/10 text-zinc-400 hover:text-white"
+                                        >
+                                            Ninguna
+                                        </button>
+                                    </>
+                                )}
+                            </div>
                         </div>
 
                         <div className="h-56 overflow-y-auto rounded-xl border border-white/10 bg-[#09090b] divide-y divide-white/5 bw-scroll-thin">
@@ -795,6 +984,11 @@ export const AutoDJWorkspace = ({
                                                 <div className="text-zinc-100 font-medium truncate">{t.title}</div>
                                                 <div className="text-[11px] text-zinc-500 truncate">{t.artist || t.path}</div>
                                             </div>
+                                            {t.genre && (
+                                                <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 max-w-[110px] truncate shrink-0">
+                                                    {t.genre}
+                                                </span>
+                                            )}
                                             <span className="font-mono text-[11px] text-cyan-300 shrink-0">
                                                 {t.bpm ? `${t.bpm}` : '--'}
                                             </span>
@@ -1050,12 +1244,17 @@ export const AutoDJWorkspace = ({
                             </div>
                         </section>
 
-                        {/* ESCALETA DE CUES Y TRANSICIONES */}
+                        {/* ESCALETA DE CUES Y TRANSICIONES (DRAG & DROP EN VIVO) */}
                         <section className="rounded-2xl bg-[#101014] border border-white/10 overflow-hidden">
                             <div className="px-4 py-3 border-b border-white/10 flex flex-wrap items-center justify-between gap-2">
-                                <h3 className="text-sm font-semibold text-white">
-                                    Escaleta de Mezcla — {sessionPlan.genre_label} ({sessionPlan.returned_count} pistas)
-                                </h3>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-sm font-semibold text-white">
+                                        Escaleta de Mezcla — {sessionPlan.genre_label} ({sessionPlan.returned_count} pistas)
+                                    </h3>
+                                    <span className="px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300">
+                                        Arrastra o usa ↑↓ para reordenar en vivo
+                                    </span>
+                                </div>
                                 <span className="text-xs font-mono text-zinc-400">
                                     {sessionPlan.master_bpm_is_default ? 'Master BPM por defecto del género' : 'Master BPM sincronizado'}
                                 </span>
@@ -1065,7 +1264,7 @@ export const AutoDJWorkspace = ({
                                 <table className="w-full text-left border-collapse text-xs">
                                     <thead className="bg-[#09090b] border-b border-white/10 font-mono text-[11px] uppercase">
                                         <tr>
-                                            <th className="py-2.5 px-3">#</th>
+                                            <th className="py-2.5 px-2.5 w-20">Orden</th>
                                             <th className="py-2.5 px-3">Pista</th>
                                             <th className="py-2.5 px-3">BPM / Stretch</th>
                                             <th className="py-2.5 px-3">Key / Armonía</th>
@@ -1079,24 +1278,116 @@ export const AutoDJWorkspace = ({
                                     </thead>
                                     <tbody className="divide-y divide-white/5">
                                         {sessionPlan.tracks.map((t, idx) => {
-                                            const isCurrent = deckSnapshot?.isPlaying && deckSnapshot?.currentIndex === idx;
-                                            const isNext = deckSnapshot?.isPlaying && deckSnapshot?.currentIndex + 1 === idx;
+                                            const isLive = Boolean(deckSnapshot?.isSessionLive);
+                                            const isCurrent = isLive && deckSnapshot?.currentIndex === idx;
+                                            const isTransitionIncoming = isLive && deckSnapshot?.isTransitioning && deckSnapshot?.currentIndex + 1 === idx;
+                                            const isNext = isLive && !deckSnapshot?.isTransitioning && deckSnapshot?.currentIndex + 1 === idx;
+                                            const isPlayed = isLive && idx < (deckSnapshot?.currentIndex ?? 0);
+                                            const canMove = idx > lockedUntilIndex;
+                                            const isDragging = dragIndex === idx;
+                                            const isDragOver = dragOverIndex === idx && dragIndex !== null && dragIndex !== idx && canMove;
                                             const harm = harmonicBadgeStyle(t.harmonic_to_next);
+
                                             return (
                                                 <tr
-                                                    key={`${t.path}-${t.position}`}
-                                                    className={isCurrent ? 'bg-cyan-500/10' : (isNext ? 'bg-amber-500/5' : '')}
+                                                    key={t.path}
+                                                    draggable={canMove}
+                                                    onDragStart={(e) => {
+                                                        if (!canMove) {
+                                                            e.preventDefault();
+                                                            return;
+                                                        }
+                                                        setDragIndex(idx);
+                                                        e.dataTransfer.effectAllowed = 'move';
+                                                        try { e.dataTransfer.setData('text/plain', String(idx)); } catch (_) {}
+                                                    }}
+                                                    onDragOver={(e) => {
+                                                        if (!canMove || dragIndex === null) return;
+                                                        e.preventDefault();
+                                                        e.dataTransfer.dropEffect = 'move';
+                                                        if (dragOverIndex !== idx) setDragOverIndex(idx);
+                                                    }}
+                                                    onDrop={(e) => {
+                                                        e.preventDefault();
+                                                        if (canMove && dragIndex !== null && dragIndex !== idx) {
+                                                            handleReorderSessionTrack(dragIndex, idx);
+                                                        }
+                                                        setDragIndex(null);
+                                                        setDragOverIndex(null);
+                                                    }}
+                                                    onDragEnd={() => {
+                                                        setDragIndex(null);
+                                                        setDragOverIndex(null);
+                                                    }}
+                                                    className={`${isCurrent ? 'bg-cyan-500/10' : (isTransitionIncoming || isNext ? 'bg-amber-500/5' : '')} ${isPlayed ? 'opacity-50' : ''} ${isDragging ? 'opacity-40 bg-cyan-950/40' : ''} ${isDragOver ? 'border-t-2 border-cyan-400 bg-cyan-500/15' : ''}`}
                                                 >
-                                                    <td className="py-2.5 px-3 font-mono font-bold text-zinc-300">
-                                                        {t.position}
+                                                    <td className="py-2.5 px-2.5 font-mono font-bold text-zinc-300 whitespace-nowrap">
+                                                        <div className="flex items-center gap-1.5">
+                                                            {canMove ? (
+                                                                <span
+                                                                    className="cursor-grab active:cursor-grabbing text-zinc-500 hover:text-cyan-300 select-none px-0.5"
+                                                                    title="Arrastra para reordenar"
+                                                                >
+                                                                    ⋮⋮
+                                                                </span>
+                                                            ) : (
+                                                                <Icons.Lock size={12} className="text-zinc-500 shrink-0" />
+                                                            )}
+                                                            <span>{t.position}</span>
+                                                            {canMove && (
+                                                                <div className="flex items-center gap-0.5 ml-0.5">
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={idx - 1 <= lockedUntilIndex}
+                                                                        onClick={() => handleReorderSessionTrack(idx, idx - 1)}
+                                                                        className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25"
+                                                                        title="Subir un puesto"
+                                                                        aria-label={`Subir pista ${t.position}`}
+                                                                    >
+                                                                        ↑
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        disabled={idx + 1 >= sessionPlan.tracks.length}
+                                                                        onClick={() => handleReorderSessionTrack(idx, idx + 1)}
+                                                                        className="px-1 py-0.5 rounded bg-zinc-900 border border-white/10 text-[10px] text-zinc-300 hover:text-white disabled:opacity-25"
+                                                                        title="Bajar un puesto"
+                                                                        aria-label={`Bajar pista ${t.position}`}
+                                                                    >
+                                                                        ↓
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                     <td className="py-2.5 px-3 max-w-[260px]">
                                                         <div className="flex items-center gap-1.5">
-                                                            {isCurrent && <span className="w-2 h-2 rounded-full bg-cyan-400 shrink-0" />}
-                                                            {isNext && <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />}
+                                                            {isCurrent && (
+                                                                <span className="px-1.5 py-0.2 rounded bg-cyan-500 text-black font-mono text-[9px] font-bold shrink-0">
+                                                                    AL AIRE
+                                                                </span>
+                                                            )}
+                                                            {isTransitionIncoming && (
+                                                                <span className="px-1.5 py-0.2 rounded bg-amber-400 text-black font-mono text-[9px] font-bold shrink-0">
+                                                                    ENTRANDO
+                                                                </span>
+                                                            )}
+                                                            {isNext && (
+                                                                <span className="px-1.5 py-0.2 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-mono text-[9px] font-bold shrink-0">
+                                                                    SIGUIENTE
+                                                                </span>
+                                                            )}
+                                                            {isPlayed && (
+                                                                <span className="px-1.5 py-0.2 rounded bg-zinc-800 text-zinc-400 font-mono text-[9px] shrink-0">
+                                                                    YA SONÓ
+                                                                </span>
+                                                            )}
                                                             <span className="font-medium text-white truncate">{t.name}</span>
                                                         </div>
-                                                        <div className="text-[11px] text-zinc-500 truncate">{t.artist || t.path}</div>
+                                                        <div className="text-[11px] text-zinc-500 truncate">
+                                                            {t.artist || t.path}
+                                                            {t.genre ? ` · ${t.genre}` : ''}
+                                                        </div>
                                                     </td>
                                                     <td className="py-2.5 px-3 font-mono whitespace-nowrap">
                                                         <span className="text-zinc-300">{t.genre_bpm ?? '--'}</span>
@@ -1127,14 +1418,26 @@ export const AutoDJWorkspace = ({
                                                     <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-400 whitespace-nowrap">
                                                         {t.filter_type} · {t.crossfade_curve}
                                                     </td>
-                                                    <td className="py-2.5 px-3 text-right">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleJumpTrack(idx)}
-                                                            className="px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-cyan-500 hover:text-black border border-white/15 text-[11px] font-mono font-semibold text-white transition-colors"
-                                                        >
-                                                            Pinchar
-                                                        </button>
+                                                    <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            {isLive && canMove && idx > lockedUntilIndex + 1 && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => handleReorderSessionTrack(idx, lockedUntilIndex + 1)}
+                                                                    className="px-2 py-1 rounded-md bg-amber-500/15 hover:bg-amber-500 hover:text-black border border-amber-500/40 text-[11px] font-mono font-semibold text-amber-300 transition-colors"
+                                                                    title="Colocar justo después de la pista actual"
+                                                                >
+                                                                    Siguiente
+                                                                </button>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleJumpTrack(idx)}
+                                                                className="px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-cyan-500 hover:text-black border border-white/15 text-[11px] font-mono font-semibold text-white transition-colors"
+                                                            >
+                                                                Pinchar
+                                                            </button>
+                                                        </div>
                                                     </td>
                                                 </tr>
                                             );

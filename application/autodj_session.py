@@ -5,6 +5,7 @@ from __future__ import annotations
 from services.autodj.models import SessionRequest, SessionResponse, SessionTrack
 from services.autodj.planner import (
     build_session_cues,
+    filter_tracks_by_genre,
     normalize_record,
     select_tracks,
     sequence_tracks,
@@ -23,13 +24,19 @@ def create_session(request: SessionRequest) -> SessionResponse:
         else:
             normalized.append(track)
 
-    selected = select_tracks(normalized, profile, request.target_track_count)
+    use_genre_filter = bool(request.filter_by_genre or (request.genre_filter and len(request.genre_filter) > 0))
+    pool = filter_tracks_by_genre(normalized, request.genre, request.genre_filter) if use_genre_filter else normalized
+    genre_excluded = len(normalized) - len(pool)
+
+    selected = select_tracks(pool, profile, request.target_track_count)
     ordered = sequence_tracks(selected, profile) if request.reorder_harmonic else selected
     plan = build_session_cues(ordered, profile, request.master_bpm_override)
 
     warnings: list[str] = []
     if skipped > 0:
         warnings.append(f"{skipped} registros omitidos: sin ruta válida o sin duración")
+    if genre_excluded > 0:
+        warnings.append(f"{genre_excluded} pistas omitidas por filtro de género")
     if plan.master_bpm_is_default:
         warnings.append(
             f"No hay BPM conocidos; se usa el BPM por defecto del género ({plan.master_bpm})."

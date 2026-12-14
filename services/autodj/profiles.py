@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal
@@ -191,3 +193,129 @@ def normalize_bpm_to_genre(bpm: float | None, profile: GenreMixProfile) -> float
     if adjusted < profile.bpm_min:
         return None
     return round(adjusted, 2)
+
+
+_IGNORED_GENRE_VALUES = frozenset({"", "--", "desconocido", "unknown", "sin genero", "n/a", "n/d"})
+
+GENRE_TAG_ALIASES: dict[DJGenre, tuple[str, ...]] = {
+    DJGenre.TECHNO: (
+        "techno",
+        "melodic techno",
+        "peak time techno",
+        "acid techno",
+        "minimal techno",
+        "raw techno",
+        "hypnotic techno",
+        "driving techno",
+    ),
+    DJGenre.HARD_TECHNO: (
+        "hard techno",
+        "hardtechno",
+        "schranz",
+        "industrial techno",
+        "hard dance",
+    ),
+    DJGenre.TEKKNO: (
+        "tekkno",
+        "tekno",
+        "hardtek",
+        "frenchcore",
+        "tribe",
+        "rave tekno",
+    ),
+    DJGenre.TECH_HOUSE: (
+        "tech house",
+        "tech-house",
+        "minimal tech house",
+    ),
+    DJGenre.HOUSE: (
+        "house",
+        "deep house",
+        "progressive house",
+        "electro house",
+        "melodic house",
+        "afro house",
+        "funky house",
+        "disco & dance",
+        "classic house",
+    ),
+    DJGenre.HOUSE_REGGAETON: (
+        "house reggaeton",
+        "latin house",
+        "moombahton",
+        "reggaeton house",
+        "dembow house",
+    ),
+    DJGenre.REGGAETON: (
+        "reggaeton",
+        "regueton",
+        "urbano",
+        "dembow",
+        "perreo",
+        "latin urban",
+    ),
+    DJGenre.POP_ROCK: (
+        "pop",
+        "rock",
+        "pop / rock",
+        "pop rock",
+        "indie",
+        "indie rock",
+        "alternative",
+        "synthpop",
+    ),
+    DJGenre.MUSICA_ESPANOLA: (
+        "musica espanola",
+        "pop espanol",
+        "rumba",
+        "rumba catalana",
+        "flamenco pop",
+    ),
+    DJGenre.FIESTA: (
+        "fiesta",
+        "party",
+        "dance",
+        "disco",
+        "disco & dance",
+        "pop",
+        "reggaeton",
+        "hits",
+    ),
+    DJGenre.FLAMENCO: (
+        "flamenco",
+        "flamenco fusion",
+        "buleria",
+        "sevillanas",
+        "rumba flamenca",
+    ),
+}
+
+
+def normalize_genre_text(value: str | None) -> str:
+    if not value:
+        return ""
+    decomposed = unicodedata.normalize("NFKD", str(value))
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    cleaned = re.sub(r"\s+", " ", ascii_only.strip().lower())
+    return "" if cleaned in _IGNORED_GENRE_VALUES else cleaned
+
+
+def matches_genre_tags(
+    genre_tag: str | None,
+    subgenre_tag: str | None,
+    target_genre: DJGenre,
+    custom_tags: list[str] | None = None,
+) -> bool:
+    candidates = [normalize_genre_text(genre_tag), normalize_genre_text(subgenre_tag)]
+    candidates = [c for c in candidates if c]
+    if not candidates:
+        return False
+
+    if custom_tags:
+        normalized_custom = [normalize_genre_text(tag) for tag in custom_tags]
+        normalized_custom = [tag for tag in normalized_custom if tag]
+        if normalized_custom:
+            return any(c == tag for c in candidates for tag in normalized_custom)
+
+    aliases = GENRE_TAG_ALIASES.get(target_genre, ())
+    return any(c in aliases for c in candidates)

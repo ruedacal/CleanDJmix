@@ -13,10 +13,13 @@ from services.autodj.models import (
     TrackCuePlan,
 )
 from services.autodj.profiles import (
+    DJGenre,
     GenreMixProfile,
     camelot_score,
+    matches_genre_tags,
     normalize_bpm_to_genre,
     normalize_camelot,
+    normalize_genre_text,
 )
 
 _UNKNOWN_TOKENS = frozenset({"", "--"})
@@ -85,6 +88,8 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
     artist = _text(_first(record, "artist", "a"), 300)
     bpm = _clean_bpm(_first(record, "bpm", "b"))
     camelot = normalize_camelot(_text(_first(record, "initialkey", "camelot", "key", "k"), 16))
+    genre = _clean_genre_label(_first(record, "genre", "g"))
+    subgenre = _clean_genre_label(_first(record, "subgenre", "sg"))
     return SessionTrack(
         path=path,
         name=name,
@@ -92,7 +97,21 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
         duration_sec=duration_sec,
         bpm=bpm,
         camelot=camelot,
+        genre=genre,
+        subgenre=subgenre,
     )
+
+
+def filter_tracks_by_genre(
+    tracks: list[SessionTrack],
+    genre: DJGenre,
+    custom_tags: list[str] | None = None,
+) -> list[SessionTrack]:
+    return [
+        track
+        for track in tracks
+        if matches_genre_tags(track.genre, track.subgenre, genre, custom_tags)
+    ]
 
 
 def select_tracks(
@@ -270,3 +289,10 @@ def _clean_bpm(value: Any) -> float | None:
     except ValueError:
         return None
     return bpm if math.isfinite(bpm) and 40.0 < bpm <= 240.0 else None
+
+
+def _clean_genre_label(value: Any) -> str | None:
+    cleaned = _text(value, 120)
+    if cleaned is None:
+        return None
+    return cleaned if normalize_genre_text(cleaned) else None

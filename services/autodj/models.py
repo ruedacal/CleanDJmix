@@ -19,6 +19,8 @@ class SessionTrack(BaseModel):
     duration_sec: float = Field(..., gt=0.0, le=36000.0)
     bpm: float | None = Field(default=None, gt=40.0, le=240.0)
     camelot: str | None = Field(default=None, max_length=3)
+    genre: str | None = Field(default=None, max_length=120)
+    subgenre: str | None = Field(default=None, max_length=120)
 
 
 class TrackCuePlan(SessionTrack):
@@ -45,6 +47,8 @@ class SessionRequest(BaseModel):
     target_track_count: int = Field(default=MAX_SESSION_TRACKS, ge=2, le=MAX_SESSION_TRACKS)
     master_bpm_override: float | None = Field(default=None, gt=50.0, le=240.0)
     reorder_harmonic: bool = True
+    filter_by_genre: bool = False
+    genre_filter: list[str] | None = Field(default=None, max_length=50)
 
 
 class SessionResponse(BaseModel):

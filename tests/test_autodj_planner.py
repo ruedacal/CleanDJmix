@@ -8,6 +8,7 @@ import pytest
 from services.autodj.models import SessionTrack
 from services.autodj.planner import (
     build_session_cues,
+    filter_tracks_by_genre,
     normalize_record,
     select_tracks,
     sequence_tracks,
@@ -317,3 +318,39 @@ def test_select_tracks_dedupes_ranks_by_tier_distance_and_truncates():
         "/m/halftime.mp3",
     ]
     assert selected[0].name == "Exact"
+
+
+def test_normalize_record_extracts_and_cleans_genre_tags():
+    t1 = normalize_record({
+        "path": "/m/tech.flac",
+        "duration": "4:00",
+        "genre": "Tech House",
+        "subgenre": "Minimal Tech House",
+    })
+    t2 = normalize_record({
+        "path": "/m/unk.flac",
+        "duration": "4:00",
+        "genre": "Desconocido",
+        "subgenre": "--",
+    })
+    assert t1 is not None and t1.genre == "Tech House" and t1.subgenre == "Minimal Tech House"
+    assert t2 is not None and t2.genre is None and t2.subgenre is None
+
+
+def test_filter_tracks_by_genre_matches_precisely_without_cross_bleed():
+    tracks = [
+        SessionTrack(path="/m/1.flac", name="T1", duration_sec=240.0, genre="Techno"),
+        SessionTrack(path="/m/2.flac", name="T2", duration_sec=240.0, genre="Tech House"),
+        SessionTrack(path="/m/3.flac", name="T3", duration_sec=240.0, genre="Hard Techno"),
+        SessionTrack(path="/m/4.flac", name="T4", duration_sec=240.0, genre="House", subgenre="Progressive House"),
+        SessionTrack(path="/m/5.flac", name="T5", duration_sec=240.0, genre=None),
+    ]
+    techno_only = filter_tracks_by_genre(tracks, DJGenre.TECHNO)
+    house_only = filter_tracks_by_genre(tracks, DJGenre.HOUSE)
+    tech_house_only = filter_tracks_by_genre(tracks, DJGenre.TECH_HOUSE)
+    custom_only = filter_tracks_by_genre(tracks, DJGenre.TECHNO, custom_tags=["Progressive House", "Hard Techno"])
+
+    assert [t.path for t in techno_only] == ["/m/1.flac"]
+    assert [t.path for t in house_only] == ["/m/4.flac"]
+    assert [t.path for t in tech_house_only] == ["/m/2.flac"]
+    assert [t.path for t in custom_only] == ["/m/3.flac", "/m/4.flac"]
