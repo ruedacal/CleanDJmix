@@ -339,8 +339,9 @@ def test_normalize_record_extracts_and_cleans_genre_tags():
     })
     assert t1 is not None and t1.genre == "Tech House" and t1.subgenre == "Minimal Tech House"
     assert t1.energy == 78 and t1.danceability == 91 and t1.cover == "/cover?path=/m/tech.flac"
+    assert t1.intensity == 82 and t1.valence == 45 and t1.format == "FLAC"
     assert t2 is not None and t2.genre is None and t2.subgenre is None
-    assert t2.energy == 72 and t2.danceability is None
+    assert t2.energy == 72 and t2.danceability is None and t2.intensity == 72 and t2.valence == 45
 
 
 def test_filter_tracks_by_genre_matches_precisely_without_cross_bleed():

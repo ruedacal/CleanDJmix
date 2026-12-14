@@ -103,6 +103,15 @@ function resolveCoverUrl(item) {
     return getValidCover(direct);
 }
 
+const CAMELOT_PALETTE = {
+    '1A': '#4ade80', '2A': '#2dd4bf', '3A': '#22d3ee', '4A': '#38bdf8',
+    '5A': '#60a5fa', '6A': '#818cf8', '7A': '#a78bfa', '8A': '#c084fc',
+    '9A': '#e879f9', '10A': '#f472b6', '11A': '#fb7185', '12A': '#34d399',
+    '1B': '#86efac', '2B': '#67e8f9', '3B': '#7dd3fc', '4B': '#93c5fd',
+    '5B': '#a5b4fc', '6B': '#c4b5fd', '7B': '#ddd6fe', '8B': '#f0abfc',
+    '9B': '#f43f5e', '10B': '#fb923c', '11B': '#facc15', '12B': '#a3e635',
+};
+
 const IGNORED_GENRE_TOKENS = new Set(['', '--', 'desconocido', 'unknown', 'sin genero', 'sin género', 'n/a', 'n/d']);
 
 function normalizeGenreText(val) {
@@ -218,17 +227,31 @@ function dedupeRecordsByPath(records) {
         const dur = parseRecordDurationSec(rec);
         const valid = dur > 0;
         if (!valid) invalidCount += 1;
+        const energy = getRecordPct(rec, ['e', 'energy', 'energy_pct']);
+        const danceability = getRecordPct(rec, ['dance', 'danceability', 'dance_pct']);
+        const camelot = getRecordKey(rec);
+        let intensity = getRecordPct(rec, ['arousal', 'intensity', 'groove']);
+        if (intensity === null && energy !== null) {
+            const dRef = danceability !== null ? danceability : energy;
+            intensity = Math.min(100, Math.round(energy * 0.7 + dRef * 0.3));
+        }
+        let valence = getRecordPct(rec, ['valence', 'positivity']);
+        if (valence === null && energy !== null) {
+            valence = camelot && camelot.endsWith('B') ? 65 : 45;
+        }
         unique.push({
             raw: rec,
             path,
             title: getRecordTitle(rec),
             artist: getRecordArtist(rec),
             bpm: getRecordBpm(rec),
-            camelot: getRecordKey(rec),
+            camelot,
             genre: getRecordGenreTag(rec, ['genre', 'g']),
             subgenre: getRecordGenreTag(rec, ['subgenre', 'sg']),
-            energy: getRecordPct(rec, ['e', 'energy', 'energy_pct']),
-            danceability: getRecordPct(rec, ['dance', 'danceability', 'dance_pct']),
+            energy,
+            danceability,
+            intensity,
+            valence,
             cover: resolveCoverUrl(rec),
             durationSec: dur,
             valid,
@@ -309,7 +332,49 @@ const DanceBar = ({ value, compact = false }) => {
     );
 };
 
-const DeckCard = ({ deckId, deckState, isPlaying }) => {
+const IntensityBar = ({ value }) => {
+    const hasVal = value !== null && value !== undefined;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    return (
+        <div className="flex flex-col gap-0.5 w-16 mx-auto">
+            <div className="flex items-center justify-between w-full text-[9.5px] font-mono">
+                <span className="inline-flex items-center gap-1 text-gray-400">
+                    <Icons.Flame size={11} className="inline-block" />
+                </span>
+                <span className={`font-bold ${hasVal ? 'text-emerald-400' : 'text-zinc-500'}`}>{hasVal ? `${value}%` : '--'}</span>
+            </div>
+            <div className="w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750">
+                <div
+                    className={`h-full rounded-full ${hasVal ? 'bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_6px_rgba(16,185,129,0.4)]' : 'bg-zinc-700'}`}
+                    style={{ width: `${pct}%` }}
+                />
+            </div>
+        </div>
+    );
+};
+
+const PositivityBar = ({ value }) => {
+    const hasVal = value !== null && value !== undefined;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    return (
+        <div className="flex flex-col gap-0.5 w-16 mx-auto">
+            <div className="flex items-center justify-between w-full text-[9.5px] font-mono">
+                <span className="inline-flex items-center gap-1 text-gray-400">
+                    <Icons.Sparkles size={11} className="inline-block" />
+                </span>
+                <span className={`font-bold ${hasVal ? 'text-cyan-300' : 'text-zinc-500'}`}>{hasVal ? `${value}%` : '--'}</span>
+            </div>
+            <div className="w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750">
+                <div
+                    className={`h-full rounded-full ${hasVal ? 'bg-gradient-to-r from-cyan-500 to-blue-400 shadow-[0_0_6px_rgba(6,182,212,0.4)]' : 'bg-zinc-700'}`}
+                    style={{ width: `${pct}%` }}
+                />
+            </div>
+        </div>
+    );
+};
+
+const DeckCard = ({ deckId, deckState }) => {
     const track = deckState?.track;
     const isActive = Boolean(deckState?.isActive);
     const isSpinning = Boolean(deckState?.isSpinning);
@@ -321,86 +386,175 @@ const DeckCard = ({ deckId, deckState, isPlaying }) => {
     const cueOutPct = track ? Math.min(100, ((track.cue_out_sec || duration) / duration) * 100) : 100;
     const coverUrl = resolveCoverUrl(track);
 
-    return (
-        <div className={`rounded-xl border p-3.5 transition-all ${isActive ? 'bg-[#0c1319] border-cyan-500/65 shadow-[0_0_24px_rgba(34,211,238,0.14)]' : 'bg-[#0e0e13] border-djzinc-800'}`}>
-            <div className="flex items-center justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? 'bg-cyan-500 text-black' : 'bg-djzinc-800 text-zinc-300 border border-djzinc-700'}`}>
-                        DECK {deckId}
-                    </span>
-                    <span className={`font-mono text-[11px] ${isSpinning ? 'text-emerald-400 font-semibold' : 'text-zinc-400'}`}>
-                        {isSpinning ? '● GIRANDO / AL AIRE' : (isActive ? (isPlaying ? 'ACTIVO' : 'LISTO') : (track ? 'EN CUE' : 'VACÍO'))}
-                    </span>
-                </div>
-                <div className="flex items-center gap-2 font-mono text-[11px]">
-                    <span className="px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-zinc-300">
-                        GAIN {Math.round((deckState?.gain || 0) * 100)}%
-                    </span>
-                    <span className={`px-1.5 py-0.5 rounded border ${Math.round(deckState?.lowDb || 0) < -5 ? 'bg-amber-950/70 border-amber-500/50 text-amber-300' : 'bg-black/50 border-white/10 text-zinc-400'}`}>
-                        LOW {Math.round(deckState?.lowDb || 0)}dB
-                    </span>
-                </div>
-            </div>
+    const isEmpty = !track;
+    const camelotVal = isEmpty ? '--' : (track.camelot || '--');
+    const camelotBg = isEmpty || camelotVal === '--' ? '#27272a' : (CAMELOT_PALETTE[camelotVal] || '#10b981');
+    const camelotTextCls = isEmpty || camelotVal === '--' ? 'text-zinc-400' : 'text-black';
+    const bpmText = isEmpty ? '--.--' : Number(track.synced_bpm || track.genre_bpm || 0).toFixed(2);
+    const trackFormat = (() => {
+        if (isEmpty) return '--';
+        if (track.format && String(track.format).trim()) return String(track.format).trim().toUpperCase();
+        const ext = String(track.path || '').match(/\.([a-z0-9]{2,5})$/i);
+        return ext ? ext[1].toUpperCase() : 'AUDIO';
+    })();
+    const energyVal = isEmpty ? 0 : (track.energy ?? 0);
+    const intensityVal = isEmpty ? 0 : (track.intensity ?? (track.energy != null ? Math.round(track.energy * 0.85) : 0));
+    const danceVal = isEmpty ? 0 : (track.danceability ?? 0);
+    const valenceVal = isEmpty ? 0 : (track.valence ?? 0);
+    const vibeText = isEmpty ? 'STANDBY' : (track.subgenre || track.genre || 'AutoDJ Mix');
 
+    return (
+        <div
+            className={`rounded-3xl border transition-all relative overflow-hidden flex flex-col justify-between p-4 sm:p-5 select-none ${
+                isActive
+                    ? 'bg-gradient-to-b from-[#0c0d1c] to-[#06060c] border-djcyan-500/70 shadow-[0_0_25px_rgba(6,182,212,0.2)]'
+                    : 'bg-[#07070f] border-zinc-800 hover:border-zinc-700'
+            }`}
+        >
             {track ? (
-                <div className="flex flex-col gap-3">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                        {/* DISCO GIRATORIO CON CARÁTULA */}
-                        <div className="relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center">
+                <div className="flex flex-col gap-3.5">
+                    {/* FILA PRINCIPAL COPIADA DE COPILOT: IZQUIERDA (DISCO GRANDE + INFO) + SEPARADOR + TONO/TEMPO + DERECHA (DECK N + 4 BARRAS) */}
+                    <div className="flex flex-col md:flex-row items-stretch justify-between gap-4 pb-3 border-b border-zinc-800/70">
+                        {/* IZQUIERDA: DISCO GIRATORIO GRANDE CON CARÁTULA + TÍTULO / AUTOR / GÉNERO */}
+                        <div className="flex items-center gap-4 min-w-0 flex-1">
                             <div
-                                className={`w-full h-full rounded-full bg-[#09090d] border-2 p-2.5 flex items-center justify-center shadow-xl ${isSpinning ? 'border-cyan-400/80 shadow-[0_0_24px_rgba(34,211,238,0.3)]' : (isActive ? 'border-cyan-500/40' : 'border-djzinc-700')}`}
-                                style={{
-                                    backgroundImage: 'repeating-radial-gradient(circle at center, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 5px)',
-                                    animation: 'spin 2.6s linear infinite',
-                                    animationPlayState: isSpinning ? 'running' : 'paused',
-                                }}
+                                className="relative shrink-0 flex items-center justify-center"
+                                style={{ width: '148px', height: '148px', minWidth: '148px', minHeight: '148px' }}
                             >
-                                <img
-                                    src={coverUrl}
-                                    alt={track.name || 'Cover'}
-                                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-white/30 shadow-inner"
-                                    onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }}
-                                />
-                                <span className="absolute w-3 h-3 rounded-full bg-[#09090b] border border-cyan-400/80 shadow pointer-events-none" />
+                                <div
+                                    className={`w-full h-full rounded-full bg-[#09090d] border-2 p-3 flex items-center justify-center shadow-2xl ${
+                                        isSpinning
+                                            ? 'border-cyan-400/85 shadow-[0_0_28px_rgba(34,211,238,0.35)]'
+                                            : (isActive ? 'border-cyan-500/45' : 'border-zinc-700/80')
+                                    }`}
+                                    style={{
+                                        backgroundImage:
+                                            'repeating-radial-gradient(circle at center, rgba(255,255,255,0.07) 0px, rgba(255,255,255,0.07) 1px, transparent 1px, transparent 5px)',
+                                        animation: 'spin 2.4s linear infinite',
+                                        animationPlayState: isSpinning ? 'running' : 'paused',
+                                    }}
+                                >
+                                    <img
+                                        loading="lazy"
+                                        decoding="async"
+                                        src={coverUrl}
+                                        alt={track.name || 'Cover'}
+                                        className="w-[78px] h-[78px] rounded-full object-cover border-2 border-white/30 shadow-inner"
+                                        onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }}
+                                    />
+                                    <span className="absolute w-3.5 h-3.5 rounded-full bg-[#09090b] border border-cyan-400/85 shadow pointer-events-none" />
+                                </div>
+                            </div>
+
+                            <div className="min-w-0 flex-1 flex flex-col justify-center">
+                                <span
+                                    className="font-syne font-bold text-[15px] text-white leading-snug line-clamp-2 break-words"
+                                    style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
+                                    title={track.name}
+                                >
+                                    {track.name}
+                                </span>
+                                <span className="font-mono text-[12px] text-zinc-400 leading-tight truncate mt-1" title={track.artist || 'Artista'}>
+                                    {track.artist || 'Artista desconocido'}
+                                </span>
+                                <div className="mt-2">
+                                    <span className="inline-block px-2 py-0.5 rounded bg-cyan-950/30 border border-cyan-500/35 text-[10px] font-mono text-cyan-200 truncate max-w-[180px]">
+                                        {track.genre || '-- GÉNERO --'}
+                                    </span>
+                                </div>
                             </div>
                         </div>
 
-                        {/* DATOS BÁSICOS: CANCIÓN, AUTOR, GÉNERO, BPM, CAMELOT */}
-                        <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                            <div className="min-w-0">
-                                <div className="text-sm font-bold text-djcyan-400 truncate" title={track.name}>
-                                    {track.name}
+                        {/* CENTRO + DERECHA CON SEPARADOR VERTICAL (EXACTO A COPILOT) */}
+                        <div className="flex flex-wrap sm:flex-nowrap items-stretch gap-4 md:border-l border-zinc-800/80 md:pl-4 shrink-0">
+                            {/* BLOQUE TONO / TEMPO / VIBE */}
+                            <div className="flex flex-col justify-between gap-2 py-0.5 min-w-[146px] self-stretch">
+                                <div className="flex-1 flex items-center gap-2" title={getHarmonicKeyDisplay(camelotVal)}>
+                                    <span
+                                        className={`px-2 py-0.5 rounded-md font-orbitron font-black text-[11px] shadow-sm ${camelotTextCls}`}
+                                        style={{ backgroundColor: camelotBg }}
+                                    >
+                                        {camelotVal}
+                                    </span>
+                                    <span className="text-[9px] font-mono uppercase text-zinc-400 font-bold">TONO</span>
+                                    <span className="font-orbitron font-black text-[15px] text-white ml-auto tracking-tight">{camelotVal}</span>
                                 </div>
-                                <div className="text-xs text-gray-300 truncate" title={track.artist || 'Artista desconocido'}>
-                                    {track.artist || 'Artista desconocido'}
+
+                                <div className="flex-1 flex items-center gap-2">
+                                    <span className="text-[9px] font-mono uppercase text-zinc-400 font-bold">TEMPO</span>
+                                    <span className="font-orbitron font-black text-[16px] text-white tracking-tight">{bpmText}</span>
+                                    <span className="text-[9px] font-mono text-zinc-500 ml-auto font-bold">BPM</span>
+                                </div>
+
+                                <div className="px-2.5 py-0.5 rounded-full bg-purple-950/50 border border-purple-500/50 text-[9.5px] font-mono text-purple-200 text-center truncate max-w-[160px]">
+                                    ✨ {vibeText}
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[140px]">
-                                    {track.genre || track.subgenre || 'Sin género'}
-                                </span>
-                                <span className="ws-bpm text-[12px] px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750">
-                                    {track.synced_bpm} BPM
-                                    {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
-                                        ? ` (${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%)`
-                                        : ''}
-                                </span>
-                                <span title={getHarmonicKeyDisplay(track.camelot)}>
-                                    <CamelotKeyBadge value={track.camelot} />
-                                </span>
-                            </div>
+                            {/* DERECHA: FORMATO + DECK A/B ARRIBA + LAS 4 BARRAS DE COPILOT */}
+                            <div className="w-[182px] flex flex-col justify-between gap-1.5">
+                                <div className="flex items-center justify-end gap-1.5 mb-0.5">
+                                    <span className="px-1.5 py-0.2 rounded bg-zinc-900 border border-zinc-700/80 font-mono text-[8.5px] font-bold text-zinc-300 uppercase">
+                                        {trackFormat}
+                                    </span>
+                                    <span className="font-orbitron font-black text-[12.5px] text-white tracking-wider">
+                                        DECK {deckId}
+                                    </span>
+                                    <span className={`px-1.5 py-0.2 rounded-full font-mono text-[8px] font-bold uppercase border ${
+                                        isSpinning
+                                            ? 'bg-emerald-950/80 border-emerald-500/50 text-emerald-300'
+                                            : (isActive ? 'bg-cyan-950/80 border-cyan-500/40 text-cyan-300' : 'bg-zinc-900 border-zinc-800 text-zinc-400')
+                                    }`}>
+                                        {isSpinning ? 'ON AIR' : (isActive ? 'LISTO' : 'CUE')}
+                                    </span>
+                                </div>
 
-                            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-                                <EnergyBar value={track.energy} />
-                                <DanceBar value={track.danceability} />
+                                <div>
+                                    <div className="flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5">
+                                        <span className="text-amber-400 flex items-center gap-1"><Icons.Zap size={9} /> ENERGÍA</span>
+                                        <span className="text-amber-400">{track.energy != null ? `${energyVal}%` : '--'}</span>
+                                    </div>
+                                    <div className="w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden">
+                                        <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300" style={{ width: `${energyVal}%` }} />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5">
+                                        <span className="text-emerald-400 flex items-center gap-1"><Icons.Activity size={9} /> INTENSIDAD</span>
+                                        <span className="text-emerald-400">{track.intensity != null || track.energy != null ? `${intensityVal}%` : '--'}</span>
+                                    </div>
+                                    <div className="w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden">
+                                        <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-300" style={{ width: `${intensityVal}%` }} />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5">
+                                        <span className="text-purple-400 flex items-center gap-1"><Icons.Sliders size={9} /> DANZABILIDAD</span>
+                                        <span className="text-purple-400">{track.danceability != null ? `${danceVal}%` : '--'}</span>
+                                    </div>
+                                    <div className="w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden">
+                                        <div className="h-full rounded-full bg-gradient-to-r from-purple-500 to-fuchsia-400 transition-all duration-300" style={{ width: `${danceVal}%` }} />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div className="flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5">
+                                        <span className="text-cyan-400 flex items-center gap-1"><Icons.Sparkles size={9} /> POSITIVIDAD</span>
+                                        <span className="text-cyan-400">{track.valence != null || track.energy != null ? `${valenceVal}%` : '--'}</span>
+                                    </div>
+                                    <div className="w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden">
+                                        <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-sky-400 transition-all duration-300" style={{ width: `${valenceVal}%` }} />
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
 
-                    {/* BARRA DE PROGRESO Y MARCADORES CUE */}
+                    {/* BARRA DE PROGRESO Y CUES QUIRÚRGICOS */}
                     <div className="flex flex-col gap-1">
-                        <div className="relative h-2.5 w-full rounded-full bg-djzinc-900 border border-djzinc-750 overflow-hidden">
+                        <div className="relative h-2 w-full rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
                             <div
                                 className="absolute inset-y-0 bg-amber-500/25"
                                 style={{ left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` }}
@@ -414,13 +568,18 @@ const DeckCard = ({ deckId, deckState, isPlaying }) => {
                             <div className="absolute inset-y-0 w-0.5 bg-amber-400" style={{ left: `${transStartPct}%` }} title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`} />
                         </div>
                         <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
-                            <span>Cue In {formatTimeSec(track.cue_in_sec)} · Mix {formatTimeSec(track.transition_start_sec)}</span>
+                            <span>
+                                Cue {formatTimeSec(track.cue_in_sec)} · Mix {formatTimeSec(track.transition_start_sec)}
+                                {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
+                                    ? ` · Pitch ${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%`
+                                    : ''}
+                            </span>
                             <span className="text-zinc-200">{formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}</span>
                         </div>
                     </div>
                 </div>
             ) : (
-                <div className="py-8 text-center text-xs text-zinc-500 font-mono">
+                <div className="py-12 text-center text-xs text-zinc-500 font-mono">
                     Esperando pista...
                 </div>
             )}
@@ -1418,6 +1577,8 @@ export const AutoDJWorkspace = ({
                                 <th className="py-2.5 px-2 text-center">Key / Armonía</th>
                                 <th className="py-2.5 px-2 text-center">Energía</th>
                                 <th className="py-2.5 px-2 text-center">Dance</th>
+                                <th className="py-2.5 px-2 text-center">Intensidad</th>
+                                <th className="py-2.5 px-2 text-center">Positividad</th>
                                 <th className="py-2.5 px-2.5 text-center">Cue In → Mix → Out</th>
                                 <th className="py-2.5 px-3 text-right">Cabina</th>
                             </tr>
@@ -1590,6 +1751,14 @@ export const AutoDJWorkspace = ({
 
                                         <td className="py-2 px-2 text-center">
                                             <DanceBar value={t.danceability} compact />
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center">
+                                            <IntensityBar value={t.intensity} />
+                                        </td>
+
+                                        <td className="py-2 px-2 text-center">
+                                            <PositivityBar value={t.valence} />
                                         </td>
 
                                         <td className="py-2 px-2.5 text-center font-mono whitespace-nowrap">

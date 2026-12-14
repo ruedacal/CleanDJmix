@@ -92,6 +92,20 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
     subgenre = _clean_genre_label(_first(record, "subgenre", "sg"))
     energy = _clean_pct(_first(record, "e", "energy", "energy_pct"))
     danceability = _clean_pct(_first(record, "dance", "danceability", "dance_pct"))
+    intensity = _clean_pct(_first(record, "arousal", "intensity", "groove"))
+    if intensity is None and energy is not None:
+        d_ref = danceability if danceability is not None else energy
+        intensity = min(100, int(round(energy * 0.7 + d_ref * 0.3)))
+    valence = _clean_pct(_first(record, "valence", "positivity"))
+    if valence is None and energy is not None:
+        valence = 65 if (camelot and camelot.endswith("B")) else 45
+    fmt = _text(_first(record, "format"), 20)
+    if fmt is None and "." in path:
+        ext = path.rsplit(".", 1)[-1].strip().upper()
+        if 1 < len(ext) <= 10:
+            fmt = ext[:20]
+    elif fmt is not None:
+        fmt = fmt.upper()
     cover = _text(_first(record, "cover"), 1200)
     return SessionTrack(
         path=path,
@@ -104,6 +118,9 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
         subgenre=subgenre,
         energy=energy,
         danceability=danceability,
+        intensity=intensity,
+        valence=valence,
+        format=fmt,
         cover=cover,
     )
 

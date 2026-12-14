@@ -23,6 +23,9 @@ class SessionTrack(BaseModel):
     subgenre: str | None = Field(default=None, max_length=120)
     energy: int | None = Field(default=None, ge=0, le=100)
     danceability: int | None = Field(default=None, ge=0, le=100)
+    intensity: int | None = Field(default=None, ge=0, le=100)
+    valence: int | None = Field(default=None, ge=0, le=100)
+    format: str | None = Field(default=None, max_length=20)
     cover: str | None = Field(default=None, max_length=1200)
 
 

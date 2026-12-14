@@ -30237,6 +30237,32 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const direct = item.cover || (item.path ? `/cover?path=${encodeURIComponent(item.path)}` : item.f ? `/cover?path=${encodeURIComponent(item.f)}` : null);
     return getValidCover(direct);
   }
+  var CAMELOT_PALETTE = {
+    "1A": "#4ade80",
+    "2A": "#2dd4bf",
+    "3A": "#22d3ee",
+    "4A": "#38bdf8",
+    "5A": "#60a5fa",
+    "6A": "#818cf8",
+    "7A": "#a78bfa",
+    "8A": "#c084fc",
+    "9A": "#e879f9",
+    "10A": "#f472b6",
+    "11A": "#fb7185",
+    "12A": "#34d399",
+    "1B": "#86efac",
+    "2B": "#67e8f9",
+    "3B": "#7dd3fc",
+    "4B": "#93c5fd",
+    "5B": "#a5b4fc",
+    "6B": "#c4b5fd",
+    "7B": "#ddd6fe",
+    "8B": "#f0abfc",
+    "9B": "#f43f5e",
+    "10B": "#fb923c",
+    "11B": "#facc15",
+    "12B": "#a3e635"
+  };
   var IGNORED_GENRE_TOKENS = /* @__PURE__ */ new Set(["", "--", "desconocido", "unknown", "sin genero", "sin g\xE9nero", "n/a", "n/d"]);
   function normalizeGenreText(val) {
     if (!val || typeof val !== "string") return "";
@@ -30340,17 +30366,31 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const dur = parseRecordDurationSec(rec);
       const valid = dur > 0;
       if (!valid) invalidCount += 1;
+      const energy = getRecordPct(rec, ["e", "energy", "energy_pct"]);
+      const danceability = getRecordPct(rec, ["dance", "danceability", "dance_pct"]);
+      const camelot = getRecordKey(rec);
+      let intensity = getRecordPct(rec, ["arousal", "intensity", "groove"]);
+      if (intensity === null && energy !== null) {
+        const dRef = danceability !== null ? danceability : energy;
+        intensity = Math.min(100, Math.round(energy * 0.7 + dRef * 0.3));
+      }
+      let valence = getRecordPct(rec, ["valence", "positivity"]);
+      if (valence === null && energy !== null) {
+        valence = camelot && camelot.endsWith("B") ? 65 : 45;
+      }
       unique.push({
         raw: rec,
         path,
         title: getRecordTitle(rec),
         artist: getRecordArtist(rec),
         bpm: getRecordBpm(rec),
-        camelot: getRecordKey(rec),
+        camelot,
         genre: getRecordGenreTag(rec, ["genre", "g"]),
         subgenre: getRecordGenreTag(rec, ["subgenre", "sg"]),
-        energy: getRecordPct(rec, ["e", "energy", "energy_pct"]),
-        danceability: getRecordPct(rec, ["dance", "danceability", "dance_pct"]),
+        energy,
+        danceability,
+        intensity,
+        valence,
         cover: resolveCoverUrl(rec),
         durationSec: dur,
         valid
@@ -30391,7 +30431,30 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     )));
   };
-  var DeckCard = ({ deckId, deckState, isPlaying }) => {
+  var IntensityBar = ({ value }) => {
+    const hasVal = value !== null && value !== void 0;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-0.5 w-16 mx-auto" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between w-full text-[9.5px] font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 text-gray-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Flame, { size: 11, className: "inline-block" })), /* @__PURE__ */ React.createElement("span", { className: `font-bold ${hasVal ? "text-emerald-400" : "text-zinc-500"}` }, hasVal ? `${value}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750" }, /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: `h-full rounded-full ${hasVal ? "bg-gradient-to-r from-emerald-500 to-teal-400 shadow-[0_0_6px_rgba(16,185,129,0.4)]" : "bg-zinc-700"}`,
+        style: { width: `${pct}%` }
+      }
+    )));
+  };
+  var PositivityBar = ({ value }) => {
+    const hasVal = value !== null && value !== void 0;
+    const pct = hasVal ? Math.min(100, Math.max(8, value)) : 0;
+    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-0.5 w-16 mx-auto" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between w-full text-[9.5px] font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 text-gray-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Sparkles, { size: 11, className: "inline-block" })), /* @__PURE__ */ React.createElement("span", { className: `font-bold ${hasVal ? "text-cyan-300" : "text-zinc-500"}` }, hasVal ? `${value}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-djzinc-850 h-1.5 rounded-full overflow-hidden border border-djzinc-750" }, /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: `h-full rounded-full ${hasVal ? "bg-gradient-to-r from-cyan-500 to-blue-400 shadow-[0_0_6px_rgba(6,182,212,0.4)]" : "bg-zinc-700"}`,
+        style: { width: `${pct}%` }
+      }
+    )));
+  };
+  var DeckCard = ({ deckId, deckState }) => {
+    var _a, _b, _c, _d;
     const track = deckState == null ? void 0 : deckState.track;
     const isActive = Boolean(deckState == null ? void 0 : deckState.isActive);
     const isSpinning = Boolean(deckState == null ? void 0 : deckState.isSpinning);
@@ -30402,43 +30465,89 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const transStartPct = track ? Math.min(100, (track.transition_start_sec || 0) / duration * 100) : 0;
     const cueOutPct = track ? Math.min(100, (track.cue_out_sec || duration) / duration * 100) : 100;
     const coverUrl = resolveCoverUrl(track);
-    return /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-3.5 transition-all ${isActive ? "bg-[#0c1319] border-cyan-500/65 shadow-[0_0_24px_rgba(34,211,238,0.14)]" : "bg-[#0e0e13] border-djzinc-800"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 mb-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded font-mono text-[11px] font-bold tracking-wider ${isActive ? "bg-cyan-500 text-black" : "bg-djzinc-800 text-zinc-300 border border-djzinc-700"}` }, "DECK ", deckId), /* @__PURE__ */ React.createElement("span", { className: `font-mono text-[11px] ${isSpinning ? "text-emerald-400 font-semibold" : "text-zinc-400"}` }, isSpinning ? "\u25CF GIRANDO / AL AIRE" : isActive ? isPlaying ? "ACTIVO" : "LISTO" : track ? "EN CUE" : "VAC\xCDO")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-black/50 border border-white/10 text-zinc-300" }, "GAIN ", Math.round(((deckState == null ? void 0 : deckState.gain) || 0) * 100), "%"), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded border ${Math.round((deckState == null ? void 0 : deckState.lowDb) || 0) < -5 ? "bg-amber-950/70 border-amber-500/50 text-amber-300" : "bg-black/50 border-white/10 text-zinc-400"}` }, "LOW ", Math.round((deckState == null ? void 0 : deckState.lowDb) || 0), "dB"))), track ? /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3.5 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "relative w-20 h-20 sm:w-24 sm:h-24 shrink-0 flex items-center justify-center" }, /* @__PURE__ */ React.createElement(
+    const isEmpty = !track;
+    const camelotVal = isEmpty ? "--" : track.camelot || "--";
+    const camelotBg = isEmpty || camelotVal === "--" ? "#27272a" : CAMELOT_PALETTE[camelotVal] || "#10b981";
+    const camelotTextCls = isEmpty || camelotVal === "--" ? "text-zinc-400" : "text-black";
+    const bpmText = isEmpty ? "--.--" : Number(track.synced_bpm || track.genre_bpm || 0).toFixed(2);
+    const trackFormat = (() => {
+      if (isEmpty) return "--";
+      if (track.format && String(track.format).trim()) return String(track.format).trim().toUpperCase();
+      const ext = String(track.path || "").match(/\.([a-z0-9]{2,5})$/i);
+      return ext ? ext[1].toUpperCase() : "AUDIO";
+    })();
+    const energyVal = isEmpty ? 0 : (_a = track.energy) != null ? _a : 0;
+    const intensityVal = isEmpty ? 0 : (_b = track.intensity) != null ? _b : track.energy != null ? Math.round(track.energy * 0.85) : 0;
+    const danceVal = isEmpty ? 0 : (_c = track.danceability) != null ? _c : 0;
+    const valenceVal = isEmpty ? 0 : (_d = track.valence) != null ? _d : 0;
+    const vibeText = isEmpty ? "STANDBY" : track.subgenre || track.genre || "AutoDJ Mix";
+    return /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: `w-full h-full rounded-full bg-[#09090d] border-2 p-2.5 flex items-center justify-center shadow-xl ${isSpinning ? "border-cyan-400/80 shadow-[0_0_24px_rgba(34,211,238,0.3)]" : isActive ? "border-cyan-500/40" : "border-djzinc-700"}`,
-        style: {
-          backgroundImage: "repeating-radial-gradient(circle at center, rgba(255,255,255,0.06) 0px, rgba(255,255,255,0.06) 1px, transparent 1px, transparent 5px)",
-          animation: "spin 2.6s linear infinite",
-          animationPlayState: isSpinning ? "running" : "paused"
-        }
+        className: `rounded-3xl border transition-all relative overflow-hidden flex flex-col justify-between p-4 sm:p-5 select-none ${isActive ? "bg-gradient-to-b from-[#0c0d1c] to-[#06060c] border-djcyan-500/70 shadow-[0_0_25px_rgba(6,182,212,0.2)]" : "bg-[#07070f] border-zinc-800 hover:border-zinc-700"}`
       },
-      /* @__PURE__ */ React.createElement(
-        "img",
+      track ? /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-3.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col md:flex-row items-stretch justify-between gap-4 pb-3 border-b border-zinc-800/70" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-4 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(
+        "div",
         {
-          src: coverUrl,
-          alt: track.name || "Cover",
-          className: "w-11 h-11 sm:w-12 sm:h-12 rounded-full object-cover border border-white/30 shadow-inner",
-          onError: (e) => {
-            e.target.onerror = null;
-            e.target.src = DEFAULT_VINYL_SVG2;
-          }
+          className: "relative shrink-0 flex items-center justify-center",
+          style: { width: "148px", height: "148px", minWidth: "148px", minHeight: "148px" }
+        },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            className: `w-full h-full rounded-full bg-[#09090d] border-2 p-3 flex items-center justify-center shadow-2xl ${isSpinning ? "border-cyan-400/85 shadow-[0_0_28px_rgba(34,211,238,0.35)]" : isActive ? "border-cyan-500/45" : "border-zinc-700/80"}`,
+            style: {
+              backgroundImage: "repeating-radial-gradient(circle at center, rgba(255,255,255,0.07) 0px, rgba(255,255,255,0.07) 1px, transparent 1px, transparent 5px)",
+              animation: "spin 2.4s linear infinite",
+              animationPlayState: isSpinning ? "running" : "paused"
+            }
+          },
+          /* @__PURE__ */ React.createElement(
+            "img",
+            {
+              loading: "lazy",
+              decoding: "async",
+              src: coverUrl,
+              alt: track.name || "Cover",
+              className: "w-[78px] h-[78px] rounded-full object-cover border-2 border-white/30 shadow-inner",
+              onError: (e) => {
+                e.target.onerror = null;
+                e.target.src = DEFAULT_VINYL_SVG2;
+              }
+            }
+          ),
+          /* @__PURE__ */ React.createElement("span", { className: "absolute w-3.5 h-3.5 rounded-full bg-[#09090b] border border-cyan-400/85 shadow pointer-events-none" })
+        )
+      ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 flex flex-col justify-center" }, /* @__PURE__ */ React.createElement(
+        "span",
+        {
+          className: "font-syne font-bold text-[15px] text-white leading-snug line-clamp-2 break-words",
+          style: { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" },
+          title: track.name
+        },
+        track.name
+      ), /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[12px] text-zinc-400 leading-tight truncate mt-1", title: track.artist || "Artista" }, track.artist || "Artista desconocido"), /* @__PURE__ */ React.createElement("div", { className: "mt-2" }, /* @__PURE__ */ React.createElement("span", { className: "inline-block px-2 py-0.5 rounded bg-cyan-950/30 border border-cyan-500/35 text-[10px] font-mono text-cyan-200 truncate max-w-[180px]" }, track.genre || "-- G\xC9NERO --")))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap sm:flex-nowrap items-stretch gap-4 md:border-l border-zinc-800/80 md:pl-4 shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col justify-between gap-2 py-0.5 min-w-[146px] self-stretch" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 flex items-center gap-2", title: getHarmonicKeyDisplay(camelotVal) }, /* @__PURE__ */ React.createElement(
+        "span",
+        {
+          className: `px-2 py-0.5 rounded-md font-orbitron font-black text-[11px] shadow-sm ${camelotTextCls}`,
+          style: { backgroundColor: camelotBg }
+        },
+        camelotVal
+      ), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase text-zinc-400 font-bold" }, "TONO"), /* @__PURE__ */ React.createElement("span", { className: "font-orbitron font-black text-[15px] text-white ml-auto tracking-tight" }, camelotVal)), /* @__PURE__ */ React.createElement("div", { className: "flex-1 flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase text-zinc-400 font-bold" }, "TEMPO"), /* @__PURE__ */ React.createElement("span", { className: "font-orbitron font-black text-[16px] text-white tracking-tight" }, bpmText), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono text-zinc-500 ml-auto font-bold" }, "BPM")), /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-0.5 rounded-full bg-purple-950/50 border border-purple-500/50 text-[9.5px] font-mono text-purple-200 text-center truncate max-w-[160px]" }, "\u2728 ", vibeText)), /* @__PURE__ */ React.createElement("div", { className: "w-[182px] flex flex-col justify-between gap-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end gap-1.5 mb-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded bg-zinc-900 border border-zinc-700/80 font-mono text-[8.5px] font-bold text-zinc-300 uppercase" }, trackFormat), /* @__PURE__ */ React.createElement("span", { className: "font-orbitron font-black text-[12.5px] text-white tracking-wider" }, "DECK ", deckId), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.2 rounded-full font-mono text-[8px] font-bold uppercase border ${isSpinning ? "bg-emerald-950/80 border-emerald-500/50 text-emerald-300" : isActive ? "bg-cyan-950/80 border-cyan-500/40 text-cyan-300" : "bg-zinc-900 border-zinc-800 text-zinc-400"}` }, isSpinning ? "ON AIR" : isActive ? "LISTO" : "CUE")), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(ShellIcons.Zap, { size: 9 }), " ENERG\xCDA"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-400" }, track.energy != null ? `${energyVal}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300", style: { width: `${energyVal}%` } }))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(ShellIcons.Activity, { size: 9 }), " INTENSIDAD"), /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400" }, track.intensity != null || track.energy != null ? `${intensityVal}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full rounded-full bg-gradient-to-r from-emerald-400 to-teal-400 transition-all duration-300", style: { width: `${intensityVal}%` } }))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-purple-400 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(ShellIcons.Sliders, { size: 9 }), " DANZABILIDAD"), /* @__PURE__ */ React.createElement("span", { className: "text-purple-400" }, track.danceability != null ? `${danceVal}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full rounded-full bg-gradient-to-r from-purple-500 to-fuchsia-400 transition-all duration-300", style: { width: `${danceVal}%` } }))), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[8.5px] font-mono font-bold mb-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 flex items-center gap-1" }, /* @__PURE__ */ React.createElement(ShellIcons.Sparkles, { size: 9 }), " POSITIVIDAD"), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400" }, track.valence != null || track.energy != null ? `${valenceVal}%` : "--")), /* @__PURE__ */ React.createElement("div", { className: "w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full rounded-full bg-gradient-to-r from-cyan-400 to-sky-400 transition-all duration-300", style: { width: `${valenceVal}%` } })))))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-2 w-full rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden" }, /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "absolute inset-y-0 bg-amber-500/25",
+          style: { left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` },
+          title: "Zona de mezcla"
         }
-      ),
-      /* @__PURE__ */ React.createElement("span", { className: "absolute w-3 h-3 rounded-full bg-[#09090b] border border-cyan-400/80 shadow pointer-events-none" })
-    )), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-w-0 flex flex-col gap-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-djcyan-400 truncate", title: track.name }, track.name), /* @__PURE__ */ React.createElement("div", { className: "text-xs text-gray-300 truncate", title: track.artist || "Artista desconocido" }, track.artist || "Artista desconocido")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[140px]" }, track.genre || track.subgenre || "Sin g\xE9nero"), /* @__PURE__ */ React.createElement("span", { className: "ws-bpm text-[12px] px-1.5 py-0.5 rounded bg-djzinc-900 border border-djzinc-750" }, track.synced_bpm, " BPM", track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? ` (${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%)` : ""), /* @__PURE__ */ React.createElement("span", { title: getHarmonicKeyDisplay(track.camelot) }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: track.camelot }))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2.5 pt-0.5" }, /* @__PURE__ */ React.createElement(EnergyBar, { value: track.energy }), /* @__PURE__ */ React.createElement(DanceBar, { value: track.danceability })))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-2.5 w-full rounded-full bg-djzinc-900 border border-djzinc-750 overflow-hidden" }, /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        className: "absolute inset-y-0 bg-amber-500/25",
-        style: { left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` },
-        title: "Zona de mezcla"
-      }
-    ), /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        className: `h-full transition-all duration-75 ${isActive ? "bg-cyan-400" : "bg-zinc-500"}`,
-        style: { width: `${pct}%` }
-      }
-    ), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-emerald-400", style: { left: `${cueInPct}%` }, title: `Cue In: ${formatTimeSec(track.cue_in_sec)}` }), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-amber-400", style: { left: `${transStartPct}%` }, title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}` })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Cue In ", formatTimeSec(track.cue_in_sec), " \xB7 Mix ", formatTimeSec(track.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200" }, formatTimeSec(currentTime), " / ", formatTimeSec(track.cue_out_sec || duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-8 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista..."));
+      ), /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: `h-full transition-all duration-75 ${isActive ? "bg-cyan-400" : "bg-zinc-500"}`,
+          style: { width: `${pct}%` }
+        }
+      ), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-emerald-400", style: { left: `${cueInPct}%` }, title: `Cue In: ${formatTimeSec(track.cue_in_sec)}` }), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-amber-400", style: { left: `${transStartPct}%` }, title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}` })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Cue ", formatTimeSec(track.cue_in_sec), " \xB7 Mix ", formatTimeSec(track.transition_start_sec), track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? ` \xB7 Pitch ${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%` : ""), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200" }, formatTimeSec(currentTime), " / ", formatTimeSec(track.cue_out_sec || duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista...")
+    );
   };
   var AutoDJWorkspace = ({
     customLibraries = [],
@@ -31089,7 +31198,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     )))));
     const renderEscaletaSection = () => {
       if (!sessionPlan) return null;
-      return /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#0b0b0f] border border-djzinc-800 overflow-hidden shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 bg-[#101014] border-b border-djzinc-800 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "Escaleta de Sesi\xF3n \u2014 ", sessionPlan.genre_label, " (", sessionPlan.returned_count, " pistas)"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300" }, "Arrastra o usa \u2191\u2193 para reordenar en vivo")), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-400" }, sessionPlan.master_bpm_is_default ? "Master BPM por defecto del g\xE9nero" : "Master BPM sincronizado")), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 w-24" }, "Orden"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Pista"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5" }, "Autor"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "G\xE9nero"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "BPM / Stretch"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Key / Armon\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Energ\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Dance"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 text-center" }, "Cue In \u2192 Mix \u2192 Out"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3 text-right" }, "Cabina"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-white/5" }, sessionPlan.tracks.map((t, idx) => {
+      return /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#0b0b0f] border border-djzinc-800 overflow-hidden shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 bg-[#101014] border-b border-djzinc-800 flex flex-wrap items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "Escaleta de Sesi\xF3n \u2014 ", sessionPlan.genre_label, " (", sessionPlan.returned_count, " pistas)"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full bg-cyan-950/60 border border-cyan-500/30 text-[10px] font-mono text-cyan-300" }, "Arrastra o usa \u2191\u2193 para reordenar en vivo")), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-400" }, sessionPlan.master_bpm_is_default ? "Master BPM por defecto del g\xE9nero" : "Master BPM sincronizado")), /* @__PURE__ */ React.createElement("div", { className: "overflow-x-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("table", { className: "w-full text-left border-collapse text-xs" }, /* @__PURE__ */ React.createElement("thead", { className: "sticky top-0 z-10 bg-djzinc-900/95 border-b border-djzinc-800 text-[11px] font-mono uppercase text-djzinc-400" }, /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 w-24" }, "Orden"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3" }, "Pista"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5" }, "Autor"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "G\xE9nero"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "BPM / Stretch"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Key / Armon\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Energ\xEDa"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Dance"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Intensidad"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2 text-center" }, "Positividad"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-2.5 text-center" }, "Cue In \u2192 Mix \u2192 Out"), /* @__PURE__ */ React.createElement("th", { className: "py-2.5 px-3 text-right" }, "Cabina"))), /* @__PURE__ */ React.createElement("tbody", { className: "divide-y divide-white/5" }, sessionPlan.tracks.map((t, idx) => {
         var _a2, _b;
         const isLive = Boolean(deckSnapshot == null ? void 0 : deckSnapshot.isSessionLive);
         const isCurrent = isLive && (deckSnapshot == null ? void 0 : deckSnapshot.currentIndex) === idx;
@@ -31188,6 +31297,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center font-mono whitespace-nowrap", title: getHarmonicKeyDisplay(t.camelot) }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center gap-1" }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: t.camelot }), t.harmonic_to_next !== null && /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.2 rounded border text-[9.5px] ${harm.cls}` }, harm.text))),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(EnergyBar, { value: t.energy, compact: true })),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(DanceBar, { value: t.danceability, compact: true })),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(IntensityBar, { value: t.intensity })),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(PositivityBar, { value: t.valence })),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center text-[10.5px]" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300" }, formatTimeSec(t.cue_in_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, formatTimeSec(t.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, formatTimeSec(t.cue_out_sec))), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3 text-right whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5" }, isLive && canMove && idx > lockedUntilIndex + 1 && /* @__PURE__ */ React.createElement(
             "button",
