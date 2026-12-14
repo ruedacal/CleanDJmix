@@ -69,6 +69,8 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 from routers.copilot import router as copilot_router
 app.include_router(copilot_router)
+from routers.autodj import router as autodj_router
+app.include_router(autodj_router)
 
 from routers import include_all as incluir_routers_legacy
 from infrastructure import ui_bridge

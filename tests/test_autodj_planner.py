@@ -1,0 +1,363 @@
+"""
+Pruebas unitarias del planificador de AutoDj: perfiles, Camelot, BPM,
+normalización de registros, selección, secuenciación armónica y cues.
+"""
+
+import pytest
+
+from services.autodj.models import SessionTrack
+from services.autodj.planner import (
+    build_session_cues,
+    filter_tracks_by_genre,
+    normalize_record,
+    select_tracks,
+    sequence_tracks,
+)
+from services.autodj.profiles import (
+    CAMELOT_WHEEL,
+    GENRE_LABELS,
+    GENRE_PROFILES,
+    INITIAL_GENRES,
+    DJGenre,
+    camelot_score,
+    normalize_bpm_to_genre,
+    normalize_camelot,
+)
+
+TECHNO = GENRE_PROFILES[DJGenre.TECHNO]
+POP_ROCK = GENRE_PROFILES[DJGenre.POP_ROCK]
+
+
+def _track(
+    n: int,
+    bpm: float | None = None,
+    camelot: str | None = None,
+    duration: float = 240.0,
+) -> SessionTrack:
+    return SessionTrack(
+        path=f"/musica/pista_{n}.mp3",
+        name=f"Track {n}",
+        duration_sec=duration,
+        bpm=bpm,
+        camelot=camelot,
+    )
+
+
+def test_profiles_cover_all_genres_and_initial_set():
+    assert len(DJGenre) == 11
+    assert len(INITIAL_GENRES) == 8
+    assert set(INITIAL_GENRES) <= set(DJGenre)
+    assert set(GENRE_LABELS) == set(DJGenre)
+    assert set(GENRE_PROFILES) == set(DJGenre)
+
+
+@pytest.mark.parametrize("genre", list(DJGenre))
+def test_profile_default_bpm_is_inside_its_range(genre):
+    profile = GENRE_PROFILES[genre]
+    assert profile.bpm_min <= profile.default_bpm <= profile.bpm_max
+    assert profile.max_tempo_stretch_pct > 0
+
+
+@pytest.mark.parametrize(
+    ("bpm", "expected"),
+    [
+        (128.0, 128.0),
+        (64.0, 128.0),
+        (268.0, 134.0),
+        (40.0, None),
+        (None, None),
+        (0.0, None),
+        (-5.0, None),
+        (float("nan"), None),
+        (float("inf"), None),
+    ],
+)
+def test_normalize_bpm_to_genre(bpm, expected):
+    assert normalize_bpm_to_genre(bpm, TECHNO) == expected
+
+
+@pytest.mark.parametrize(
+    ("a", "b", "expected"),
+    [
+        ("8A", "8A", 1.0),
+        ("8A", "9A", 0.92),
+        ("12A", "1A", 0.92),
+        ("8A", "8B", 0.88),
+        ("8A", "10A", 0.72),
+        ("8A", "11B", pytest.approx(0.31)),
+        ("1A", "7A", 0.20),
+        ("8A", None, 0.65),
+        ("8A", "13A", 0.65),
+    ],
+)
+def test_camelot_score(a, b, expected):
+    assert camelot_score(a, b) == expected
+
+
+def test_camelot_wheel_has_24_keys():
+    assert len(CAMELOT_WHEEL) == 24
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [(" 8a ", "8A"), ("13A", None), ("", None), (None, None)],
+)
+def test_normalize_camelot(raw, expected):
+    assert normalize_camelot(raw) == expected
+
+
+def test_sequence_empty_and_single_track():
+    assert sequence_tracks([], TECHNO) == []
+    only = _track(1, bpm=130.0, camelot="8A")
+    assert sequence_tracks([only], TECHNO) == [only]
+
+
+def test_sequence_is_a_permutation_and_keeps_unknown_bpm_tracks():
+    tracks = [
+        _track(1, bpm=None, camelot=None),
+        _track(2, bpm=140.0, camelot="9A"),
+        _track(3, bpm=130.0, camelot="8A"),
+        _track(4, bpm=None, camelot="8A"),
+    ]
+    ordered = sequence_tracks(tracks, TECHNO)
+    assert sorted(t.path for t in ordered) == sorted(t.path for t in tracks)
+
+
+def test_sequence_starts_with_known_bpm_closest_to_profile_default():
+    unknown = _track(1, bpm=None)
+    far = _track(2, bpm=140.0)
+    closest = _track(3, bpm=130.0)
+    ordered = sequence_tracks([unknown, far, closest], TECHNO)
+    assert ordered[0].path == closest.path
+
+
+def test_sequence_ties_keep_input_order():
+    tracks = [_track(n, bpm=128.0, camelot="8A") for n in range(1, 4)]
+    ordered = sequence_tracks(tracks, TECHNO)
+    assert [t.path for t in ordered] == [t.path for t in tracks]
+
+
+def test_master_bpm_is_median_of_known_genre_bpms():
+    tracks = [_track(1, bpm=128.0), _track(2, bpm=130.0), _track(3, bpm=140.0)]
+    plan = build_session_cues(tracks, TECHNO)
+    assert plan.master_bpm == 130.0
+    assert plan.master_bpm_is_default is False
+
+
+def test_master_bpm_override_wins_and_is_not_default():
+    plan = build_session_cues([_track(1, bpm=128.0)], TECHNO, master_bpm_override=126.0)
+    assert plan.master_bpm == 126.0
+    assert plan.master_bpm_is_default is False
+
+
+def test_master_bpm_falls_back_to_profile_default_when_nothing_known():
+    plan = build_session_cues([_track(1), _track(2)], TECHNO)
+    assert plan.master_bpm == TECHNO.default_bpm
+    assert plan.master_bpm_is_default is True
+
+
+def test_empty_session_has_no_cues_and_zero_length():
+    plan = build_session_cues([], TECHNO)
+    assert plan.cues == []
+    assert plan.total_est_sec == 0.0
+
+
+def test_tempo_adjust_is_zero_when_source_matches_master():
+    plan = build_session_cues([_track(1, bpm=128.0)], TECHNO, master_bpm_override=128.0)
+    cue = plan.cues[0]
+    assert cue.tempo_adjust_pct == 0.0
+    assert cue.tempo_ratio == 1.0
+
+
+def test_tempo_adjust_is_clipped_to_profile_limit():
+    plan = build_session_cues([_track(1, bpm=128.0)], TECHNO, master_bpm_override=100.0)
+    cue = plan.cues[0]
+    assert cue.tempo_adjust_pct == -TECHNO.max_tempo_stretch_pct
+    assert cue.tempo_ratio == pytest.approx(1.0 - TECHNO.max_tempo_stretch_pct / 100.0)
+
+
+def test_unknown_source_bpm_gets_no_fabricated_stretch():
+    plan = build_session_cues([_track(1, bpm=None), _track(2, bpm=128.0)], TECHNO, master_bpm_override=128.0)
+    unknown = plan.cues[0]
+    assert unknown.genre_bpm is None
+    assert unknown.tempo_adjust_pct is None
+    assert unknown.tempo_ratio is None
+    assert unknown.synced_bpm == 128.0
+
+
+def test_techno_cue_values_at_128_bpm():
+    tracks = [_track(1, bpm=128.0, duration=300.0), _track(2, bpm=128.0, duration=200.0)]
+    plan = build_session_cues(tracks, TECHNO, master_bpm_override=128.0)
+    first, second = plan.cues
+    assert first.cue_in_sec == 0.0
+    assert first.cue_out_sec == 300.0
+    assert first.transition_start_sec == 270.0
+    assert first.transition_duration_sec == 30.0
+    assert first.eq_low_swap_sec == 285.0
+    assert second.cue_in_sec == 30.0
+    assert second.cue_out_sec == 180.0
+    assert second.transition_start_sec == 150.0
+
+
+def test_positions_are_one_based_and_harmonic_last_is_none():
+    tracks = [_track(1, bpm=128.0, camelot="8A"), _track(2, bpm=128.0, camelot="9A")]
+    plan = build_session_cues(tracks, TECHNO)
+    assert [c.position for c in plan.cues] == [1, 2]
+    assert plan.cues[0].harmonic_to_next == 0.92
+    assert plan.cues[-1].harmonic_to_next is None
+
+
+def test_harmonic_to_next_is_none_when_key_unknown():
+    tracks = [_track(1, bpm=128.0, camelot="8A"), _track(2, bpm=128.0, camelot=None)]
+    plan = build_session_cues(tracks, TECHNO)
+    assert plan.cues[0].harmonic_to_next is None
+
+
+def test_profile_without_low_cut_swap_has_no_eq_swap():
+    tracks = [_track(1, bpm=120.0, duration=240.0), _track(2, bpm=120.0, duration=240.0)]
+    plan = build_session_cues(tracks, POP_ROCK)
+    assert all(c.eq_low_swap_sec is None for c in plan.cues)
+    assert all(c.filter_type == POP_ROCK.filter_type for c in plan.cues)
+    assert all(c.crossfade_curve == POP_ROCK.crossfade_curve for c in plan.cues)
+
+
+@pytest.mark.parametrize("genre", list(INITIAL_GENRES))
+def test_cue_invariants_hold_for_every_initial_genre(genre):
+    durations = [30.0, 60.0, 180.0, 420.0]
+    bpms = [90.0, 124.0, 128.0, 140.0, None]
+    tracks = [
+        _track(i + 1, bpm=bpms[i % len(bpms)], camelot="8A", duration=durations[i % len(durations)])
+        for i in range(10)
+    ]
+    plan = build_session_cues(tracks, GENRE_PROFILES[genre])
+    assert plan.total_est_sec > 0
+    eps = 1e-6
+    for cue in plan.cues:
+        assert 0.0 <= cue.cue_in_sec < cue.cue_out_sec <= cue.duration_sec + eps
+        assert cue.cue_in_sec <= cue.transition_start_sec <= cue.cue_out_sec + eps
+        assert cue.transition_duration_sec >= 0.0
+        assert cue.transition_start_sec + cue.transition_duration_sec <= cue.cue_out_sec + eps
+        if cue.eq_low_swap_sec is not None:
+            assert cue.transition_start_sec <= cue.eq_low_swap_sec <= cue.cue_out_sec + eps
+
+
+def test_normalize_record_folder_shape():
+    rec = {
+        "file_path": "/Users/admin/Music/acid_line.flac",
+        "title": "Acid Line",
+        "artist": "DJ Test",
+        "bpm": "125.00",
+        "key": "8a",
+        "duration": "5:38",
+    }
+    track = normalize_record(rec)
+    assert track is not None
+    assert track.path == "/Users/admin/Music/acid_line.flac"
+    assert track.name == "Acid Line"
+    assert track.artist == "DJ Test"
+    assert track.bpm == 125.0
+    assert track.camelot == "8A"
+    assert track.duration_sec == 338.0
+
+
+def test_normalize_record_collection_with_nulls_is_discarded():
+    rec = {
+        "path": "/Users/admin/Music/incomplete.flac",
+        "title": "Test Title",
+        "artist": "Test Artist",
+        "b": None,
+        "k": None,
+        "initialkey": None,
+        "duration": None,
+        "t": None,
+        "a": None,
+        "f": None,
+    }
+    assert normalize_record(rec) is None
+
+
+def test_normalize_record_unknown_tokens_and_edge_cases():
+    track = normalize_record({
+        "path": r"C:\Musica\Track.mp3",
+        "bpm": "300",
+        "initialkey": "--",
+        "duration": "1:02:03",
+    })
+    assert track is not None
+    assert track.name == "Track"
+    assert track.bpm is None
+    assert track.camelot is None
+    assert track.duration_sec == 3723.0
+
+    for invalid_key in ("13A", "Am"):
+        t_bad_key = normalize_record({
+            "path": "/m/a.mp3",
+            "duration": "3:00",
+            "camelot": invalid_key,
+        })
+        assert t_bad_key is not None
+        assert t_bad_key.camelot is None
+
+    assert normalize_record({"path": "/m/a.mp3", "duration": "00:00"}) is None
+    assert normalize_record({"path": "/m/a.mp3", "duration": "no-time"}) is None
+    assert normalize_record({"duration": "3:00"}) is None
+
+
+def test_select_tracks_dedupes_ranks_by_tier_distance_and_truncates():
+    tracks = [
+        SessionTrack(path="/m/unknown.mp3", name="Unknown", duration_sec=200.0, bpm=None),
+        SessionTrack(path="/m/halftime.mp3", name="Half", duration_sec=200.0, bpm=67.0),
+        SessionTrack(path="/m/far.mp3", name="Far", duration_sec=200.0, bpm=140.0),
+        SessionTrack(path="/m/exact.mp3", name="Exact", duration_sec=200.0, bpm=134.0),
+        SessionTrack(path="/m/exact.mp3", name="Exact Dup", duration_sec=210.0, bpm=130.0),
+    ]
+    selected = select_tracks(tracks, TECHNO, target_count=3)
+    assert [t.path for t in selected] == [
+        "/m/exact.mp3",
+        "/m/far.mp3",
+        "/m/halftime.mp3",
+    ]
+    assert selected[0].name == "Exact"
+
+
+def test_normalize_record_extracts_and_cleans_genre_tags():
+    t1 = normalize_record({
+        "path": "/m/tech.flac",
+        "duration": "4:00",
+        "genre": "Tech House",
+        "subgenre": "Minimal Tech House",
+        "e": 78,
+        "dance": 91,
+        "cover": "/cover?path=/m/tech.flac",
+    })
+    t2 = normalize_record({
+        "path": "/m/unk.flac",
+        "duration": "4:00",
+        "genre": "Desconocido",
+        "subgenre": "--",
+        "energy": 0.72,
+    })
+    assert t1 is not None and t1.genre == "Tech House" and t1.subgenre == "Minimal Tech House"
+    assert t1.energy == 78 and t1.danceability == 91 and t1.cover == "/cover?path=/m/tech.flac"
+    assert t1.intensity == 82 and t1.valence == 45 and t1.format == "FLAC"
+    assert t2 is not None and t2.genre is None and t2.subgenre is None
+    assert t2.energy == 72 and t2.danceability is None and t2.intensity == 72 and t2.valence == 45
+
+
+def test_filter_tracks_by_genre_matches_precisely_without_cross_bleed():
+    tracks = [
+        SessionTrack(path="/m/1.flac", name="T1", duration_sec=240.0, genre="Techno"),
+        SessionTrack(path="/m/2.flac", name="T2", duration_sec=240.0, genre="Tech House"),
+        SessionTrack(path="/m/3.flac", name="T3", duration_sec=240.0, genre="Hard Techno"),
+        SessionTrack(path="/m/4.flac", name="T4", duration_sec=240.0, genre="House", subgenre="Progressive House"),
+        SessionTrack(path="/m/5.flac", name="T5", duration_sec=240.0, genre=None),
+    ]
+    techno_only = filter_tracks_by_genre(tracks, DJGenre.TECHNO)
+    house_only = filter_tracks_by_genre(tracks, DJGenre.HOUSE)
+    tech_house_only = filter_tracks_by_genre(tracks, DJGenre.TECH_HOUSE)
+    custom_only = filter_tracks_by_genre(tracks, DJGenre.TECHNO, custom_tags=["Progressive House", "Hard Techno"])
+
+    assert [t.path for t in techno_only] == ["/m/1.flac"]
+    assert [t.path for t in house_only] == ["/m/4.flac"]
+    assert [t.path for t in tech_house_only] == ["/m/2.flac"]
+    assert [t.path for t in custom_only] == ["/m/3.flac", "/m/4.flac"]

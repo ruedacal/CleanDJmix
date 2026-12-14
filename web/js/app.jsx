@@ -42,7 +42,8 @@ import {
     KnowledgeWorkspace,
     CopilotWorkspace,
     CopilotLaunchModal,
-    AppCinematicIntro
+    AppCinematicIntro,
+    AutoDJWorkspace
 } from './workspaces/index.js';
 import { 
     TableHarmonicWaveform, 
@@ -160,7 +161,8 @@ const App = () => {
                     'crates': 'taxonomy', 'taxonomy': 'taxonomy',
                     'trends': 'trends',
                     'knowledge': 'knowledge', 'conocimiento': 'knowledge',
-                    'copilot': 'copilot'
+                    'copilot': 'copilot',
+                    'autodj': 'autodj'
                 };
                 if (map[q.toLowerCase()]) return map[q.toLowerCase()];
             }
@@ -1842,6 +1844,17 @@ const App = () => {
                         </FeatureErrorBoundary>
                     </div>
                 )}
+                <WorkspaceSlot isActive={activeTab === 'autodj'} className="w-full h-full">
+                    <FeatureErrorBoundary feature="autodj">
+                        <AutoDJWorkspace
+                            customLibraries={customLibraries}
+                            activeCustomLibId={activeCustomLibId}
+                            auditTracks={auditTracks}
+                            currentFolder={currentFolder}
+                            lang={lang}
+                        />
+                    </FeatureErrorBoundary>
+                </WorkspaceSlot>
             </main>
 
             {/* INPUT OCULTO PARA CARGA DE AUDIO LOCAL DESDE EL DISPOSITIVO DEL USUARIO */}

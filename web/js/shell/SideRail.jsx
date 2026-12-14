@@ -1,5 +1,5 @@
 import { ShellIcons } from './icons.jsx';
-import { NAV_GROUPS, COPILOT_ITEM, navLabel } from './navigation.js';
+import { NAV_GROUPS, COPILOT_ITEM, AUTODJ_ITEM, navLabel } from './navigation.js';
 
 const RailButton = ({ item, isActive, expanded, onSelect, t, badge }) => {
     const Icon = ShellIcons[item.icon] || ShellIcons.Grid;
@@ -57,7 +57,21 @@ export const SideRail = ({
                     {expanded && <span className="bw-kbd ml-auto">LIVE</span>}
                 </button>
 
-                {/* Sección de menú Colección debajo de Copilot */}
+                {/* Sección AutoDJ situada debajo de Copilot */}
+                <button
+                    type="button"
+                    onClick={() => onSelect && onSelect('autodj')}
+                    aria-current={activeTab === 'autodj' ? 'page' : undefined}
+                    title={expanded ? AUTODJ_ITEM.hint : `${AUTODJ_ITEM.fallback} — ${AUTODJ_ITEM.hint}`}
+                    className={`bw-rail-item group ${activeTab === 'autodj' ? 'is-active' : ''} ${expanded ? 'is-expanded' : ''}`}
+                >
+                    <span className="bw-led" aria-hidden="true" />
+                    <ShellIcons.Disc size={18} className={activeTab === 'autodj' ? "text-cyan-400" : "text-gray-400 group-hover:text-white"} />
+                    <span className="bw-rail-label">{navLabel(AUTODJ_ITEM, t)}</span>
+                    <span className="bw-rail-caption">{navLabel(AUTODJ_ITEM, t)}</span>
+                </button>
+
+                {/* Sección de menú Colección */}
                 <button
                     type="button"
                     onClick={() => {
