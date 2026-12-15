@@ -12596,10 +12596,10 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         alert("No hay pistas auditadas para configurar para Serato.");
         return;
       }
-      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v3).length;
+      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v4).length;
       if (unauditedCount > 0) {
         const runNow = window.confirm(
-          `Hay ${unauditedCount} de ${tracks.length} pistas sin auditor\xEDa ac\xFAstica BPM / BeatGrid v3.
+          `Hay ${unauditedCount} de ${tracks.length} pistas sin auditor\xEDa ac\xFAstica BPM / BeatGrid actualizados.
 
 Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGrid antiguos que ya ven\xEDan en el archivo.
 

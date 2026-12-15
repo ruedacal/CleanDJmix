@@ -1000,6 +1000,38 @@ return folderPath'''
             self._lock.release()
         return ""
 
+    @staticmethod
+    def _verificar_integridad_audio(filepath: str) -> tuple:
+        """Comprueba que el flujo completo del archivo (cabecera, mitad y cola) sea legible sin truncamientos."""
+        if not filepath or not os.path.exists(filepath):
+            return False, "Archivo no encontrado"
+        ext = os.path.splitext(filepath)[1].lower()
+        if ext not in (".flac", ".wav", ".aiff", ".aif"):
+            return True, ""
+        try:
+            info_sf = sf.info(filepath)
+            sr = int(info_sf.samplerate or 0)
+            frames = int(info_sf.frames or 0)
+            if sr <= 0 or frames <= 0:
+                return False, "Cabecera de audio inválida"
+            fsize = os.path.getsize(filepath)
+            dur_s = float(frames) / float(sr)
+            if dur_s > 45.0 and fsize < 400_000:
+                return False, f"Archivo truncado ({fsize // 1024} KB para {dur_s:.0f}s)"
+            tail_start = max(0, frames - max(1, sr))
+            tail_frames = min(max(1024, sr // 4), frames - tail_start)
+            d_tail, _ = sf.read(filepath, start=tail_start, frames=tail_frames, dtype="float32")
+            if len(d_tail) == 0:
+                return False, "Cola de audio vacía / truncada"
+            mid_start = frames // 2
+            mid_frames = min(max(1024, sr // 4), frames - mid_start)
+            d_mid, _ = sf.read(filepath, start=mid_start, frames=mid_frames, dtype="float32")
+            if len(d_mid) == 0:
+                return False, "Tramo intermedio ilegible"
+            return True, ""
+        except Exception as e_int:
+            return False, f"Stream truncado/corrupto ({type(e_int).__name__})"
+
     def analizar_espectro_fft(self, filepath, spotify_id=None):
         if not filepath:
             return {"id": spotify_id, "estado": "Error I/O", "corte": "N/A", "cutoff_khz": 22.0, "perdida": 0, "spectrum": [], "low_ratio": 33.3, "mid_ratio": 33.3, "high_ratio": 33.4, "acoustic_role": "Balanced Full-Range", "acoustic_fp": ""}
@@ -1021,6 +1053,10 @@ return folderPath'''
 
         if hasattr(self, "db_cache") and self.db_cache:
             cached = self.db_cache.get(filepath, mtime, fsize)
+            if cached and not cached.get("es_fake"):
+                integro_c, _ = self._verificar_integridad_audio(filepath)
+                if not integro_c:
+                    cached = None
             if cached:
                 spec = []
                 if cached.get("spectrum_json"):
@@ -1121,7 +1157,7 @@ return folderPath'''
             frecuencias_validas = xf[mag_db > (np.max(mag_db) - 80)]
             cutoff_khz = (np.max(frecuencias_validas) if len(frecuencias_validas) > 0 else 0) / 1000.0
 
-            # Extracción técnica y diagnóstico físico de pureza y pérdida
+            # Extracción técnica y diagnóstico físico de pureza, pérdida e integridad completa
             tech = self.extraer_info_tecnica_audio(filepath)
             diag = self.diagnosticar_calidad_audio(
                 filepath=filepath,
@@ -1131,6 +1167,15 @@ return folderPath'''
                 bitrate_kbps=tech.get("bitrate_kbps", 0),
                 fmt=tech.get("format", "")
             )
+            integro, motivo_corrupcion = self._verificar_integridad_audio(filepath)
+            if not integro:
+                diag["es_fake"] = True
+                diag["calidad"] = "Corrupto"
+                diag["status"] = "Archivo Corrupto / Truncado"
+                diag["perdida"] = motivo_corrupcion or "Stream Incompleto"
+                diag["perdida_pct"] = 100.0
+                diag["compresion"] = "Truncado / Error FLAC"
+                diag["badge_color"] = "red"
 
             # Reducir magnitudes a un submuestreo de 64 bandas para visualizador UI
             bins_count = 64
@@ -1574,7 +1619,7 @@ return folderPath'''
             if not force_recheck and full_p in cached_audits:
                 c_aud = cached_audits[full_p]
                 c_met = cached_meta.get(full_p)
-                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v3")))
+                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v4")))
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
                     track = dict(c_met)
                     spec_pts = []
@@ -1633,9 +1678,9 @@ return folderPath'''
                 p_idx, idx, item = task_tuple
                 full_path, root, file, mtime_val, fsize_val = item
 
-                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v3
+                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v4
                 c_met = cached_meta.get(full_path)
-                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v3")):
+                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v4")):
                     info = dict(c_met)
                 else:
                     info = AudioProcessorService.analizar_track_avanzado(
@@ -1833,7 +1878,7 @@ return folderPath'''
                     "trim_start_ms": float(info.get("trim_start_ms") or 0.0) if opt_trim_silences else 0.0,
                     "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
                     "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
-                    "beatgrid_v3": bool(opt_beatgrid or float(info.get("first_downbeat_ms") or 0.0) > 0.0),
+                    "beatgrid_v4": bool(opt_beatgrid or float(info.get("first_downbeat_ms") or 0.0) > 0.0),
                     "comment": tactical_comment,
                     "is_audited": True,
                     "audit_cached": False

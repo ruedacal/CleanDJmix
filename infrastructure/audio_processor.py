@@ -415,15 +415,20 @@ class AudioProcessorService:
             lag_min = max(4, int(actual_fs * 60.0 / 185.0))
             lag_max = min(len(ac) // 8 - 2, int(actual_fs * 60.0 / 70.0))
             coarse_bpm = fallback_bpm
+            comb_by_lag = None
             if lag_max > lag_min + 2:
                 lags = np.arange(lag_min, lag_max + 1)
                 comb = ac[lags] + 0.85 * ac[2 * lags] + 0.65 * ac[4 * lags] + 0.45 * ac[8 * lags]
+                comb_by_lag = (lag_min, lag_max, comb)
                 pk = int(lags[int(np.argmax(comb))])
 
-                # Desambiguar mitad / doble octava
-                if pk // 2 >= lag_min:
-                    if ac[pk // 2] > 0.72 * ac[pk] and (60.0 * actual_fs / (pk / 2.0)) <= 165.0:
-                        pk = pk // 2
+                # Desambiguar mitad / doble octava hasta 185 BPM y subarmónico 3:4
+                lag_half = int(round(pk / 2.0))
+                lag_3_4 = int(round(pk * 0.75))
+                if lag_half >= lag_min and ac[lag_half] >= 0.50 * ac[pk] and (60.0 * actual_fs / float(lag_half)) <= 185.0:
+                    pk = lag_half
+                elif lag_3_4 >= lag_min and ac[pk] < 0.25 and ac[lag_3_4] >= 1.5 * max(0.01, ac[pk]):
+                    pk = lag_3_4
 
                 best_c = (60.0 * actual_fs) / float(pk)
                 for mult in (4, 8, 16):
@@ -489,6 +494,37 @@ class AudioProcessorService:
                 if sc > best_score:
                     best_score = sc
                     best_bpm = float(cb)
+
+            # Desambiguar octava residual: si <96 BPM tiene bombos fuertes en el semigolpe y comb sólido al doble, doblar
+            if best_bpm < 96.0 and best_bpm * 2.0 <= 185.0:
+                fold_oct, _ = _fold_profile(best_bpm, bins_count=64, weights=w_sub_all)
+                pk_oct = int(np.argmax(fold_oct))
+                half_oct = (pk_oct + 32) % 64
+                pv_oct = max(float(fold_oct[(pk_oct + d) % 64]) for d in range(-3, 4))
+                hv_oct = max(float(fold_oct[(half_oct + d) % 64]) for d in range(-3, 4))
+                comb_ok = True
+                if comb_by_lag is not None:
+                    c_lo, c_hi, c_arr = comb_by_lag
+                    l1 = int(round(60.0 * actual_fs / best_bpm))
+                    l2 = int(round(60.0 * actual_fs / (best_bpm * 2.0)))
+                    if c_lo <= l1 <= c_hi and c_lo <= l2 <= c_hi:
+                        comb_ok = float(c_arr[l2 - c_lo]) >= 0.55 * max(1e-6, float(c_arr[l1 - c_lo]))
+                if comb_ok and pv_oct > 0.0 and hv_oct >= 0.45 * pv_oct:
+                    c2 = best_bpm * 2.0
+                    best_b2 = c2
+                    best_s2 = _fold_score(c2)
+                    for cb in np.arange(c2 - 0.60, c2 + 0.61, 0.02):
+                        sc = _fold_score(float(cb))
+                        if sc > best_s2:
+                            best_s2 = sc
+                            best_b2 = float(cb)
+                    for cb in np.arange(best_b2 - 0.06, best_b2 + 0.062, 0.005):
+                        sc = _fold_score(float(cb))
+                        if sc > best_s2:
+                            best_s2 = sc
+                            best_b2 = float(cb)
+                    best_bpm = best_b2
+                    best_score = best_s2
 
             # Cuantización inteligente solo verificada físicamente contra el plegado de fase
             final_bpm = round(best_bpm, 2)

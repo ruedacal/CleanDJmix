@@ -2108,10 +2108,10 @@ export const AuditWorkspace = ({
             alert("No hay pistas auditadas para configurar para Serato.");
             return;
         }
-        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v3).length;
+        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v4).length;
         if (unauditedCount > 0) {
             const runNow = window.confirm(
-                `Hay ${unauditedCount} de ${tracks.length} pistas sin auditoría acústica BPM / BeatGrid v3.\n\n` +
+                `Hay ${unauditedCount} de ${tracks.length} pistas sin auditoría acústica BPM / BeatGrid actualizados.\n\n` +
                 `Si exportas sin analizar primero, Serato bloqueará (BPMLOCK) los BPM y BeatGrid antiguos que ya venían en el archivo.\n\n` +
                 `¿Ejecutar "Analizar + Guardar Serato" ahora sobre el lote?`
             );

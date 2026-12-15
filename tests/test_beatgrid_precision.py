@@ -79,3 +79,27 @@ def test_analizar_trim_downbeat_returns_verified_bpm(tmp_path):
     assert res["status"] == "ok"
     assert abs(float(res["bpm"]) - 125.00) <= 0.02
     assert abs(float(res["first_downbeat_ms"]) - 110.0) <= 10.0
+
+
+def test_hard_techno_170_not_halved_to_85(tmp_path):
+    """Pistas rápidas de 170 BPM no deben dividirse a 85 BPM (octava correcta)."""
+    wav_170 = _synth_kick_track(tmp_path, "hardtechno_170.wav", bpm=170.00, downbeat_ms=65.0, sr=44100, dur_sec=50.0)
+    bpm_est = AudioProcessorService.calcular_bpm_acustico_exacto(wav_170, bpm_hint=0.0)
+    assert abs(bpm_est - 170.00) <= 0.05, f"Expected ~170.00 BPM, got {bpm_est}"
+
+
+def test_truncated_flac_flagged_as_corrupt(tmp_path):
+    """Un FLAC con cabecera de duración larga pero stream truncado se marca como corrupto."""
+    wav_src = _synth_kick_track(tmp_path, "long_src.wav", bpm=140.00, downbeat_ms=50.0, sr=44100, dur_sec=10.0)
+    flac_path = tmp_path / "truncated.flac"
+    sf.write(str(flac_path), sf.read(wav_src)[0], 44100, format="FLAC")
+    raw = flac_path.read_bytes()
+    # Truncar la mitad final del bitstream FLAC conservando cabecera STREAMINFO
+    flac_path.write_bytes(raw[: len(raw) // 2])
+
+    svc = AuditService()
+    res = svc.analizar_espectro_fft(str(flac_path))
+    assert res["es_fake"] is True
+    assert res["calidad"] == "Corrupto"
+    assert res["badge_color"] == "red"
+    assert "Corrupto" in res["status"] or "Truncado" in res["status"]
