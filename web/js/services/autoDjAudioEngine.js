@@ -53,7 +53,6 @@ export class AutoDjAudioEngine {
     _createDeckState(id) {
         const audio = new Audio();
         audio.preload = 'auto';
-        audio.crossOrigin = 'anonymous';
         setPreservesPitch(audio, true);
         return {
             id,
@@ -84,6 +83,8 @@ export class AutoDjAudioEngine {
 
             for (const id of ['A', 'B']) {
                 const deck = this.decks[id];
+                deck.audio.volume = 1;
+                deck.audio.muted = false;
                 deck.source = this.ctx.createMediaElementSource(deck.audio);
                 deck.lowShelf = this.ctx.createBiquadFilter();
                 deck.lowShelf.type = 'lowshelf';
@@ -136,7 +137,11 @@ export class AutoDjAudioEngine {
         const clamped = Math.max(0, Math.min(1, value));
         deck.gainValue = clamped;
         if (deck.gainNode && this.ctx) {
-            deck.gainNode.gain.setTargetAtTime(clamped, this.ctx.currentTime, 0.02);
+            if (deck.audio.volume !== 1) deck.audio.volume = 1;
+            if (deck.audio.muted) deck.audio.muted = false;
+            const now = this.ctx.currentTime;
+            deck.gainNode.gain.cancelScheduledValues(now);
+            deck.gainNode.gain.setTargetAtTime(clamped, now, 0.015);
         } else {
             deck.audio.volume = clamped * this.masterVolume;
         }
