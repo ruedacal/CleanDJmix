@@ -6,7 +6,7 @@ export const BatchAuditorModal = ({ isOpen, onClose, onRunBatch, onSaveConfig })
     const [opts, setOpts] = useState({ 
         fftLossless: true, 
         trimSilences: true, 
-        beatgrid: false, 
+        beatgrid: true, 
         bpmKey: true, 
         energyDance: true, 
         moodDetect: true, 

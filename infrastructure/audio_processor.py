@@ -1,5 +1,6 @@
 import os
 import re
+import math
 import struct
 import base64
 from mutagen import File as MutagenFile
@@ -234,269 +235,346 @@ class AudioProcessorService:
         return None, 44100
 
     @staticmethod
-    def calcular_bpm_acustico_exacto(ruta: str, bpm_hint: float = 0.0) -> float:
-        """Calcula el tempo acústico real (BPM) midiendo la autocorrelación física
-        de energía en la banda de subgraves (45-110 Hz) mediante interpolación parabólica
-        sub-sample y refinamiento armónico por compás completo (4 beats).
-        Elimina la deriva rítmica (drift) acumulada en Serato DJ Pro.
-        Retorna float con 2 decimales exactos (ej. 133.79, 138.00)."""
-        if not ruta or not os.path.exists(ruta):
-            return float(bpm_hint) if bpm_hint and float(bpm_hint) > 20.0 else 128.0
+    def _extraer_envolventes_bpm_grid(mono, sr: int):
+        """Extrae envolvente de ataque subgrave (40-120 Hz) y banda ancha para bloqueo de bombo.
+        Usa actual_fs = sr / hop exacto (sin asumir 2000 Hz) y filtrado cero-fase sosfiltfilt."""
+        import numpy as np
+        from scipy.signal import butter, sosfiltfilt
+
+        hop = max(1, int(round(float(sr) / 2000.0)))
+        actual_fs = float(sr) / float(hop)
+        n_hops = len(mono) // hop
+        if n_hops < 24:
+            return None, None, actual_fs
+
+        usable = n_hops * hop
+        mono_u = mono[:usable]
+        hi_cut = min(120.0, float(sr) * 0.45)
+        lo_cut = min(40.0, hi_cut * 0.5)
+        try:
+            sos = butter(2, [lo_cut, hi_cut], btype='bandpass', fs=float(sr), output='sos')
+            sub = sosfiltfilt(sos, mono_u)
+        except Exception:
+            sub = mono_u
+
+        env_sub = np.sqrt(np.mean(sub.reshape((n_hops, hop)) ** 2, axis=1))
+        env_bb = np.sqrt(np.mean(mono_u.reshape((n_hops, hop)) ** 2, axis=1))
+
+        on_sub = np.maximum(0.0, np.diff(env_sub, prepend=env_sub[0]))
+        on_bb = np.maximum(0.0, np.diff(env_bb, prepend=env_bb[0]))
+
+        # Núcleo impar simétrico (~3.5ms) -> retardo de grupo cero exacto
+        k_win = max(3, int(round(0.0035 * actual_fs)) | 1)
+        kernel = np.ones(k_win, dtype=np.float64) / float(k_win)
+        on_sub_s = np.convolve(on_sub, kernel, mode='same')
+        on_bb_s = np.convolve(on_bb, kernel, mode='same')
+        return on_sub_s, on_bb_s, actual_fs
+
+    @staticmethod
+    def _calcular_silence_trim_cabecera_y_cola(ruta: str, sr: int, total_frames: int, mono_head, sr_head: int, incluir_cola: bool = False):
+        """Calcula trim_start_ms (cruce por cero -48 dBFS) y opcionalmente trim_end_ms."""
+        import numpy as np
+        import soundfile as sf
+
+        dur_total_ms = round((float(total_frames) / float(sr)) * 1000.0, 1) if sr > 0 else 0.0
+        trim_start_ms = 0.0
+
+        hop_silence = max(1, int(sr_head * 0.002))
+        num_blocks = len(mono_head) // hop_silence
+        if num_blocks > 0:
+            sliced = mono_head[:num_blocks * hop_silence].reshape((num_blocks, hop_silence))
+            block_rms = np.sqrt(np.mean(sliced ** 2, axis=1))
+
+            audible_blocks = np.where(block_rms > 0.00398)[0]
+            if len(audible_blocks) == 0:
+                audible_blocks = np.where(block_rms > 0.00150)[0]
+            if len(audible_blocks) == 0:
+                audible_blocks = np.where(block_rms > 0.00080)[0]
+
+            if len(audible_blocks) > 0:
+                first_aud_sample = int(audible_blocks[0]) * hop_silence
+                back = first_aud_sample
+                while back > 0 and abs(mono_head[back]) > 0.0015:
+                    back -= 1
+                trim_start_ms = round(float(back) / float(sr_head) * 1000.0, 1)
+
+        trim_end_ms = dur_total_ms
+        if incluir_cola and sr > 0 and total_frames > 0:
+            tail_sec = min(8.0, (dur_total_ms / 1000.0) * 0.5)
+            tail_frames = int(tail_sec * sr)
+            if tail_frames > 0 and total_frames > tail_frames:
+                try:
+                    start_tail_frame = total_frames - tail_frames
+                    tail_data, _ = sf.read(ruta, start=start_tail_frame, stop=total_frames, dtype='float32')
+                    mono_tail = np.mean(tail_data, axis=1) if tail_data.ndim > 1 else tail_data
+                    hop_tail = max(1, int(sr * 0.01))
+                    num_tail_blocks = len(mono_tail) // hop_tail
+                    if num_tail_blocks > 0:
+                        tail_blocks = mono_tail[:num_tail_blocks * hop_tail].reshape((num_tail_blocks, hop_tail))
+                        tail_rms = np.sqrt(np.mean(tail_blocks ** 2, axis=1))
+                        audible_tail = np.where(tail_rms > 0.0020)[0]
+                        if len(audible_tail) == 0:
+                            audible_tail = np.where(tail_rms > 0.0010)[0]
+                        if len(audible_tail) > 0:
+                            last_block = int(audible_tail[-1])
+                            abs_sample = start_tail_frame + (last_block + 1) * hop_tail
+                            trim_end_ms = min(dur_total_ms, round(float(abs_sample) / float(sr) * 1000.0, 1))
+                except Exception:
+                    trim_end_ms = dur_total_ms
+
+        return trim_start_ms, trim_end_ms
+
+    @staticmethod
+    def _resolver_bpm_y_downbeat_acustico(ruta: str, bpm_hint: float = 0.0, incluir_cola: bool = False) -> tuple:
+        """Resuelve en una única pasada decodificada:
+        (bpm_exacto, trim_start_ms, first_downbeat_ms, trim_end_ms).
+        Combina autocorrelación FFT normalizada (70-185 BPM) con barrido dual de fase plegada
+        (Phase-Fold Peak Sharpness) sobre inicio/medio y tramo final para eliminar la deriva de grid
+        y anclar el Beatgrid 1.0.0 exactamente en el borde frontal del ataque del bombo."""
+        fallback_bpm = round(float(bpm_hint), 2) if bpm_hint and float(bpm_hint) > 20.0 else 128.0
+        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
+            return (fallback_bpm, 0.0, 0.0, 0.0)
+
         try:
             import soundfile as sf
             import numpy as np
-            from scipy.signal import butter, sosfilt
 
-            info = sf.info(ruta)
-            sr = info.samplerate
-            total_frames = info.frames
-            dur_total = total_frames / sr
+            try:
+                info = sf.info(ruta)
+                sr = int(info.samplerate)
+                total_frames = int(info.frames)
+                dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
+                dur_total_ms = round(dur_total * 1000.0, 1)
 
-            # Cargar hasta 45 segundos representativos (evitando posibles intros mudas)
-            read_sec = min(45.0, dur_total)
-            offset_sec = 10.0 if dur_total > 35.0 else 0.0
-            start_frame = int(sr * offset_sec)
-            dur_frames = min(int(sr * read_sec), total_frames - start_frame)
-            if dur_frames <= int(sr * 4.0):
-                return float(bpm_hint) if bpm_hint and float(bpm_hint) > 20.0 else 128.0
+                head_sec = min(65.0, dur_total)
+                head_frames = min(total_frames, max(1, int(round(head_sec * sr))))
+                d_head, _ = sf.read(ruta, start=0, frames=head_frames, dtype='float32')
+                mono_head = np.mean(d_head, axis=1) if d_head.ndim > 1 else d_head
 
-            data, _ = sf.read(ruta, start=start_frame, frames=dur_frames, dtype='float32')
-            mono = np.mean(data, axis=1) if data.ndim > 1 else data
+                mono_late = None
+                offset_late = 0.0
+                if dur_total > 110.0:
+                    offset_late = round(dur_total * 0.56, 3)
+                    late_sec = min(45.0, max(8.0, dur_total - offset_late - 2.0))
+                    start_late = min(total_frames - 1, int(round(offset_late * sr)))
+                    late_frames = min(total_frames - start_late, int(round(late_sec * sr)))
+                    if late_frames > sr * 8:
+                        d_late, _ = sf.read(ruta, start=start_late, frames=late_frames, dtype='float32')
+                        mono_late = np.mean(d_late, axis=1) if d_late.ndim > 1 else d_late
+            except Exception:
+                mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=65.0)
+                if mono_head is None or len(mono_head) == 0:
+                    return (fallback_bpm, 0.0, 0.0, 0.0)
+                total_frames = len(mono_head)
+                dur_total = float(total_frames) / float(sr)
+                dur_total_ms = round(dur_total * 1000.0, 1)
+                mono_late = None
+                offset_late = 0.0
 
-            # Aislamiento físico de la pegada del bombo (45 Hz a 110 Hz)
-            sos = butter(2, [45.0, 110.0], btype='bandpass', fs=sr, output='sos')
-            sub = sosfilt(sos, mono)
+            if mono_head is None or len(mono_head) < max(64, int(sr * 0.25)):
+                return (fallback_bpm, 0.0, 0.0, dur_total_ms)
 
-            # Envolvente RMS a alta resolución temporal (2000 Hz, 0.5 ms por muestra)
-            target_fs = 2000
-            hop = max(1, int(sr / target_fs))
-            num_hops = len(sub) // hop
-            if num_hops <= 20:
-                return float(bpm_hint) if bpm_hint and float(bpm_hint) > 20.0 else 128.0
+            trim_start_ms, trim_end_ms = AudioProcessorService._calcular_silence_trim_cabecera_y_cola(
+                ruta, sr, total_frames, mono_head, sr, incluir_cola=incluir_cola
+            )
 
-            env = np.sqrt(np.mean(sub[:num_hops * hop].reshape((num_hops, hop)) ** 2, axis=1))
-            # Derivada rectificada de energía (onset transient de sub-kick)
-            onset = np.maximum(0, np.diff(env))
-            onset = np.concatenate(([0], onset))
+            on_early_sub, on_early_bb, actual_fs = AudioProcessorService._extraer_envolventes_bpm_grid(mono_head, sr)
+            if on_early_sub is None or float(np.max(on_early_sub)) < 1e-6:
+                return (fallback_bpm, trim_start_ms, trim_start_ms, trim_end_ms)
 
-            if np.max(onset) < 0.0005:
-                return float(bpm_hint) if bpm_hint and float(bpm_hint) > 20.0 else 128.0
+            # Clips muy cortos (< 4s, p. ej. test sintético con un solo kick tras silencio)
+            if dur_total < 4.0:
+                max_val = float(np.max(on_early_bb))
+                if max_val > 1e-5:
+                    hi_idx = np.where(on_early_bb > 0.25 * max_val)[0]
+                    k_ms = round(float(hi_idx[0]) / actual_fs * 1000.0, 1) if len(hi_idx) > 0 else trim_start_ms
+                else:
+                    k_ms = trim_start_ms
+                downbeat_ms = max(trim_start_ms, k_ms)
+                return (fallback_bpm, trim_start_ms, downbeat_ms, trim_end_ms)
 
-            # Autocorrelación de la envolvente de onset
-            ac = np.correlate(onset, onset, mode='full')
-            ac = ac[len(onset) - 1:]
+            on_late_sub, on_late_bb = None, None
+            if mono_late is not None:
+                on_late_sub, on_late_bb, _ = AudioProcessorService._extraer_envolventes_bpm_grid(mono_late, sr)
 
-            # Rango de tempo electrónico DJ estándar: 105 - 170 BPM
-            lag_min = int(target_fs * 60.0 / 170.0)
-            lag_max = int(target_fs * 60.0 / 105.0)
-            if lag_max >= len(ac) - 2:
-                lag_max = len(ac) - 3
+            # Segmento activo para autocorrelación (evitar intros ambientales mudas si la pista es larga)
+            skip_samp = int(min(15.0, dur_total * 0.12) * actual_fs) if dur_total > 40.0 else 0
+            groove_sig = on_early_sub[skip_samp:] if len(on_early_sub) - skip_samp > int(actual_fs * 12.0) else on_early_sub
+            if float(np.percentile(groove_sig, 99.5)) < 1e-5 and on_late_sub is not None:
+                groove_sig = on_late_sub
 
-            peak_idx = lag_min + np.argmax(ac[lag_min:lag_max])
+            x = groove_sig - float(np.mean(groove_sig))
+            n_fft = 1 << (2 * len(x) - 1).bit_length()
+            fx = np.fft.rfft(x, n=n_fft)
+            ac = np.fft.irfft(fx * np.conj(fx), n=n_fft)[:len(x)]
+            norm_counts = np.arange(len(x), 0, -1, dtype=np.float64)
+            ac = ac / np.maximum(1.0, norm_counts)
+            if ac[0] > 0.0:
+                ac = ac / ac[0]
 
-            # Interpolación parabólica sub-sample para resolución sub-milisegundo
-            y0 = ac[peak_idx - 1]
-            y1 = ac[peak_idx]
-            y2 = ac[peak_idx + 1]
-            denom = 2 * (2 * y1 - y0 - y2)
-            delta = (y0 - y2) / denom if denom != 0 else 0.0
-            refined_lag = peak_idx + delta
+            lag_min = max(4, int(actual_fs * 60.0 / 185.0))
+            lag_max = min(len(ac) // 8 - 2, int(actual_fs * 60.0 / 70.0))
+            coarse_bpm = fallback_bpm
+            if lag_max > lag_min + 2:
+                lags = np.arange(lag_min, lag_max + 1)
+                comb = ac[lags] + 0.85 * ac[2 * lags] + 0.65 * ac[4 * lags] + 0.45 * ac[8 * lags]
+                pk = int(lags[int(np.argmax(comb))])
 
-            # Refinamiento armónico por compás completo (4 beats):
-            # A 4 beats, el error acumulado se divide entre 4 aumentando 4x la precisión
-            lag_4_min = int(4 * refined_lag - target_fs * 0.04)
-            lag_4_max = int(4 * refined_lag + target_fs * 0.04)
-            if lag_4_max < len(ac) - 2 and lag_4_min > 0:
-                pk_4 = lag_4_min + np.argmax(ac[lag_4_min:lag_4_max])
-                y0_4 = ac[pk_4 - 1]
-                y1_4 = ac[pk_4]
-                y2_4 = ac[pk_4 + 1]
-                denom_4 = 2 * (2 * y1_4 - y0_4 - y2_4)
-                delta_4 = (y0_4 - y2_4) / denom_4 if denom_4 != 0 else 0.0
-                refined_lag_4 = (pk_4 + delta_4) / 4.0
-                refined_bpm = (60.0 * target_fs) / refined_lag_4
+                # Desambiguar mitad / doble octava
+                if pk // 2 >= lag_min:
+                    if ac[pk // 2] > 0.72 * ac[pk] and (60.0 * actual_fs / (pk / 2.0)) <= 165.0:
+                        pk = pk // 2
+
+                best_c = (60.0 * actual_fs) / float(pk)
+                for mult in (4, 8, 16):
+                    approx = mult * pk
+                    if approx + 12 < len(ac):
+                        w_lo = max(1, int(approx - actual_fs * 0.03))
+                        w_hi = min(len(ac) - 2, int(approx + actual_fs * 0.03))
+                        if w_hi > w_lo:
+                            loc = w_lo + int(np.argmax(ac[w_lo:w_hi]))
+                            y0, y1, y2 = ac[loc - 1], ac[loc], ac[loc + 1]
+                            den = 2.0 * (2.0 * y1 - y0 - y2)
+                            delta = (y0 - y2) / den if den != 0.0 else 0.0
+                            best_c = (60.0 * actual_fs * float(mult)) / float(loc + delta)
+                coarse_bpm = float(best_c)
+
+            # Barrido Phase-Fold dual (temprano + tardío) para máxima nitidez sin deriva
+            t_early = np.arange(len(on_early_sub), dtype=np.float64) / actual_fs
+            w_early = on_early_sub
+            if on_late_sub is not None and len(on_late_sub) > 100:
+                t_all = np.concatenate([t_early, offset_late + (np.arange(len(on_late_sub), dtype=np.float64) / actual_fs)])
+                w_sub_all = np.concatenate([w_early, on_late_sub])
+                w_bb_all = np.concatenate([on_early_bb, on_late_bb])
             else:
-                refined_bpm = (60.0 * target_fs) / refined_lag
+                t_all = t_early
+                w_sub_all = w_early
+                w_bb_all = on_early_bb
 
-            final_bpm = round(refined_bpm, 2)
+            n_bins = 256
+            smooth_k = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
 
-            # En música de club y electrónica, los temas se producen con reloj MIDI/DAW rígido (Ableton, Logic, FL).
-            # 1. Si existe un bpm_hint oficial en metadatos y la diferencia acústica es menor a 0.45 BPM, PREVALECE el tag oficial.
+            def _fold_profile(cand_bpm: float, bins_count: int = n_bins, weights=None):
+                b_sec = 60.0 / float(cand_bpm)
+                ph_idx = np.floor(((t_all % b_sec) / b_sec) * bins_count).astype(np.int64) % bins_count
+                wt = w_sub_all if weights is None else weights
+                folded = np.bincount(ph_idx, weights=wt, minlength=bins_count).astype(np.float64)
+                padded = np.concatenate([folded[-2:], folded, folded[:2]])
+                smoothed = np.convolve(padded, smooth_k, mode='valid')
+                return smoothed, b_sec
+
+            def _fold_score(cand_bpm: float) -> float:
+                if cand_bpm < 60.0 or cand_bpm > 205.0:
+                    return -1.0
+                prof, _ = _fold_profile(cand_bpm)
+                return float(np.max(prof))
+
+            best_bpm = coarse_bpm
+            best_score = _fold_score(coarse_bpm)
+
+            # Explorar vecindad ±0.60 BPM y también la pista de bpm_hint (solo si no choca >1.5%)
+            grid_cands = list(np.arange(coarse_bpm - 0.60, coarse_bpm + 0.61, 0.02))
             if bpm_hint and float(bpm_hint) > 40.0:
-                hint_f = float(bpm_hint)
-                if abs(hint_f - final_bpm) <= 0.45:
-                    return round(hint_f, 2)
+                hf = float(bpm_hint)
+                grid_cands.extend(list(np.arange(hf - 0.20, hf + 0.21, 0.02)))
 
-            # 2. Cuantización de reloj de estudio: si el valor medido está a ±0.25 de un entero, anclar al entero
-            nearest_int = round(final_bpm)
-            if abs(final_bpm - nearest_int) <= 0.25:
-                return float(nearest_int)
+            for cb in grid_cands:
+                sc = _fold_score(float(cb))
+                if sc > best_score:
+                    best_score = sc
+                    best_bpm = float(cb)
 
-            # 3. Cuantización a semi-tempo (.50):
-            half_step = int(final_bpm) + 0.5
-            if abs(final_bpm - half_step) <= 0.15:
-                return float(half_step)
+            for cb in np.arange(best_bpm - 0.06, best_bpm + 0.062, 0.005):
+                sc = _fold_score(float(cb))
+                if sc > best_score:
+                    best_score = sc
+                    best_bpm = float(cb)
 
-            return final_bpm
+            # Cuantización inteligente solo verificada físicamente contra el plegado de fase
+            final_bpm = round(best_bpm, 2)
+            nearest_int = float(round(best_bpm))
+            if abs(best_bpm - nearest_int) <= 0.06 and _fold_score(nearest_int) >= 0.96 * best_score:
+                final_bpm = nearest_int
+            else:
+                half_step = float(int(best_bpm)) + 0.5
+                if abs(best_bpm - half_step) <= 0.04 and _fold_score(half_step) >= 0.96 * best_score:
+                    final_bpm = half_step
+
+            if bpm_hint and float(bpm_hint) > 40.0 and abs(float(bpm_hint) - final_bpm) <= 0.06:
+                hint_clean = round(float(bpm_hint), 2)
+                if _fold_score(hint_clean) >= 0.96 * best_score:
+                    final_bpm = hint_clean
+
+            # FASE 2: Anclaje de Beatgrid 1.0.0 al borde frontal del ataque del bombo
+            beat_sec = 60.0 / float(final_bpm)
+            fine_bins = max(256, int(round(beat_sec * 1000.0)))  # ~1 ms por bin exacto
+            sub_fold, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_sub_all)
+            bb_fold, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_bb_all)
+
+            sub_peak_bin = int(np.argmax(sub_fold))
+            # Buscar en [-20 ms .. +2 ms] respecto al boom subgrave el frente del ataque broadband del bombo
+            lookback_bins = max(3, int(round(0.020 * fine_bins / beat_sec)))
+            lookfwd_bins = max(1, int(round(0.002 * fine_bins / beat_sec)))
+            win_offsets = np.arange(-lookback_bins, lookfwd_bins + 1)
+            win_idx = (sub_peak_bin + win_offsets) % fine_bins
+            bb_win = bb_fold[win_idx]
+
+            bb_min = float(np.min(bb_win))
+            bb_max = float(np.max(bb_win))
+            anchor_bin = sub_peak_bin
+            if bb_max > bb_min * 1.15 and bb_max > 0.0:
+                thresh = bb_min + 0.45 * (bb_max - bb_min)
+                rises = np.where(bb_win >= thresh)[0]
+                if len(rises) > 0:
+                    anchor_bin = int(win_idx[rises[0]])
+
+            phi_beat_sec = (float(anchor_bin) / float(fine_bins)) * beat_sec
+
+            trim_start_sec = float(trim_start_ms) / 1000.0
+            k_first = math.ceil(((trim_start_sec - 0.008) - phi_beat_sec) / beat_sec)
+            t_first = phi_beat_sec + float(k_first) * beat_sec
+            while t_first < -1e-6:
+                t_first += beat_sec
+            if t_first < trim_start_sec - 0.008:
+                t_first += beat_sec
+
+            downbeat_ms = round(t_first * 1000.0, 1)
+            # Preservar el invariante downbeat_ms >= trim_start_ms sin desplazar el grid fuera del bombo
+            if downbeat_ms < trim_start_ms:
+                if (trim_start_ms - downbeat_ms) <= 8.0:
+                    trim_start_ms = downbeat_ms
+                else:
+                    downbeat_ms = round((t_first + beat_sec) * 1000.0, 1)
+
+            return (final_bpm, trim_start_ms, downbeat_ms, trim_end_ms)
         except Exception:
-            return round(float(bpm_hint), 2) if bpm_hint and float(bpm_hint) > 20.0 else 128.00
+            return (fallback_bpm, 0.0, 0.0, 0.0)
+
+    @staticmethod
+    def calcular_bpm_acustico_exacto(ruta: str, bpm_hint: float = 0.0) -> float:
+        """Calcula el tempo acústico real (BPM) mediante autocorrelación FFT normalizada (70-185 BPM)
+        y barrido dual Phase-Fold sobre inicio y tramo tardío con actual_fs = sr / hop exacto.
+        Retorna float con 2 decimales exactos sin deriva temporal."""
+        bpm_exact, _, _, _ = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
+            ruta, bpm_hint=bpm_hint, incluir_cola=False
+        )
+        return bpm_exact
 
     @staticmethod
     def detectar_trim_y_downbeat(ruta: str, bpm: float = 0.0, incluir_cola: bool = False) -> tuple:
-        """Calcula de forma rigurosa y en orden secuencial estricto:
+        """Calcula de forma rigurosa:
         1. Recorte bidireccional de silencio (Zero-Crossing Auto-Trim a -48 dBFS en Cabecera y Cola).
-        2. Fijación matemática del Beatgrid 1.0.0 anclado al primer golpe de bombo real (downbeat >= trim_start)
-           utilizando el BPM acústico exacto ya establecido, filtrado SOS de subgraves (45-110 Hz),
-           envolvente de transitorios a 2000 Hz y correlación por peine rítmico (Comb Filter) sobre 32 beats.
+        2. Fijación del Beatgrid 1.0.0 anclado al borde frontal del ataque real del bombo
+           mediante Phase-Fold sobre toda la pista (downbeat >= trim_start).
         Retorna:
           Si incluir_cola=False: (trim_start_ms, first_downbeat_ms)
           Si incluir_cola=True:  (trim_start_ms, first_downbeat_ms, trim_end_ms)"""
-        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
-            return (0.0, 0.0, 0.0) if incluir_cola else (0.0, 0.0)
-        try:
-            import soundfile as sf
-            import numpy as np
-            from scipy.signal import butter, sosfiltfilt
-
-            # 1. Inspección de metadatos de audio con soundfile C-level
-            info = sf.info(ruta)
-            sr = info.samplerate
-            total_frames = info.frames
-            dur_total_ms = round((total_frames / sr) * 1000.0, 1)
-
-            # Calcular primero el BPM acústico real validado contra el reloj físico de la pista
-            b_est = AudioProcessorService.calcular_bpm_acustico_exacto(ruta, bpm_hint=bpm)
-
-            # Cargar hasta 12 segundos de cabecera (suficiente para cubrir silencios iniciales, frases de intro y bombos 1.1)
-            mono_head, sr_head = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=12.0)
-            if mono_head is None or len(mono_head) == 0:
-                return (0.0, 0.0, dur_total_ms) if incluir_cola else (0.0, 0.0)
-
-            # FASE 1A: Zero-Crossing Silence Trim en Cabecera (Resolución fina de 2ms)
-            hop_silence = max(1, int(sr_head * 0.002))  # bloques de 2ms
-            head_samples = len(mono_head)
-            num_blocks = head_samples // hop_silence
-            trim_start_ms = 0.0
-            downbeat_ms = 0.0
-
-            if num_blocks > 0:
-                sliced = mono_head[:num_blocks * hop_silence].reshape((num_blocks, hop_silence))
-                block_rms = np.sqrt(np.mean(sliced ** 2, axis=1))
-
-                audible_blocks = np.where(block_rms > 0.00398)[0]
-                if len(audible_blocks) == 0:
-                    audible_blocks = np.where(block_rms > 0.00150)[0]
-                if len(audible_blocks) == 0:
-                    audible_blocks = np.where(block_rms > 0.00080)[0]
-
-                if len(audible_blocks) > 0:
-                    first_aud_sample = audible_blocks[0] * hop_silence
-                    # Retroceder muestra a muestra hasta cruzar el suelo de ruido (< 0.0015) o cruce por cero
-                    back = first_aud_sample
-                    while back > 0 and abs(mono_head[back]) > 0.0015:
-                        back -= 1
-                    trim_sample = back
-                    trim_start_ms = round(float(trim_sample) / sr_head * 1000.0, 1)
-
-                    # FASE 1B: Detección estricta y milimétrica del Beat 1.1 (Downbeat Físico)
-                    # En lugar de recortar a 80 ms fijos (lo que mutila bombos cuya resonancia subgrave
-                    # alcanza el pico 150ms después del ataque), localizamos el valle previo y retrocedemos
-                    # al cruce por cero del ataque transitorio exacto (< 1 ms de error).
-                    beat_sec = 60.0 / b_est
-                    beat_samples = int(beat_sec * sr_head)
-                    sos = butter(2, [40, 140], btype='bandpass', fs=sr_head, output='sos')
-                    low_kick = sosfiltfilt(sos, mono_head)
-                    env = np.abs(low_kick)
-
-                    from scipy.signal import find_peaks
-                    peaks, _ = find_peaks(env, distance=int(0.70 * beat_samples), height=0.15 * np.max(env))
-
-                    trim_start_sec = trim_start_ms / 1000.0
-
-                    def _get_onset_of_kick(peak_sample):
-                        w_start = max(0, peak_sample - int(0.85 * beat_samples))
-                        seg = mono_head[w_start:peak_sample]
-                        h_local = max(1, int(sr_head * 0.005))
-                        n_l = len(seg) // h_local
-                        if n_l > 1:
-                            blks = seg[:n_l * h_local].reshape((n_l, h_local))
-                            rms_l = np.sqrt(np.mean(blks ** 2, axis=1))
-                            min_idx = np.argmin(rms_l)
-                            valley_s = w_start + min_idx * h_local
-                        else:
-                            valley_s = w_start
-                        sub_seg = np.abs(mono_head[valley_s:peak_sample])
-                        k_max = np.max(sub_seg)
-                        th = max(0.008, 0.03 * k_max)
-                        above = np.where(sub_seg > th)[0]
-                        if len(above):
-                            first_s = valley_s + above[0]
-                            b = first_s
-                            while b > valley_s and abs(mono_head[b]) > 0.002:
-                                b -= 1
-                            return b
-                        return valley_s
-
-                    if len(peaks) > 0:
-                        first_peak_sec = peaks[0] / sr_head
-                        if first_peak_sec <= trim_start_sec + 1.2 * beat_sec:
-                            # Comienza directamente con bombo: retroceder al inicio del transitorio
-                            kick_sample = _get_onset_of_kick(peaks[0])
-                            downbeat_ms = round((kick_sample / sr_head) * 1000.0, 1)
-                            if abs(downbeat_ms - trim_start_ms) <= 15.0 or downbeat_ms < trim_start_ms:
-                                downbeat_ms = trim_start_ms
-                        else:
-                            # Comienza con intro melódica o percusión suave: proyectar la fase del bombo hacia atrás
-                            kick1_sample = _get_onset_of_kick(peaks[0])
-                            kick1_sec = kick1_sample / sr_head
-                            n_beats = round((kick1_sec - trim_start_sec) / beat_sec)
-                            downbeat_sec = kick1_sec - (n_beats * beat_sec)
-                            downbeat_ms = round(max(0.0, downbeat_sec * 1000.0), 1)
-                            if downbeat_ms < trim_start_ms and abs(downbeat_ms - trim_start_ms) <= 15.0:
-                                downbeat_ms = trim_start_ms
-                    else:
-                        downbeat_ms = trim_start_ms
-                else:
-                    trim_start_ms = 0.0
-                    downbeat_ms = 0.0
-
-            if downbeat_ms < trim_start_ms and abs(downbeat_ms - trim_start_ms) <= 15.0:
-                trim_start_ms = downbeat_ms
-            if downbeat_ms < trim_start_ms:
-                downbeat_ms = trim_start_ms
-
-            # --- COLA (TAIL): Detección de Silencio Final / Outro Fade-Out ---
-            trim_end_ms = dur_total_ms
-            if incluir_cola:
-                tail_sec = min(8.0, dur_total_ms / 1000.0 * 0.5)
-                tail_frames = int(tail_sec * sr)
-                if tail_frames > 0 and total_frames > tail_frames:
-                    try:
-                        start_tail_frame = total_frames - tail_frames
-                        tail_data, _ = sf.read(ruta, start=start_tail_frame, stop=total_frames, dtype='float32')
-                        mono_tail = np.mean(tail_data, axis=1) if tail_data.ndim > 1 else tail_data
-                        
-                        hop_tail = max(1, int(sr * 0.01)) # 10ms
-                        num_tail_blocks = len(mono_tail) // hop_tail
-                        if num_tail_blocks > 0:
-                            tail_blocks = mono_tail[:num_tail_blocks * hop_tail].reshape((num_tail_blocks, hop_tail))
-                            tail_rms = np.sqrt(np.mean(tail_blocks ** 2, axis=1))
-                            audible_tail = np.where(tail_rms > 0.0020)[0]
-                            if len(audible_tail) == 0:
-                                audible_tail = np.where(tail_rms > 0.0010)[0]
-                            if len(audible_tail) > 0:
-                                last_block = audible_tail[-1]
-                                rel_sample = (last_block + 1) * hop_tail
-                                abs_sample = start_tail_frame + rel_sample
-                                trim_end_ms = min(dur_total_ms, round(abs_sample / sr * 1000.0, 1))
-                    except Exception:
-                        trim_end_ms = dur_total_ms
-
-            if incluir_cola:
-                return trim_start_ms, downbeat_ms, trim_end_ms
-            return trim_start_ms, downbeat_ms
-        except Exception:
-            return (0.0, 0.0, 0.0) if incluir_cola else (0.0, 0.0)
+        _, trim_start_ms, downbeat_ms, trim_end_ms = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
+            ruta, bpm_hint=bpm, incluir_cola=incluir_cola
+        )
+        if incluir_cola:
+            return trim_start_ms, downbeat_ms, trim_end_ms
+        return trim_start_ms, downbeat_ms
 
     @staticmethod
     def analizar_track_avanzado(ruta: str, verificar_beatgrid: bool = False, fast_mode: bool = True) -> dict:
@@ -529,7 +607,7 @@ class AudioProcessorService:
                     bpm_val = f.get("BPM", [""])[0]
                     if bpm_val:
                         bpm = float(str(bpm_val).replace(",", "."))
-                    duration_sec = int(f.info.length) if f.info else 0
+                    duration_sec = round(float(f.info.length), 3) if f.info and getattr(f.info, "length", 0) else 0
                     trim_raw = f.get("TRIM_START_MS", [""])[0]
                     down_raw = f.get("FIRST_DOWNBEAT_MS", [""])[0]
                     dance_raw = f.get("DANCEABILITY", [""])[0]
@@ -564,7 +642,7 @@ class AudioProcessorService:
                 try:
                     mp = MP3(ruta)
                     if mp and mp.info:
-                        duration_sec = int(getattr(mp.info, "length", 0))
+                        duration_sec = round(float(getattr(mp.info, "length", 0)), 3)
                 except Exception:
                     pass
                 try:
@@ -692,14 +770,19 @@ class AudioProcessorService:
 
         missing_meta = (bpm <= 0.0 or not key)
 
-        # ORDEN ESTRICTO: 1º RESOLVER BPM ACÚSTICO EXACTO
-        # En fast_mode, si el archivo ya tiene BPM válido (>20), lo respetamos de inmediato (<0.5ms).
-        # Solo calculamos DSP acústico pesado si falta el BPM o si se solicita explícitamente (not fast_mode).
-        if bpm <= 20.0 or not fast_mode:
+        # ORDEN ESTRICTO: 1º/2º RESOLVER BPM ACÚSTICO Y BEATGRID EN PASADA ÚNICA SIN DERIVA
+        trim_end_ms = 0.0
+        if bpm <= 20.0 or (trim_start_ms <= 0.0 and first_downbeat_ms <= 0.0) or not fast_mode:
             try:
-                bpm_acustico = AudioProcessorService.calcular_bpm_acustico_exacto(ruta, bpm_hint=bpm)
-                if bpm <= 20.0 or (bpm_acustico > 20.0 and abs(bpm - bpm_acustico) >= 0.45):
+                bpm_acustico, t_start_res, d_down_res, t_end_res = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
+                    ruta, bpm_hint=bpm, incluir_cola=True
+                )
+                if bpm <= 20.0 or (bpm_acustico > 20.0 and (not fast_mode or abs(bpm - bpm_acustico) >= 0.05)):
                     bpm = bpm_acustico
+                if (trim_start_ms <= 0.0 and first_downbeat_ms <= 0.0) or not fast_mode:
+                    trim_start_ms = t_start_res
+                    first_downbeat_ms = d_down_res
+                    trim_end_ms = t_end_res
             except Exception:
                 pass
 
@@ -713,21 +796,12 @@ class AudioProcessorService:
             except Exception:
                 key = "8A"
 
-        # ORDEN ESTRICTO: 2º CALCULAR BEATGRID Y DOWNBEAT TRAS RESOLVER EL BPM
-        # En fast_mode, si ya existe first_downbeat_ms > 0 en los tags, no re-decodificar audio.
-        trim_end_ms = 0.0
-        if (trim_start_ms <= 0.0 and first_downbeat_ms <= 0.0) or not fast_mode:
-            try:
-                trim_start_ms, first_downbeat_ms, trim_end_ms = AudioProcessorService.detectar_trim_y_downbeat(ruta, bpm=bpm, incluir_cola=True)
-            except Exception:
-                pass
-
         # El Downbeat siempre debe ser >= trim_start_ms
         if first_downbeat_ms < trim_start_ms:
             first_downbeat_ms = trim_start_ms
 
-        mins = duration_sec // 60
-        secs = duration_sec % 60
+        mins = int(duration_sec) // 60
+        secs = int(duration_sec) % 60
         dur_str = f"{mins}:{secs:02d}" if duration_sec > 0 else "5:30"
         
         # Cálculo DSP acústico real de Energía (RMS + Crest Factor) y Bailabilidad
@@ -736,7 +810,7 @@ class AudioProcessorService:
         if danceability_val <= 0:
             danceability_val = dsp_dance
 
-        dur_ms = int(duration_sec * 1000) if duration_sec > 0 else 300000
+        dur_ms = int(round(float(duration_sec) * 1000)) if duration_sec > 0 else 300000
         # En modo rápido (auditoría de catálogo) calculamos el fraseo 4/4 matemáticamente en <0.05ms
         cues = AudioProcessorService.calcular_8_hot_cues_fraseo(
             duration_ms=dur_ms,

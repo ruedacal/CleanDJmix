@@ -1,8 +1,18 @@
 const DEFAULT_TIMEOUT_MS = 30000;
+const LONG_RPC_METHODS = new Set([
+    'cargar_metadatos_directorio',
+    'iniciar_auditoria',
+    'ejecutar_auditoria_lote',
+    'inyectar_lote_metadatos',
+    'inyectar_caratulas_lote',
+    'exportar_auditoria_xls',
+    'exportar_biblioteca_a_disco',
+    'buscar_reemplazos_spotify_batch',
+]);
 
 async function request(url, { method = 'GET', body = undefined, timeoutMs = DEFAULT_TIMEOUT_MS, signal = undefined } = {}) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     const onAbort = () => controller.abort();
     if (signal) signal.addEventListener('abort', onAbort, { once: true });
 
@@ -26,7 +36,7 @@ async function request(url, { method = 'GET', body = undefined, timeoutMs = DEFA
         }
         return payload;
     } finally {
-        clearTimeout(timer);
+        if (timer) clearTimeout(timer);
         if (signal) signal.removeEventListener('abort', onAbort);
     }
 }
@@ -44,9 +54,11 @@ export const apiClient = {
     get: (url, opts = {}) => request(url, { ...opts, method: 'GET' }),
     post: (url, body, opts = {}) => request(url, { ...opts, method: 'POST', body }),
     rpc: async (methodName, ...args) => {
+        const timeoutMs = LONG_RPC_METHODS.has(methodName) ? 600000 : DEFAULT_TIMEOUT_MS;
         const data = await request(`/api/rpc/${encodeURIComponent(methodName)}`, {
             method: 'POST',
             body: { args },
+            timeoutMs,
         });
         return data && Object.prototype.hasOwnProperty.call(data, 'result') ? data.result : data;
     },

@@ -382,17 +382,17 @@ def api_load_directory():
             return {"status": "error", "msg": "Ninguna ruta válida especificada", "tracks": []}
         for item in valid_items:
             _registrar_directorio_autorizado(os.path.dirname(item) if os.path.isfile(item) else item)
-        res = audit_svc.cargar_metadatos_directorio(valid_items, _emitir_progreso_batch)
+        res = audit_svc.cargar_metadatos_directorio(valid_items, None)
         return _sanitize_for_json(res)
     elif isinstance(paths, str) and paths.strip():
         p_clean = paths.strip()
         if os.path.isfile(p_clean):
             _registrar_directorio_autorizado(os.path.dirname(p_clean))
-            res = audit_svc.cargar_metadatos_directorio([p_clean], _emitir_progreso_batch)
+            res = audit_svc.cargar_metadatos_directorio([p_clean], None)
             return _sanitize_for_json(res)
         elif os.path.isdir(p_clean):
             _registrar_directorio_autorizado(p_clean)
-            res = audit_svc.cargar_metadatos_directorio(p_clean, _emitir_progreso_batch)
+            res = audit_svc.cargar_metadatos_directorio(p_clean, None)
             return _sanitize_for_json(res)
     # Si no se pasó ruta válida, abrir diálogo nativo del sistema
     ruta = audit_svc.seleccionar_directorio()
@@ -405,7 +405,7 @@ def api_load_directory():
     if not path or not os.path.exists(path):
         return {"status": "error", "msg": "Ruta inválida o cancelada", "tracks": []}
     _registrar_directorio_autorizado(os.path.dirname(path) if os.path.isfile(path) else path)
-    res = audit_svc.cargar_metadatos_directorio(path, _emitir_progreso_batch)
+    res = audit_svc.cargar_metadatos_directorio(path, None)
     return _sanitize_for_json(res)
 
 @bottle.route('/api/biblioteca/guardar', method=['POST', 'OPTIONS'])
@@ -488,6 +488,15 @@ def api_audit_progress():
     bottle.response.content_type = 'application/json'
     return json.dumps(_GLOBAL_BATCH_PROGRESS)
 
+def _limpiar_progreso_batch():
+    """Restablece el progreso global para evitar barras colgadas entre pestañas."""
+    global _GLOBAL_BATCH_PROGRESS
+    _GLOBAL_BATCH_PROGRESS["pct"] = 0
+    _GLOBAL_BATCH_PROGRESS["msg"] = ""
+    _GLOBAL_BATCH_PROGRESS["active"] = False
+    _GLOBAL_BATCH_PROGRESS["ts"] = time.time()
+
+
 @expose
 def iniciar_auditoria(ruta_directorio, opts=None):
     if isinstance(ruta_directorio, (list, tuple)) and len(ruta_directorio) > 0:
@@ -497,7 +506,10 @@ def iniciar_auditoria(ruta_directorio, opts=None):
     elif isinstance(ruta_directorio, str):
         audio_playback_svc.establecer_directorio(ruta_directorio)
         _registrar_directorio_autorizado(ruta_directorio)
-    return audit_svc.iniciar_auditoria(ruta_directorio, _emitir_log_ui, _emitir_progreso_batch, opts=opts)
+    try:
+        return audit_svc.iniciar_auditoria(ruta_directorio, _emitir_log_ui, _emitir_progreso_batch, opts=opts)
+    finally:
+        _limpiar_progreso_batch()
 
 @expose
 def ejecutar_auditoria_lote(ruta_directorio, opts=None):
@@ -505,7 +517,10 @@ def ejecutar_auditoria_lote(ruta_directorio, opts=None):
         audio_playback_svc.establecer_directorio(os.path.dirname(ruta_directorio[0]))
     elif isinstance(ruta_directorio, str):
         audio_playback_svc.establecer_directorio(ruta_directorio)
-    return audit_svc.iniciar_auditoria(ruta_directorio, _emitir_log_ui, _emitir_progreso_batch, opts=opts)
+    try:
+        return audit_svc.iniciar_auditoria(ruta_directorio, _emitir_log_ui, _emitir_progreso_batch, opts=opts)
+    finally:
+        _limpiar_progreso_batch()
 
 @expose
 def analizar_espectro_fft(filepath, spotify_id=None):
@@ -545,11 +560,17 @@ def exportar_auditoria_xls(tracks, destino_dir="/Users/admin/Music/mi musica"):
 
 @expose
 def inyectar_lote_metadatos(tracks):
-    return audit_svc.inyectar_lote_metadatos(tracks, _emitir_progreso_batch)
+    try:
+        return audit_svc.inyectar_lote_metadatos(tracks, _emitir_progreso_batch)
+    finally:
+        _limpiar_progreso_batch()
 
 @expose
 def inyectar_caratulas_lote(tracks):
-    return audit_svc.inyectar_caratulas_lote(tracks, _emitir_progreso_batch)
+    try:
+        return audit_svc.inyectar_caratulas_lote(tracks, _emitir_progreso_batch)
+    finally:
+        _limpiar_progreso_batch()
 
 @expose
 def detectar_duplicados_biblioteca(tracks=None, proteger_versiones_hermanas=True):

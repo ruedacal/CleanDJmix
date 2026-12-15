@@ -269,25 +269,38 @@ const App = () => {
 
     // Listener Global de Progreso de Carga y Auditoría para TopBar y Workspaces
     useEffect(() => {
+        let clearTimer = null;
         const handleGlobalAuditEvt = (e) => {
             if (!e.detail) return;
             const { pct, msg } = e.detail;
+            if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
             if (!msg || msg.includes('detenid') || msg.includes('cancelad')) {
                 setGlobalAuditInfo({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: '' });
                 return;
             }
-            const isLoading = msg.toLowerCase().includes('leyendo') || msg.toLowerCase().includes('carga') || msg.toLowerCase().includes('tags') || msg.toLowerCase().includes('archivo');
+            const lower = msg.toLowerCase();
+            const isLoading = lower.includes('leyendo') || lower.includes('carga') || lower.includes('tags') || lower.includes('archivo') || lower.includes('indexando') || lower.includes('localizados');
+            if (isLoading || pct >= 100 || pct <= 0) {
+                setGlobalAuditInfo({
+                    isAuditing: false,
+                    isLoadingDir: isLoading && pct < 100,
+                    progress: pct,
+                    statusMsg: msg
+                });
+                clearTimer = setTimeout(() => {
+                    setGlobalAuditInfo({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: '' });
+                }, pct >= 100 ? 1500 : 10000);
+                return;
+            }
             setGlobalAuditInfo({
-                isAuditing: !isLoading && pct < 100,
-                isLoadingDir: isLoading,
+                isAuditing: true,
+                isLoadingDir: false,
                 progress: pct,
                 statusMsg: msg
             });
-            if (pct >= 100) {
-                setTimeout(() => {
-                    setGlobalAuditInfo(prev => ({ ...prev, isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: '' }));
-                }, 2500);
-            }
+            clearTimer = setTimeout(() => {
+                setGlobalAuditInfo(prev => ({ ...prev, isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: '' }));
+            }, 15000);
         };
 
         window.addEventListener('bw:audit_progress', handleGlobalAuditEvt);
@@ -302,7 +315,10 @@ const App = () => {
             } catch (err) {}
         }
 
-        return () => window.removeEventListener('bw:audit_progress', handleGlobalAuditEvt);
+        return () => {
+            if (clearTimer) clearTimeout(clearTimer);
+            window.removeEventListener('bw:audit_progress', handleGlobalAuditEvt);
+        };
     }, []);
     const [tutorialOpen, setTutorialOpen] = useState(false);
     const [tutorialInitialMode, setTutorialInitialMode] = useState('launcher');

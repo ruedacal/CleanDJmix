@@ -194,9 +194,19 @@
 
   // web/js/services/apiClient.js
   var DEFAULT_TIMEOUT_MS = 3e4;
+  var LONG_RPC_METHODS = /* @__PURE__ */ new Set([
+    "cargar_metadatos_directorio",
+    "iniciar_auditoria",
+    "ejecutar_auditoria_lote",
+    "inyectar_lote_metadatos",
+    "inyectar_caratulas_lote",
+    "exportar_auditoria_xls",
+    "exportar_biblioteca_a_disco",
+    "buscar_reemplazos_spotify_batch"
+  ]);
   async function request(url, { method = "GET", body = void 0, timeoutMs = DEFAULT_TIMEOUT_MS, signal = void 0 } = {}) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
     const onAbort = () => controller.abort();
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
     try {
@@ -219,7 +229,7 @@
       }
       return payload;
     } finally {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       if (signal) signal.removeEventListener("abort", onAbort);
     }
   }
@@ -236,9 +246,11 @@
     get: (url, opts = {}) => request(url, { ...opts, method: "GET" }),
     post: (url, body, opts = {}) => request(url, { ...opts, method: "POST", body }),
     rpc: async (methodName, ...args) => {
+      const timeoutMs = LONG_RPC_METHODS.has(methodName) ? 6e5 : DEFAULT_TIMEOUT_MS;
       const data = await request(`/api/rpc/${encodeURIComponent(methodName)}`, {
         method: "POST",
-        body: { args }
+        body: { args },
+        timeoutMs
       });
       return data && Object.prototype.hasOwnProperty.call(data, "result") ? data.result : data;
     }
@@ -5024,7 +5036,10 @@
     side = "1",
     antiMuddy = null,
     partnerDeck = null,
-    isCompact = false
+    isCompact = false,
+    showBeatgrid = true,
+    zoom: propZoom = null,
+    height: propHeight = null
   }) => {
     var _a, _b, _c, _d;
     const isStandaloneTrack = Boolean(track && !rawDeck);
@@ -5042,10 +5057,11 @@
         return 300;
       };
       const durSec2 = Number(track.duration_sec) || parseDurSec(duration || track.duration);
+      const bpmVal = Number(track.bpm) > 0 ? Number(track.bpm) : Number(track.b) > 0 ? Number(track.b) : 128;
       return {
         ...track,
-        title: track.title || track.filename || track.name || "Track",
-        bpm: Number(track.bpm) > 0 ? Number(track.bpm) : 128,
+        title: track.title || track.t || track.filename || track.name || "Track",
+        bpm: bpmVal,
         duration_sec: durSec2,
         play_progress: typeof playProgress === "number" ? playProgress : (_a2 = track.play_progress) != null ? _a2 : 0,
         is_playing: isCurrentPlaying !== null ? Boolean(isCurrentPlaying) : Boolean(track.is_playing),
@@ -5056,7 +5072,12 @@
     const canvasRef = useRef10(null);
     const minimapRef = useRef10(null);
     const minimapCacheRef = useRef10(null);
-    const [zoom, setZoom] = useState6(4);
+    const [zoom, setZoom] = useState6(typeof propZoom === "number" && propZoom > 0 ? propZoom : 4);
+    useEffect9(() => {
+      if (typeof propZoom === "number" && propZoom > 0) {
+        setZoom(propZoom);
+      }
+    }, [propZoom]);
     const [showTacticalAids, setShowTacticalAids] = useState6(true);
     const [hoveredMilestone, setHoveredMilestone] = useState6(null);
     const [hdWave, setHdWave] = useState6(null);
@@ -5067,7 +5088,7 @@
     const bpmRef = useRef10((deck == null ? void 0 : deck.bpm) || 130);
     const durationSecRef = useRef10((deck == null ? void 0 : deck.duration_sec) || 390);
     const deckNum = side === "2" || side === 2 || (deck == null ? void 0 : deck.deck_num) === 2 ? 2 : 1;
-    const trackFilePath = (deck == null ? void 0 : deck.filepath) || (deck == null ? void 0 : deck.file_path) || "";
+    const trackFilePath = (deck == null ? void 0 : deck.filepath) || (deck == null ? void 0 : deck.file_path) || (deck == null ? void 0 : deck.path) || (deck == null ? void 0 : deck.f) || "";
     const isEmptyDeck = !deck || !(deck == null ? void 0 : deck.title) || !(deck == null ? void 0 : deck.bpm) || Number(deck == null ? void 0 : deck.bpm) <= 0 || (deck == null ? void 0 : deck.status) === "STANDBY (VAC\xCDO)";
     useEffect9(() => {
       const onGlobalProgress = (ev) => {
@@ -5096,7 +5117,7 @@
       bpmRef.current = parseFloat(deck == null ? void 0 : deck.bpm) || 130;
       durationSecRef.current = parseFloat(deck == null ? void 0 : deck.duration_sec) || 390;
     }, [playProgress, (_d = deck == null ? void 0 : deck.play_progress) != null ? _d : 0, deck == null ? void 0 : deck.is_playing, deck == null ? void 0 : deck.bpm, deck == null ? void 0 : deck.duration_sec]);
-    const hdTrackKey = isEmptyDeck || isStandaloneTrack ? "" : `${deckNum}|${trackFilePath || (deck == null ? void 0 : deck.title)}|${(deck == null ? void 0 : deck.artist) || ""}|${(deck == null ? void 0 : deck.duration_sec) || 0}`;
+    const hdTrackKey = isEmptyDeck || isStandaloneTrack && !trackFilePath ? "" : isStandaloneTrack ? `path|${trackFilePath}` : `${deckNum}|${trackFilePath || (deck == null ? void 0 : deck.title)}|${(deck == null ? void 0 : deck.artist) || ""}|${(deck == null ? void 0 : deck.duration_sec) || 0}`;
     useEffect9(() => {
       if (!hdTrackKey) {
         setHdWave(null);
@@ -5107,15 +5128,16 @@
         return;
       }
       const isLocalHost = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
-      if (!isLocalHost) {
+      if (!isLocalHost && !trackFilePath) {
         setHdWave(null);
         return;
       }
       let cancelled = false;
       setHdWave(null);
+      const endpoint = isStandaloneTrack ? `/api/waveform_3band?path=${encodeURIComponent(trackFilePath)}` : `/api/copilot/waveform/${deckNum}?k=${encodeURIComponent(hdTrackKey)}`;
       const fetchHD = async (attempt = 0) => {
         try {
-          const res = await fetch(`/api/copilot/waveform/${deckNum}?k=${encodeURIComponent(hdTrackKey)}`);
+          const res = await fetch(endpoint);
           if (!res.ok) return;
           const payload = await res.json();
           if (cancelled) return;
@@ -5182,7 +5204,7 @@
     }, [deck == null ? void 0 : deck.is_playing]);
     const rawId = trackFilePath || (deck == null ? void 0 : deck.title) || "1";
     const seed = rawId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0) || 1;
-    const durSec = (deck == null ? void 0 : deck.duration_sec) || (hdWave == null ? void 0 : hdWave.durationSec) || 390;
+    const durSec = (hdWave == null ? void 0 : hdWave.durationSec) && hdWave.durationSec > 0 ? hdWave.durationSec : (deck == null ? void 0 : deck.duration_sec) || 390;
     const elapsedSec = progress * durSec;
     const remainSec = Math.max(0, durSec - elapsedSec);
     const overviewBytes = useMemo(() => {
@@ -5236,7 +5258,7 @@
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       const w = rect.width || canvas.parentElement.clientWidth || 550;
-      const h = 88;
+      const h = typeof propHeight === "number" && propHeight > 40 ? propHeight : 88;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -5361,8 +5383,9 @@
       }
       const bpm = (deck == null ? void 0 : deck.bpm) || 130;
       const beatSec = 60 / bpm;
-      const downbeatSec = deck && (deck == null ? void 0 : deck.first_downbeat_ms) ? parseFloat(deck == null ? void 0 : deck.first_downbeat_ms) / 1e3 : Array.isArray(deck == null ? void 0 : deck.cues) && (deck == null ? void 0 : deck.cues.length) > 0 && typeof (deck == null ? void 0 : deck.cues[0].pos_sec) === "number" ? deck == null ? void 0 : deck.cues[0].pos_sec : 0;
-      if (beatSec > 0) {
+      const hasDownbeatField = deck && (deck == null ? void 0 : deck.first_downbeat_ms) !== void 0 && (deck == null ? void 0 : deck.first_downbeat_ms) !== null && (deck == null ? void 0 : deck.first_downbeat_ms) !== "";
+      const downbeatSec = hasDownbeatField ? parseFloat(deck.first_downbeat_ms) / 1e3 : Array.isArray(deck == null ? void 0 : deck.cues) && (deck == null ? void 0 : deck.cues.length) > 0 && typeof (deck == null ? void 0 : deck.cues[0].pos_sec) === "number" ? deck == null ? void 0 : deck.cues[0].pos_sec : 0;
+      if (showBeatgrid && beatSec > 0) {
         const firstBeatIdx = Math.floor((startSec - downbeatSec) / beatSec);
         const lastBeatIdx = Math.ceil((endSec - downbeatSec) / beatSec);
         for (let b = firstBeatIdx; b <= lastBeatIdx; b++) {
@@ -5548,7 +5571,7 @@
       mCtx.strokeRect(vStart, 0.5, Math.max(4, vEnd - vStart), mh - 1);
       mCtx.fillStyle = "#ef4444";
       mCtx.fillRect(mPlayheadX - 0.85, 0, 1.7, mh);
-    }, [zoom, showTacticalAids, progress, deck, antiMuddy, isBassClashDanger, hdWave, overviewBytes]);
+    }, [zoom, showTacticalAids, showBeatgrid, propHeight, progress, deck, antiMuddy, isBassClashDanger, hdWave, overviewBytes]);
     const handleMinimapClick = (e) => {
       const miniCanvas = minimapRef.current;
       if (!miniCanvas) return;
@@ -5588,7 +5611,7 @@
       "canvas",
       {
         ref: canvasRef,
-        style: { width: "100%", height: "88px", display: "block" }
+        style: { width: "100%", height: `${typeof propHeight === "number" && propHeight > 40 ? propHeight : 88}px`, display: "block" }
       }
     )), /* @__PURE__ */ React.createElement(
       "div",
@@ -8005,7 +8028,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
     const [opts, setOpts] = useState11({
       fftLossless: true,
       trimSilences: true,
-      beatgrid: false,
+      beatgrid: true,
       bpmKey: true,
       energyDance: true,
       moodDetect: true,
@@ -11224,7 +11247,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const [batchConfigOpts, setBatchConfigOpts] = useState19({
       fftLossless: true,
       trimSilences: true,
-      beatgrid: false,
+      beatgrid: true,
       bpmKey: true,
       energyDance: true,
       moodDetect: true,
@@ -11282,6 +11305,8 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const tableScrollRef = useRef17(null);
     const isProcessCancelledRef = useRef17(false);
     const activeAbortControllerRef = useRef17(null);
+    const activeLocalJobRef = useRef17(false);
+    const lastProgressChangeRef = useRef17(Date.now());
     const [metricsCollapsed, setMetricsCollapsed] = useState19(() => {
       try {
         return localStorage.getItem("bw_metrics_collapsed") !== "false";
@@ -11339,6 +11364,8 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       setFilterHeaderGenre("");
       setFilterHeaderSubgenre("");
       setFilterHeaderAcousticRole("ALL");
+      isProcessCancelledRef.current = false;
+      activeLocalJobRef.current = false;
       setBatchProgress(0);
       setBatchStatusMsg("");
       setSaveFeedback("");
@@ -11355,8 +11382,10 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     useEffect20(() => {
       const handleAuditEvt = (e) => {
         if (!e.detail) return;
+        if (!activeLocalJobRef.current) return;
         const { pct, msg } = e.detail;
         if (!msg || msg.includes("detenid") || msg.includes("cancelad")) {
+          activeLocalJobRef.current = false;
           setBatchProgress(0);
           setBatchStatusMsg("");
           setIsAuditing(false);
@@ -11368,7 +11397,15 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           }
           return;
         }
-        if (pct > 0 && pct < 100) {
+        lastProgressChangeRef.current = Date.now();
+        if (pct >= 100) {
+          setBatchProgress(100);
+          setBatchStatusMsg(msg);
+          return;
+        }
+        const lowerMsg = String(msg).toLowerCase();
+        const isAuditActionMsg = !lowerMsg.includes("indexando") && !lowerMsg.includes("localizados") && !lowerMsg.includes("guardando") && !lowerMsg.includes("car\xE1tula") && !lowerMsg.includes("caratula");
+        if (pct > 0 && pct < 100 && isAuditActionMsg) {
           setIsAuditing(true);
         }
         setBatchProgress(pct);
@@ -11389,32 +11426,48 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const startProgressPolling = () => {
       if (window._bw_audit_poll) clearInterval(window._bw_audit_poll);
       isProcessCancelledRef.current = false;
+      lastProgressChangeRef.current = Date.now();
+      let lastSeenPct = -1;
+      let lastSeenMsg = "";
       window._bw_audit_poll = setInterval(async () => {
-        if (isProcessCancelledRef.current) return;
+        if (isProcessCancelledRef.current || !activeLocalJobRef.current) {
+          stopProgressPolling();
+          return;
+        }
         try {
           const res = await fetch("/api/audit/progress");
-          if (isProcessCancelledRef.current) return;
+          if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
           if (res.ok) {
             const data = await res.json();
-            if (isProcessCancelledRef.current) return;
+            if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
             if (data && typeof data.pct === "number") {
-              if (data.pct > 0) {
+              if (data.pct !== lastSeenPct || (data.msg || "") !== lastSeenMsg) {
+                lastSeenPct = data.pct;
+                lastSeenMsg = data.msg || "";
+                lastProgressChangeRef.current = Date.now();
+              }
+              if (data.pct >= 100 || !data.active && data.pct === 0) {
+                stopProgressPolling();
+                return;
+              }
+              if (!data.active && Date.now() - lastProgressChangeRef.current > 15e3) {
+                stopProgressPolling();
+                activeLocalJobRef.current = false;
+                setBatchProgress(0);
+                setBatchStatusMsg("");
+                setIsAuditing(false);
+                setIsLoadingDir(false);
+                return;
+              }
+              if (data.pct > 0 && data.active) {
                 setBatchProgress(data.pct);
                 if (data.msg) setBatchStatusMsg(data.msg);
-                if (data.pct >= 100) {
-                  stopProgressPolling();
-                }
-              } else if (data.pct === 0 && !data.active) {
-                if (isProcessCancelledRef.current) {
-                  stopProgressPolling();
-                  setBatchProgress(0);
-                }
               }
             }
           }
         } catch (_) {
         }
-      }, 200);
+      }, 250);
     };
     const stopProgressPolling = () => {
       if (window._bw_audit_poll) {
@@ -11942,13 +11995,20 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         if (true) {
           const res = await apiClient.rpc("calcular_trim_downbeat_track", targetPath, currentTrack.id);
           if (res && res.status === "ok") {
-            updateCurrentTrackField("trim_start_ms", res.trim_start_ms);
-            updateCurrentTrackField("first_downbeat_ms", res.first_downbeat_ms);
-            if (res.cues && Array.isArray(res.cues) && res.cues.length > 0) {
-              updateCurrentTrackField("cues", res.cues);
-            }
+            setTracks((prev) => prev.map((t2) => {
+              if (t2.id !== (currentTrack == null ? void 0 : currentTrack.id)) return t2;
+              const nextBpm = res.bpm && Number(res.bpm) > 20 ? Number(res.bpm).toFixed(2) : t2.bpm || t2.b;
+              return {
+                ...t2,
+                bpm: nextBpm,
+                b: nextBpm,
+                trim_start_ms: res.trim_start_ms,
+                first_downbeat_ms: res.first_downbeat_ms,
+                cues: res.cues && Array.isArray(res.cues) && res.cues.length > 0 ? res.cues : t2.cues
+              };
+            }));
             setBatchProgress(100);
-            setBatchStatusMsg(`\u2713 Trim: -${res.trim_start_ms}ms | Beatgrid 1.0.0: ${res.first_downbeat_ms}ms (8 Cues sincronizados)`);
+            setBatchStatusMsg(`\u2713 ${res.bpm ? `${res.bpm} BPM | ` : ""}Trim: -${res.trim_start_ms}ms | Beatgrid 1.0.0: ${res.first_downbeat_ms}ms (8 Cues sincronizados)`);
           } else {
             setBatchStatusMsg("No se pudo detectar el corte de silencio.");
           }
@@ -12255,6 +12315,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         resetAuditWorkspace(true);
       }
       if (true) {
+        activeLocalJobRef.current = true;
         setIsLoadingDir(true);
         setBatchProgress(0);
         startProgressPolling();
@@ -12310,6 +12371,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           setBatchStatusMsg("Error al leer metadatos del directorio.");
         } finally {
           stopProgressPolling();
+          activeLocalJobRef.current = false;
           setIsAppendMode(false);
           setIsLoadingDir(false);
           setBatchProgress(0);
@@ -12327,6 +12389,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         return;
       }
       if (!isAuditing) {
+        activeLocalJobRef.current = true;
         setIsAuditing(true);
         setBatchProgress(0);
         startProgressPolling();
@@ -12381,6 +12444,7 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
           setBatchStatusMsg("Error durante la auditor\xEDa.");
         } finally {
           stopProgressPolling();
+          activeLocalJobRef.current = false;
           setTimeout(() => {
             setIsAuditing(false);
             setBatchProgress(0);
@@ -12400,6 +12464,7 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
         return;
       }
       const opts = overrideOpts || batchConfigOpts || {};
+      activeLocalJobRef.current = true;
       setIsAuditing(true);
       setBatchProgress(0);
       startProgressPolling();
@@ -12464,6 +12529,7 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         setBatchStatusMsg("Error al procesar lote.");
       } finally {
         stopProgressPolling();
+        activeLocalJobRef.current = false;
         setTimeout(() => {
           setIsAuditing(false);
           setBatchProgress(0);
@@ -12844,6 +12910,7 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         cover: true
       };
       isProcessCancelledRef.current = false;
+      activeLocalJobRef.current = true;
       activeAbortControllerRef.current = new AbortController();
       const signal = activeAbortControllerRef.current.signal;
       setIsInjecting(true);
@@ -12910,6 +12977,7 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         }
       } finally {
         activeAbortControllerRef.current = null;
+        activeLocalJobRef.current = false;
         stopProgressPolling();
         setTimeout(() => {
           setIsInjecting(false);
@@ -12941,6 +13009,7 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
     };
     const handleCancelarProceso = async () => {
       isProcessCancelledRef.current = true;
+      activeLocalJobRef.current = false;
       stopProgressPolling();
       if (activeAbortControllerRef.current) {
         try {
@@ -16117,6 +16186,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     const [eqTreble, setEqTreble] = useState21(0);
     const [mobileDeckMode, setMobileDeckMode] = useState21("pads");
     const [autoMappingStatus, setAutoMappingStatus] = useState21("");
+    const [isCalibratingGrid, setIsCalibratingGrid] = useState21(false);
     const [cuesVersionMode, setCuesVersionMode] = useState21("estandar");
     const [cuesEstandar, setCuesEstandar] = useState21(null);
     const [cuesAcustico, setCuesAcustico] = useState21(null);
@@ -16303,11 +16373,45 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         const avgMs = intervals.reduce((a, b) => a + b, 0) / intervals.length;
         if (avgMs > 250 && avgMs < 1500) {
           const tappedBpm = Math.round(6e4 / avgMs * 10) / 10;
-          updateCurrentTrackField("bpm", tappedBpm);
-          updateCurrentTrackField("b", tappedBpm);
+          updateCurrentTrackFields({ bpm: tappedBpm, b: tappedBpm });
           setSaveStatus(`\u{1F941} TAP Tempo: ${tappedBpm.toFixed(1)} BPM`);
           setTimeout(() => setSaveStatus(""), 2e3);
         }
+      }
+    };
+    const handleAutoCalibrarBeatgrid = async () => {
+      if (!currentTrack || isCalibratingGrid) return;
+      const targetPath = currentTrack.path || currentTrack.f || currentTrack.filepath;
+      if (!targetPath) return;
+      setIsCalibratingGrid(true);
+      setSaveStatus("Calibrando BPM exacto y Beatgrid al ataque del bombo...");
+      try {
+        const res = await apiClient.rpc("calcular_trim_downbeat_track", targetPath, currentTrack.id);
+        if (res && res.status === "ok") {
+          const patch = {
+            trim_start_ms: res.trim_start_ms,
+            first_downbeat_ms: res.first_downbeat_ms,
+            downbeat_ms: res.first_downbeat_ms
+          };
+          if (res.bpm && Number(res.bpm) > 20) {
+            const fmtBpm = Number(res.bpm).toFixed(2);
+            patch.bpm = fmtBpm;
+            patch.b = fmtBpm;
+          }
+          if (Array.isArray(res.cues) && res.cues.length > 0) {
+            patch.cues = res.cues;
+          }
+          updateCurrentTrackFields(patch);
+          setSaveStatus(`\u2713 Grid calibrado: ${res.bpm || bpm.toFixed(2)} BPM \xB7 Beat 1.0.0 @ ${Number(res.first_downbeat_ms || 0).toFixed(1)}ms`);
+        } else {
+          setSaveStatus("No se pudo recalibrar el beatgrid en disco.");
+        }
+      } catch (err) {
+        console.error("Error calibrando beatgrid:", err);
+        setSaveStatus("Error al recalibrar BPM/Beatgrid.");
+      } finally {
+        setIsCalibratingGrid(false);
+        setTimeout(() => setSaveStatus(""), 3500);
       }
     };
     const handleSetTrimStartAtPlayhead = () => {
@@ -16476,15 +16580,13 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         }
       }
     }
+    const updateCurrentTrackFields = (fieldsObj) => {
+      if (!currentTrack || !setTracks || !fieldsObj || typeof fieldsObj !== "object") return;
+      const targetId = String(currentTrack.id);
+      setTracks((prev) => (Array.isArray(prev) ? prev : tracks).map((t2) => String(t2.id) === targetId ? { ...t2, ...fieldsObj } : t2));
+    };
     const updateCurrentTrackField = (field, val) => {
-      if (!currentTrack || !setTracks) return;
-      const updated = tracks.map((t2) => {
-        if (String(t2.id) === String(currentTrack.id)) {
-          return { ...t2, [field]: val };
-        }
-        return t2;
-      });
-      setTracks(updated);
+      updateCurrentTrackFields({ [field]: val });
     };
     const updateCues = (newCues) => {
       updateCurrentTrackField("cues", newCues);
@@ -17321,6 +17423,17 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       },
       /* @__PURE__ */ React.createElement(Icons.Pin, { size: 13 }),
       /* @__PURE__ */ React.createElement("span", null, "Fijar 1.0.0")
+    ), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        disabled: isCalibratingGrid,
+        onClick: handleAutoCalibrarBeatgrid,
+        className: "px-2.5 py-1.5 bg-emerald-500/20 hover:bg-emerald-500 hover:text-black text-emerald-300 border border-emerald-500/50 font-black text-xs rounded-md shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1 disabled:opacity-50",
+        title: "Detectar BPM ac\xFAstico exacto y anclar el Beatgrid al borde real del bombo"
+      },
+      /* @__PURE__ */ React.createElement(Icons.Crosshair, { size: 13 }),
+      /* @__PURE__ */ React.createElement("span", null, isCalibratingGrid ? "Calibrando..." : "Auto-Grid")
     ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-0.5 ml-1" }, /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -32049,25 +32162,41 @@ Respuesta: ${qa.a}`).join("\n\n"),
       });
     }, []);
     useEffect32(() => {
+      let clearTimer = null;
       const handleGlobalAuditEvt = (e) => {
         if (!e.detail) return;
         const { pct, msg } = e.detail;
+        if (clearTimer) {
+          clearTimeout(clearTimer);
+          clearTimer = null;
+        }
         if (!msg || msg.includes("detenid") || msg.includes("cancelad")) {
           setGlobalAuditInfo({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" });
           return;
         }
-        const isLoading = msg.toLowerCase().includes("leyendo") || msg.toLowerCase().includes("carga") || msg.toLowerCase().includes("tags") || msg.toLowerCase().includes("archivo");
+        const lower = msg.toLowerCase();
+        const isLoading = lower.includes("leyendo") || lower.includes("carga") || lower.includes("tags") || lower.includes("archivo") || lower.includes("indexando") || lower.includes("localizados");
+        if (isLoading || pct >= 100 || pct <= 0) {
+          setGlobalAuditInfo({
+            isAuditing: false,
+            isLoadingDir: isLoading && pct < 100,
+            progress: pct,
+            statusMsg: msg
+          });
+          clearTimer = setTimeout(() => {
+            setGlobalAuditInfo({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" });
+          }, pct >= 100 ? 1500 : 1e4);
+          return;
+        }
         setGlobalAuditInfo({
-          isAuditing: !isLoading && pct < 100,
-          isLoadingDir: isLoading,
+          isAuditing: true,
+          isLoadingDir: false,
           progress: pct,
           statusMsg: msg
         });
-        if (pct >= 100) {
-          setTimeout(() => {
-            setGlobalAuditInfo((prev) => ({ ...prev, isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" }));
-          }, 2500);
-        }
+        clearTimer = setTimeout(() => {
+          setGlobalAuditInfo((prev) => ({ ...prev, isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" }));
+        }, 15e3);
       };
       window.addEventListener("bw:audit_progress", handleGlobalAuditEvt);
       window.actualizar_progreso_batch = (pct, msg) => {
@@ -32079,7 +32208,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
         } catch (err) {
         }
       }
-      return () => window.removeEventListener("bw:audit_progress", handleGlobalAuditEvt);
+      return () => {
+        if (clearTimer) clearTimeout(clearTimer);
+        window.removeEventListener("bw:audit_progress", handleGlobalAuditEvt);
+      };
     }, []);
     const [tutorialOpen, setTutorialOpen] = useState33(false);
     const [tutorialInitialMode, setTutorialInitialMode] = useState33("launcher");

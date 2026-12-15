@@ -156,6 +156,7 @@ export const HotCuesWorkspace = ({
     // Modo de visualización móvil de la consola
     const [mobileDeckMode, setMobileDeckMode] = useState('pads'); // 'pads', 'eq_pitch', 'vinyl'
     const [autoMappingStatus, setAutoMappingStatus] = useState('');
+    const [isCalibratingGrid, setIsCalibratingGrid] = useState(false);
 
     // Estado y Control de Modos de Hot Cues (Estándar Performance vs Acústico Progresivo)
     const [cuesVersionMode, setCuesVersionMode] = useState('estandar'); // 'estandar', 'acustico', 'comparativa'
@@ -364,11 +365,46 @@ export const HotCuesWorkspace = ({
             const avgMs = intervals.reduce((a, b) => a + b, 0) / intervals.length;
             if (avgMs > 250 && avgMs < 1500) {
                 const tappedBpm = Math.round((60000.0 / avgMs) * 10) / 10;
-                updateCurrentTrackField('bpm', tappedBpm);
-                updateCurrentTrackField('b', tappedBpm);
+                updateCurrentTrackFields({ bpm: tappedBpm, b: tappedBpm });
                 setSaveStatus(`🥁 TAP Tempo: ${tappedBpm.toFixed(1)} BPM`);
                 setTimeout(() => setSaveStatus(''), 2000);
             }
+        }
+    };
+
+    const handleAutoCalibrarBeatgrid = async () => {
+        if (!currentTrack || isCalibratingGrid) return;
+        const targetPath = currentTrack.path || currentTrack.f || currentTrack.filepath;
+        if (!targetPath) return;
+        setIsCalibratingGrid(true);
+        setSaveStatus("Calibrando BPM exacto y Beatgrid al ataque del bombo...");
+        try {
+            const res = await apiClient.rpc('calcular_trim_downbeat_track', targetPath, currentTrack.id);
+            if (res && res.status === 'ok') {
+                const patch = {
+                    trim_start_ms: res.trim_start_ms,
+                    first_downbeat_ms: res.first_downbeat_ms,
+                    downbeat_ms: res.first_downbeat_ms,
+                };
+                if (res.bpm && Number(res.bpm) > 20) {
+                    const fmtBpm = Number(res.bpm).toFixed(2);
+                    patch.bpm = fmtBpm;
+                    patch.b = fmtBpm;
+                }
+                if (Array.isArray(res.cues) && res.cues.length > 0) {
+                    patch.cues = res.cues;
+                }
+                updateCurrentTrackFields(patch);
+                setSaveStatus(`✓ Grid calibrado: ${res.bpm || bpm.toFixed(2)} BPM · Beat 1.0.0 @ ${Number(res.first_downbeat_ms || 0).toFixed(1)}ms`);
+            } else {
+                setSaveStatus("No se pudo recalibrar el beatgrid en disco.");
+            }
+        } catch (err) {
+            console.error("Error calibrando beatgrid:", err);
+            setSaveStatus("Error al recalibrar BPM/Beatgrid.");
+        } finally {
+            setIsCalibratingGrid(false);
+            setTimeout(() => setSaveStatus(''), 3500);
         }
     };
 
@@ -565,16 +601,17 @@ export const HotCuesWorkspace = ({
         }
     }
 
-    // Actualiza campos de la pista seleccionada en el estado compartido
+    // Actualiza campos de la pista seleccionada en el estado compartido (atómico multi-campo)
+    const updateCurrentTrackFields = (fieldsObj) => {
+        if (!currentTrack || !setTracks || !fieldsObj || typeof fieldsObj !== 'object') return;
+        const targetId = String(currentTrack.id);
+        setTracks((prev) => (Array.isArray(prev) ? prev : tracks).map((t) => (
+            String(t.id) === targetId ? { ...t, ...fieldsObj } : t
+        )));
+    };
+
     const updateCurrentTrackField = (field, val) => {
-        if (!currentTrack || !setTracks) return;
-        const updated = tracks.map(t => {
-            if (String(t.id) === String(currentTrack.id)) {
-                return { ...t, [field]: val };
-            }
-            return t;
-        });
-        setTracks(updated);
+        updateCurrentTrackFields({ [field]: val });
     };
 
     // Actualiza la lista de Hot Cues de la pista actual
@@ -1737,6 +1774,16 @@ export const HotCuesWorkspace = ({
                                 >
                                     <Icons.Pin size={13} />
                                     <span>Fijar 1.0.0</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={isCalibratingGrid}
+                                    onClick={handleAutoCalibrarBeatgrid}
+                                    className="px-2.5 py-1.5 bg-emerald-500/20 hover:bg-emerald-500 hover:text-black text-emerald-300 border border-emerald-500/50 font-black text-xs rounded-md shadow-md transition-all active:scale-95 cursor-pointer flex items-center gap-1 disabled:opacity-50"
+                                    title="Detectar BPM acústico exacto y anclar el Beatgrid al borde real del bombo"
+                                >
+                                    <Icons.Crosshair size={13} />
+                                    <span>{isCalibratingGrid ? 'Calibrando...' : 'Auto-Grid'}</span>
                                 </button>
                                 <div className="flex items-center gap-0.5 ml-1">
                                     <button

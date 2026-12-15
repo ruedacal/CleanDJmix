@@ -171,18 +171,21 @@ export function AudioWaveCanvas({ track, cues, deckRef, zoom, selectedCue, onSee
             ctx.fillRect(0, mainY, width, mainH);
 
             const bar = barSeconds(state.track.bpm);
-            const firstBar = Math.max(0, Math.floor(viewStart / bar));
-            const lastBar = Math.ceil((viewStart + viewDur) / bar);
+            const downbeatSec = Math.max(0, (Number(state.track.first_downbeat_ms) || 0) / 1000.0);
+            const firstBar = Math.floor((viewStart - downbeatSec) / bar);
+            const lastBar = Math.ceil((viewStart + viewDur - downbeatSec) / bar);
             const barPx = (bar / viewDur) * width;
             const labelEvery = barPx > 28 ? 1 : barPx > 10 ? 4 : 16;
             ctx.font = "9px 'JetBrains Mono', monospace";
             for (let b = firstBar; b <= lastBar; b++) {
-                const x = ((b * bar - viewStart) / viewDur) * width;
-                const phrase = b % 16 === 0;
+                const barTime = downbeatSec + b * bar;
+                if (barTime < 0 || barTime > duration) continue;
+                const x = ((barTime - viewStart) / viewDur) * width;
+                const phrase = ((b % 16) + 16) % 16 === 0;
                 if (barPx < 3 && !phrase) continue;
-                ctx.fillStyle = phrase ? "rgba(34,211,238,0.28)" : b % 4 === 0 ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)";
+                ctx.fillStyle = phrase ? "rgba(34,211,238,0.28)" : (((b % 4) + 4) % 4 === 0) ? "rgba(255,255,255,0.09)" : "rgba(255,255,255,0.04)";
                 ctx.fillRect(Math.round(x), mainY, 1, mainH);
-                if (b % labelEvery === 0) {
+                if (((b % labelEvery) + labelEvery) % labelEvery === 0 && b >= 0) {
                     ctx.fillStyle = phrase ? "rgba(34,211,238,0.8)" : "rgba(161,161,170,0.6)";
                     ctx.fillText(String(b + 1), Math.round(x) + 3, mainY + 10);
                 }

@@ -69,7 +69,10 @@ export const CopilotSeratoWaveform = ({
     side = "1",
     antiMuddy = null,
     partnerDeck = null,
-    isCompact = false
+    isCompact = false,
+    showBeatgrid = true,
+    zoom: propZoom = null,
+    height: propHeight = null,
 }) => {
     const isStandaloneTrack = Boolean(track && !rawDeck);
     const deck = useMemo(() => {
@@ -85,10 +88,11 @@ export const CopilotSeratoWaveform = ({
             return 300;
         };
         const durSec = Number(track.duration_sec) || parseDurSec(duration || track.duration);
+        const bpmVal = Number(track.bpm) > 0 ? Number(track.bpm) : (Number(track.b) > 0 ? Number(track.b) : 128);
         return {
             ...track,
-            title: track.title || track.filename || track.name || 'Track',
-            bpm: Number(track.bpm) > 0 ? Number(track.bpm) : 128,
+            title: track.title || track.t || track.filename || track.name || 'Track',
+            bpm: bpmVal,
             duration_sec: durSec,
             play_progress: typeof playProgress === 'number' ? playProgress : (track.play_progress ?? 0),
             is_playing: isCurrentPlaying !== null ? Boolean(isCurrentPlaying) : Boolean(track.is_playing),
@@ -99,7 +103,12 @@ export const CopilotSeratoWaveform = ({
     const canvasRef = useRef(null);
     const minimapRef = useRef(null);
     const minimapCacheRef = useRef(null);
-    const [zoom, setZoom] = useState(4); // 2x (32s), 4x (16s), 8x (8s), 16x (4s)
+    const [zoom, setZoom] = useState(typeof propZoom === 'number' && propZoom > 0 ? propZoom : 4); // 2x (32s), 4x (16s), 8x (8s), 16x (4s)
+    useEffect(() => {
+        if (typeof propZoom === 'number' && propZoom > 0) {
+            setZoom(propZoom);
+        }
+    }, [propZoom]);
     const [showTacticalAids, setShowTacticalAids] = useState(true);
     const [hoveredMilestone, setHoveredMilestone] = useState(null);
     const [hdWave, setHdWave] = useState(null);
@@ -111,7 +120,7 @@ export const CopilotSeratoWaveform = ({
     const durationSecRef = useRef(deck?.duration_sec || 390.0);
 
     const deckNum = (side === "2" || side === 2 || deck?.deck_num === 2) ? 2 : 1;
-    const trackFilePath = deck?.filepath || deck?.file_path || "";
+    const trackFilePath = deck?.filepath || deck?.file_path || deck?.path || deck?.f || "";
     const isEmptyDeck = !deck || !deck?.title || !deck?.bpm || Number(deck?.bpm) <= 0 || deck?.status === 'STANDBY (VACÍO)';
 
     useEffect(() => {
@@ -144,9 +153,11 @@ export const CopilotSeratoWaveform = ({
     }, [playProgress, (deck?.play_progress ?? 0), deck?.is_playing, deck?.bpm, deck?.duration_sec]);
 
     // Descarga no bloqueante de picos reales 3Band HD (400 cols/s) desde el backend local
-    const hdTrackKey = (isEmptyDeck || isStandaloneTrack)
+    const hdTrackKey = (isEmptyDeck || (isStandaloneTrack && !trackFilePath))
         ? ""
-        : `${deckNum}|${trackFilePath || deck?.title}|${deck?.artist || ''}|${deck?.duration_sec || 0}`;
+        : (isStandaloneTrack
+            ? `path|${trackFilePath}`
+            : `${deckNum}|${trackFilePath || deck?.title}|${deck?.artist || ''}|${deck?.duration_sec || 0}`);
 
     useEffect(() => {
         if (!hdTrackKey) {
@@ -161,7 +172,7 @@ export const CopilotSeratoWaveform = ({
         const isLocalHost =
             typeof window !== 'undefined' &&
             (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-        if (!isLocalHost) {
+        if (!isLocalHost && !trackFilePath) {
             setHdWave(null);
             return;
         }
@@ -169,9 +180,13 @@ export const CopilotSeratoWaveform = ({
         let cancelled = false;
         setHdWave(null);
 
+        const endpoint = isStandaloneTrack
+            ? `/api/waveform_3band?path=${encodeURIComponent(trackFilePath)}`
+            : `/api/copilot/waveform/${deckNum}?k=${encodeURIComponent(hdTrackKey)}`;
+
         const fetchHD = async (attempt = 0) => {
             try {
-                const res = await fetch(`/api/copilot/waveform/${deckNum}?k=${encodeURIComponent(hdTrackKey)}`);
+                const res = await fetch(endpoint);
                 if (!res.ok) return;
                 const payload = await res.json();
                 if (cancelled) return;
@@ -249,7 +264,7 @@ export const CopilotSeratoWaveform = ({
 
     const rawId = trackFilePath || deck?.title || "1";
     const seed = rawId.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0) || 1;
-    const durSec = deck?.duration_sec || hdWave?.durationSec || 390.0;
+    const durSec = (hdWave?.durationSec && hdWave.durationSec > 0) ? hdWave.durationSec : (deck?.duration_sec || 390.0);
     const elapsedSec = progress * durSec;
     const remainSec = Math.max(0, durSec - elapsedSec);
 
@@ -313,7 +328,7 @@ export const CopilotSeratoWaveform = ({
         if (!canvas) return;
         const rect = canvas.getBoundingClientRect();
         const w = rect.width || canvas.parentElement.clientWidth || 550;
-        const h = 88;
+        const h = typeof propHeight === 'number' && propHeight > 40 ? propHeight : 88;
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
@@ -464,14 +479,14 @@ export const CopilotSeratoWaveform = ({
         // 3. Beatgrid Rekordbox (Downbeat ROJO en Beat 1 + ticks blancos finos en Beats 2, 3, 4)
         const bpm = deck?.bpm || 130.0;
         const beatSec = 60.0 / bpm;
-        const downbeatSec =
-            (deck && deck?.first_downbeat_ms)
-                ? (parseFloat(deck?.first_downbeat_ms) / 1000.0)
-                : (Array.isArray(deck?.cues) && deck?.cues.length > 0 && typeof deck?.cues[0].pos_sec === 'number'
-                    ? deck?.cues[0].pos_sec
-                    : 0.0);
+        const hasDownbeatField = deck && deck?.first_downbeat_ms !== undefined && deck?.first_downbeat_ms !== null && deck?.first_downbeat_ms !== '';
+        const downbeatSec = hasDownbeatField
+            ? (parseFloat(deck.first_downbeat_ms) / 1000.0)
+            : (Array.isArray(deck?.cues) && deck?.cues.length > 0 && typeof deck?.cues[0].pos_sec === 'number'
+                ? deck?.cues[0].pos_sec
+                : 0.0);
 
-        if (beatSec > 0) {
+        if (showBeatgrid && beatSec > 0) {
             const firstBeatIdx = Math.floor((startSec - downbeatSec) / beatSec);
             const lastBeatIdx = Math.ceil((endSec - downbeatSec) / beatSec);
             for (let b = firstBeatIdx; b <= lastBeatIdx; b++) {
@@ -688,7 +703,7 @@ export const CopilotSeratoWaveform = ({
         // Aguja playhead roja en el minimapa
         mCtx.fillStyle = '#ef4444';
         mCtx.fillRect(mPlayheadX - 0.85, 0, 1.7, mh);
-    }, [zoom, showTacticalAids, progress, deck, antiMuddy, isBassClashDanger, hdWave, overviewBytes]);
+    }, [zoom, showTacticalAids, showBeatgrid, propHeight, progress, deck, antiMuddy, isBassClashDanger, hdWave, overviewBytes]);
 
     const handleMinimapClick = (e) => {
         const miniCanvas = minimapRef.current;
@@ -876,7 +891,7 @@ export const CopilotSeratoWaveform = ({
             <div className="relative w-full rounded-xl overflow-hidden border border-zinc-800/80 bg-[#050507]">
                 <canvas
                     ref={canvasRef}
-                    style={{ width: '100%', height: '88px', display: 'block' }}
+                    style={{ width: '100%', height: `${typeof propHeight === 'number' && propHeight > 40 ? propHeight : 88}px`, display: 'block' }}
                 />
             </div>
 

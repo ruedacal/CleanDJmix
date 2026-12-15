@@ -1360,12 +1360,14 @@ return folderPath'''
         except Exception:
             pass
 
-        trim_ms, downbeat_ms = AudioProcessorService.detectar_trim_y_downbeat(filepath, bpm=bpm_val)
+        b_est, trim_ms, downbeat_ms, _ = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
+            filepath, bpm_hint=bpm_val, incluir_cola=False
+        )
         cues = []
         try:
             cues = AudioProcessorService.calcular_8_hot_cues_fraseo(
                 duration_ms=dur_ms,
-                bpm=bpm_val,
+                bpm=b_est,
                 downbeat_ms=int(downbeat_ms)
             )
         except Exception:
@@ -1375,6 +1377,7 @@ return folderPath'''
             "status": "ok",
             "id": track_id,
             "path": filepath,
+            "bpm": round(float(b_est), 2),
             "trim_start_ms": trim_ms,
             "first_downbeat_ms": downbeat_ms,
             "cues": cues
@@ -1467,18 +1470,8 @@ return folderPath'''
             if len(y) == 0:
                 return {"status": "error", "msg": "Audio vacío o ilegible"}
 
-            # 1. Detección de BPM
-            tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-            bpm_float = float(tempo[0] if isinstance(tempo, (list, np.ndarray)) else tempo)
-            if bpm_float < 70 and bpm_float > 0:
-                bpm_float *= 2.0
-            elif bpm_float > 180:
-                bpm_float /= 2.0
-            nearest_int = round(bpm_float)
-            if abs(bpm_float - nearest_int) <= 0.08:
-                bpm_res = float(nearest_int)
-            else:
-                bpm_res = round(bpm_float, 2)
+            # 1. Detección de BPM acústico exacto (FFT Comb + Phase-Fold Dual sin deriva)
+            bpm_res = AudioProcessorService.calcular_bpm_acustico_exacto(filepath)
 
             # 2. Detección de Tonalidad Musical mediante Correlación Cromagrama Krumhansl-Schmuckler
             chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
@@ -1581,7 +1574,8 @@ return folderPath'''
             if not force_recheck and full_p in cached_audits:
                 c_aud = cached_audits[full_p]
                 c_met = cached_meta.get(full_p)
-                if c_met and isinstance(c_met, dict):
+                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v2")))
+                if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
                     track = dict(c_met)
                     spec_pts = []
                     if c_aud.get("spectrum_json"):
@@ -1639,12 +1633,16 @@ return folderPath'''
                 p_idx, idx, item = task_tuple
                 full_path, root, file, mtime_val, fsize_val = item
 
-                # Reutilizar metadata en caché si existe para evitar re-parseo ID3
+                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v2
                 c_met = cached_meta.get(full_path)
-                if c_met and isinstance(c_met, dict):
+                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v2")):
                     info = dict(c_met)
                 else:
-                    info = AudioProcessorService.analizar_track_avanzado(full_path, verificar_beatgrid=opt_beatgrid, fast_mode=True)
+                    info = AudioProcessorService.analizar_track_avanzado(
+                        full_path,
+                        verificar_beatgrid=opt_beatgrid,
+                        fast_mode=(not opt_beatgrid)
+                    )
 
                 bpm_val = info.get("bpm") or info.get("b")
                 key_val = info.get("key") or info.get("k")
@@ -1801,6 +1799,7 @@ return folderPath'''
                     "missing_cover": not has_cover,
                     "has_cover": bool(has_cover),
                     "duration": str(info.get("duration") or "05:30"),
+                    "duration_sec": info.get("duration_sec"),
                     "cover": track_cover,
                     "format": str(info.get("format") or os.path.splitext(file)[1].replace(".", "").upper()),
                     "sample_rate_khz": float(info.get("sample_rate_khz", 44.1)),
@@ -1833,7 +1832,8 @@ return folderPath'''
                     "spectrum": spectrum_points,
                     "trim_start_ms": float(info.get("trim_start_ms") or 0.0) if opt_trim_silences else 0.0,
                     "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
-                    "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0) if opt_beatgrid else 0.0,
+                    "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
+                    "beatgrid_v2": bool(opt_beatgrid or float(info.get("first_downbeat_ms") or 0.0) > 0.0),
                     "comment": tactical_comment,
                     "is_audited": True,
                     "audit_cached": False
@@ -2013,6 +2013,7 @@ return folderPath'''
         energy_pct = None
         dance_pct = None
 
+        raw_duration_sec = 0.0
         tech_sr = 44100
         tech_depth = 16
         tech_kbps = 0
@@ -2036,6 +2037,7 @@ return folderPath'''
                         except Exception:
                             pass
                     if f.info and f.info.length:
+                        raw_duration_sec = round(float(f.info.length), 3)
                         m = int(f.info.length) // 60
                         s = int(f.info.length) % 60
                         dur_str = f"{m}:{s:02d}"
@@ -2120,6 +2122,7 @@ return folderPath'''
 
                 if m is not None:
                     if m.info and hasattr(m.info, "length") and m.info.length:
+                        raw_duration_sec = round(float(m.info.length), 3)
                         dur_str = f"{int(m.info.length)//60}:{int(m.info.length)%60:02d}"
                         tech_sr = getattr(m.info, "sample_rate", 44100)
                         tech_depth = getattr(m.info, "bits_per_sample", 16)
@@ -2352,6 +2355,7 @@ return folderPath'''
             "genre": genre_str,
             "subgenre": subgenre_str,
             "duration": dur_str,
+            "duration_sec": raw_duration_sec if raw_duration_sec > 0 else None,
             "format": str(diag.get("format") or ext.replace(".", "").upper()),
             "sample_rate_khz": float(diag.get("sample_rate_khz", 44.1)),
             "bitrate_kbps": int(diag.get("bitrate_kbps", 0)),

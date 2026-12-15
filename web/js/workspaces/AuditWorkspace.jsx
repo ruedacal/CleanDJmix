@@ -633,7 +633,7 @@ export const AuditWorkspace = ({
     const [batchConfigOpts, setBatchConfigOpts] = useState({
         fftLossless: true,
         trimSilences: true,
-        beatgrid: false,
+        beatgrid: true,
         bpmKey: true,
         energyDance: true,
         moodDetect: true,
@@ -703,6 +703,8 @@ export const AuditWorkspace = ({
     const tableScrollRef = useRef(null);
     const isProcessCancelledRef = useRef(false);
     const activeAbortControllerRef = useRef(null);
+    const activeLocalJobRef = useRef(false);
+    const lastProgressChangeRef = useRef(Date.now());
 
     // UX CABINA: Estado de colapso de las 8 tarjetas de métricas (maximiza espacio vertical para ver más pistas y waveforms)
     const [metricsCollapsed, setMetricsCollapsed] = useState(() => {
@@ -768,6 +770,8 @@ export const AuditWorkspace = ({
         setFilterHeaderGenre('');
         setFilterHeaderSubgenre('');
         setFilterHeaderAcousticRole('ALL');
+        isProcessCancelledRef.current = false;
+        activeLocalJobRef.current = false;
         setBatchProgress(0);
         setBatchStatusMsg('');
         setSaveFeedback('');
@@ -785,8 +789,11 @@ export const AuditWorkspace = ({
     useEffect(() => {
         const handleAuditEvt = (e) => {
             if (!e.detail) return;
+            // Solo mostrar progreso en AuditWorkspace cuando el usuario inició una acción aquí explícitamente
+            if (!activeLocalJobRef.current) return;
             const { pct, msg } = e.detail;
             if (!msg || msg.includes('detenid') || msg.includes('cancelad')) {
+                activeLocalJobRef.current = false;
                 setBatchProgress(0);
                 setBatchStatusMsg('');
                 setIsAuditing(false);
@@ -798,7 +805,15 @@ export const AuditWorkspace = ({
                 }
                 return;
             }
-            if (pct > 0 && pct < 100) {
+            lastProgressChangeRef.current = Date.now();
+            if (pct >= 100) {
+                setBatchProgress(100);
+                setBatchStatusMsg(msg);
+                return;
+            }
+            const lowerMsg = String(msg).toLowerCase();
+            const isAuditActionMsg = !lowerMsg.includes('indexando') && !lowerMsg.includes('localizados') && !lowerMsg.includes('guardando') && !lowerMsg.includes('carátula') && !lowerMsg.includes('caratula');
+            if (pct > 0 && pct < 100 && isAuditActionMsg) {
                 setIsAuditing(true);
             }
             setBatchProgress(pct);
@@ -821,31 +836,48 @@ export const AuditWorkspace = ({
     const startProgressPolling = () => {
         if (window._bw_audit_poll) clearInterval(window._bw_audit_poll);
         isProcessCancelledRef.current = false;
+        lastProgressChangeRef.current = Date.now();
+        let lastSeenPct = -1;
+        let lastSeenMsg = '';
         window._bw_audit_poll = setInterval(async () => {
-            if (isProcessCancelledRef.current) return;
+            if (isProcessCancelledRef.current || !activeLocalJobRef.current) {
+                stopProgressPolling();
+                return;
+            }
             try {
                 const res = await fetch('/api/audit/progress');
-                if (isProcessCancelledRef.current) return;
+                if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
                 if (res.ok) {
                     const data = await res.json();
-                    if (isProcessCancelledRef.current) return;
+                    if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
                     if (data && typeof data.pct === 'number') {
-                        if (data.pct > 0) {
+                        if (data.pct !== lastSeenPct || (data.msg || '') !== lastSeenMsg) {
+                            lastSeenPct = data.pct;
+                            lastSeenMsg = data.msg || '';
+                            lastProgressChangeRef.current = Date.now();
+                        }
+                        if (data.pct >= 100 || (!data.active && data.pct === 0)) {
+                            stopProgressPolling();
+                            return;
+                        }
+                        // Si lleva >15s sin actualizar y el backend ya no está activo, limpiar barra colgada
+                        if (!data.active && (Date.now() - lastProgressChangeRef.current) > 15000) {
+                            stopProgressPolling();
+                            activeLocalJobRef.current = false;
+                            setBatchProgress(0);
+                            setBatchStatusMsg('');
+                            setIsAuditing(false);
+                            setIsLoadingDir(false);
+                            return;
+                        }
+                        if (data.pct > 0 && data.active) {
                             setBatchProgress(data.pct);
                             if (data.msg) setBatchStatusMsg(data.msg);
-                            if (data.pct >= 100) {
-                                stopProgressPolling();
-                            }
-                        } else if (data.pct === 0 && !data.active) {
-                            if (isProcessCancelledRef.current) {
-                                stopProgressPolling();
-                                setBatchProgress(0);
-                            }
                         }
                     }
                 }
             } catch (_) {}
-        }, 200);
+        }, 250);
     };
 
     const stopProgressPolling = () => {
@@ -1467,13 +1499,20 @@ export const AuditWorkspace = ({
             if (true) {
                 const res = await apiClient.rpc('calcular_trim_downbeat_track', targetPath, currentTrack.id);
                 if (res && res.status === 'ok') {
-                    updateCurrentTrackField('trim_start_ms', res.trim_start_ms);
-                    updateCurrentTrackField('first_downbeat_ms', res.first_downbeat_ms);
-                    if (res.cues && Array.isArray(res.cues) && res.cues.length > 0) {
-                        updateCurrentTrackField('cues', res.cues);
-                    }
+                    setTracks(prev => prev.map(t => {
+                        if (t.id !== currentTrack?.id) return t;
+                        const nextBpm = (res.bpm && Number(res.bpm) > 20) ? Number(res.bpm).toFixed(2) : (t.bpm || t.b);
+                        return {
+                            ...t,
+                            bpm: nextBpm,
+                            b: nextBpm,
+                            trim_start_ms: res.trim_start_ms,
+                            first_downbeat_ms: res.first_downbeat_ms,
+                            cues: (res.cues && Array.isArray(res.cues) && res.cues.length > 0) ? res.cues : t.cues,
+                        };
+                    }));
                     setBatchProgress(100);
-                    setBatchStatusMsg(`✓ Trim: -${res.trim_start_ms}ms | Beatgrid 1.0.0: ${res.first_downbeat_ms}ms (8 Cues sincronizados)`);
+                    setBatchStatusMsg(`✓ ${res.bpm ? `${res.bpm} BPM | ` : ''}Trim: -${res.trim_start_ms}ms | Beatgrid 1.0.0: ${res.first_downbeat_ms}ms (8 Cues sincronizados)`);
                 } else {
                     setBatchStatusMsg("No se pudo detectar el corte de silencio.");
                 }
@@ -1811,6 +1850,7 @@ export const AuditWorkspace = ({
             resetAuditWorkspace(true);
         }
         if (true) {
+            activeLocalJobRef.current = true;
             setIsLoadingDir(true);
             setBatchProgress(0);
             startProgressPolling();
@@ -1866,6 +1906,7 @@ export const AuditWorkspace = ({
                 setBatchStatusMsg("Error al leer metadatos del directorio.");
             } finally {
                 stopProgressPolling();
+                activeLocalJobRef.current = false;
                 setIsAppendMode(false);
                 setIsLoadingDir(false);
                 setBatchProgress(0);
@@ -1884,6 +1925,7 @@ export const AuditWorkspace = ({
             return;
         }
         if (true && !isAuditing) {
+            activeLocalJobRef.current = true;
             setIsAuditing(true);
             setBatchProgress(0);
             startProgressPolling();
@@ -1930,6 +1972,7 @@ export const AuditWorkspace = ({
                 setBatchStatusMsg("Error durante la auditoría.");
             } finally {
                 stopProgressPolling();
+                activeLocalJobRef.current = false;
                 setTimeout(() => {
                     setIsAuditing(false); 
                     setBatchProgress(0); 
@@ -1949,6 +1992,7 @@ export const AuditWorkspace = ({
             return;
         }
         const opts = overrideOpts || batchConfigOpts || {};
+        activeLocalJobRef.current = true;
         setIsAuditing(true);
         setBatchProgress(0);
         startProgressPolling();
@@ -2009,6 +2053,7 @@ export const AuditWorkspace = ({
             setBatchStatusMsg("Error al procesar lote.");
         } finally {
             stopProgressPolling();
+            activeLocalJobRef.current = false;
             setTimeout(() => {
                 setIsAuditing(false);
                 setBatchProgress(0);
@@ -2412,6 +2457,7 @@ export const AuditWorkspace = ({
         };
 
         isProcessCancelledRef.current = false;
+        activeLocalJobRef.current = true;
         activeAbortControllerRef.current = new AbortController();
         const signal = activeAbortControllerRef.current.signal;
 
@@ -2487,6 +2533,7 @@ export const AuditWorkspace = ({
             }
         } finally {
             activeAbortControllerRef.current = null;
+            activeLocalJobRef.current = false;
             stopProgressPolling();
             setTimeout(() => {
                 setIsInjecting(false);
@@ -2520,6 +2567,7 @@ export const AuditWorkspace = ({
 
     const handleCancelarProceso = async () => {
         isProcessCancelledRef.current = true;
+        activeLocalJobRef.current = false;
         stopProgressPolling();
         if (activeAbortControllerRef.current) {
             try { activeAbortControllerRef.current.abort(); } catch (_) {}

@@ -963,6 +963,34 @@ async def websocket_copilot(websocket: WebSocket):
 async def api_copilot_waveform(deck_id: int):
     return copilot_service.get_deck_waveform_3band(deck_id)
 
+
+_WAVEFORM_AUDIO_EXTS = (".flac", ".mp3", ".wav", ".aiff", ".aif", ".m4a", ".aac", ".ogg", ".opus", ".wma")
+
+
+@app.get("/api/waveform_3band")
+async def api_waveform_3band(path: str = Query(...)):
+    """Devuelve envolvente 3Band HD real para HotCues/BeatGrid Studio (calcula en background si no está en caché)."""
+    clean_path = (path or "").strip()
+    if not clean_path or not os.path.isfile(clean_path) or not clean_path.lower().endswith(_WAVEFORM_AUDIO_EXTS):
+        raise HTTPException(status_code=404, detail="Archivo de audio no encontrado")
+    from services.copilot.waveform_3band import waveform_3band_extractor
+
+    cached = waveform_3band_extractor.get_waveform(clean_path, block=False)
+    if cached:
+        return {
+            "ready": True,
+            "pending": False,
+            "cache_key": cached.get("cache_key"),
+            "version": cached.get("version"),
+            "columns": cached.get("columns", 0),
+            "overview_columns": cached.get("overview_columns", 0),
+            "duration_sec": cached.get("duration_sec", 0.0),
+            "bands_b64": cached.get("bands_b64", ""),
+            "overview_b64": cached.get("overview_b64", ""),
+            "real_fft": bool(cached.get("real_fft", True)),
+        }
+    return {"ready": False, "pending": True}
+
 @app.get("/api/copilot/status")
 async def api_copilot_status():
     """Estado en tiempo real consolidado de cabina DJ (<1ms)."""
@@ -1241,21 +1269,21 @@ async def api_load_directory(request: Request):
                 return {"status": "error", "msg": "Ninguna ruta válida especificada", "tracks": []}
             for item in valid_items:
                 mw._registrar_directorio_autorizado(os.path.dirname(item) if os.path.isfile(item) else item)
-            return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio(valid_items, mw._emitir_progreso_batch))
+            return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio(valid_items, None))
         if isinstance(paths, str) and paths.strip():
             p_clean = paths.strip()
             if os.path.isfile(p_clean):
                 mw._registrar_directorio_autorizado(os.path.dirname(p_clean))
-                return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio([p_clean], mw._emitir_progreso_batch))
+                return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio([p_clean], None))
             if os.path.isdir(p_clean):
                 mw._registrar_directorio_autorizado(p_clean)
-                return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio(p_clean, mw._emitir_progreso_batch))
+                return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio(p_clean, None))
         ruta = mw.audit_svc.seleccionar_directorio()
         path = (ruta.get("path") or "") if isinstance(ruta, dict) else (ruta.strip() if isinstance(ruta, str) else "")
         if not path or not os.path.exists(path):
             return {"status": "error", "msg": "Ruta inválida o cancelada", "tracks": []}
         mw._registrar_directorio_autorizado(os.path.dirname(path) if os.path.isfile(path) else path)
-        return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio(path, mw._emitir_progreso_batch))
+        return mw._sanitize_for_json(mw.audit_svc.cargar_metadatos_directorio(path, None))
 
     return await loop.run_in_executor(None, _run_load)
 
