@@ -512,21 +512,18 @@ class AudioProcessorService:
             bb_fold, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_bb_all)
 
             sub_peak_bin = int(np.argmax(sub_fold))
-            # Buscar en [-20 ms .. +2 ms] respecto al boom subgrave el frente del ataque broadband del bombo
-            lookback_bins = max(3, int(round(0.020 * fine_bins / beat_sec)))
-            lookfwd_bins = max(1, int(round(0.002 * fine_bins / beat_sec)))
+            # Afinar dentro de [-5 ms .. +3 ms] sobre el frente del ataque del bombo (sin retroceder al silencio previo)
+            lookback_bins = max(1, int(round(0.005 * fine_bins / beat_sec)))
+            lookfwd_bins = max(1, int(round(0.003 * fine_bins / beat_sec)))
             win_offsets = np.arange(-lookback_bins, lookfwd_bins + 1)
             win_idx = (sub_peak_bin + win_offsets) % fine_bins
             bb_win = bb_fold[win_idx]
 
+            anchor_bin = sub_peak_bin
             bb_min = float(np.min(bb_win))
             bb_max = float(np.max(bb_win))
-            anchor_bin = sub_peak_bin
-            if bb_max > bb_min * 1.15 and bb_max > 0.0:
-                thresh = bb_min + 0.45 * (bb_max - bb_min)
-                rises = np.where(bb_win >= thresh)[0]
-                if len(rises) > 0:
-                    anchor_bin = int(win_idx[rises[0]])
+            if bb_max > bb_min * 1.12 and bb_max > 0.0:
+                anchor_bin = int(win_idx[int(np.argmax(bb_win))])
 
             phi_beat_sec = (float(anchor_bin) / float(fine_bins)) * beat_sec
 

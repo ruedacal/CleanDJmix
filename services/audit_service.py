@@ -1574,7 +1574,7 @@ return folderPath'''
             if not force_recheck and full_p in cached_audits:
                 c_aud = cached_audits[full_p]
                 c_met = cached_meta.get(full_p)
-                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v2")))
+                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v3")))
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
                     track = dict(c_met)
                     spec_pts = []
@@ -1633,9 +1633,9 @@ return folderPath'''
                 p_idx, idx, item = task_tuple
                 full_path, root, file, mtime_val, fsize_val = item
 
-                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v2
+                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v3
                 c_met = cached_meta.get(full_path)
-                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v2")):
+                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v3")):
                     info = dict(c_met)
                 else:
                     info = AudioProcessorService.analizar_track_avanzado(
@@ -1833,7 +1833,7 @@ return folderPath'''
                     "trim_start_ms": float(info.get("trim_start_ms") or 0.0) if opt_trim_silences else 0.0,
                     "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
                     "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
-                    "beatgrid_v2": bool(opt_beatgrid or float(info.get("first_downbeat_ms") or 0.0) > 0.0),
+                    "beatgrid_v3": bool(opt_beatgrid or float(info.get("first_downbeat_ms") or 0.0) > 0.0),
                     "comment": tactical_comment,
                     "is_audited": True,
                     "audit_cached": False
