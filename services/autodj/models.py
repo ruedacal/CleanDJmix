@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -10,6 +10,13 @@ from services.autodj.profiles import DJGenre
 
 MAX_SESSION_TRACKS = 100
 MAX_SESSION_RECORDS = 5000
+MixMode = Literal["club", "quick", "extended"]
+
+
+class TrackCueMarker(BaseModel):
+    id: int = Field(..., ge=1)
+    name: str = Field(..., min_length=1, max_length=120)
+    pos_sec: float = Field(..., ge=0.0, le=36000.0)
 
 
 class SessionTrack(BaseModel):
@@ -27,6 +34,9 @@ class SessionTrack(BaseModel):
     valence: int | None = Field(default=None, ge=0, le=100)
     format: str | None = Field(default=None, max_length=20)
     cover: str | None = Field(default=None, max_length=1200)
+    first_downbeat_sec: float = Field(default=0.0, ge=0.0, le=36000.0)
+    lufs: float | None = Field(default=None, ge=-60.0, le=0.0)
+    hot_cues: list[TrackCueMarker] = Field(default_factory=list, max_length=16)
 
 
 class TrackCuePlan(SessionTrack):
@@ -37,9 +47,14 @@ class TrackCuePlan(SessionTrack):
     tempo_ratio: float | None
     harmonic_to_next: float | None
     beat_duration_sec: float
+    source_beat_sec: float = Field(default=0.5, gt=0.0)
+    beats_per_bar: int = Field(default=4, ge=1)
     phrase_duration_sec: float
     cue_in_sec: float
     cue_out_sec: float
+    cue_in_label: str = "Intro"
+    cue_out_label: str = "Outro"
+    gain_trim_db: float = 0.0
     transition_start_sec: float
     transition_duration_sec: float
     eq_low_swap_sec: float | None
@@ -55,11 +70,13 @@ class SessionRequest(BaseModel):
     reorder_harmonic: bool = True
     filter_by_genre: bool = False
     genre_filter: list[str] | None = Field(default=None, max_length=50)
+    mix_mode: MixMode = "club"
 
 
 class SessionResponse(BaseModel):
     genre: DJGenre
     genre_label: str
+    mix_mode: MixMode = "club"
     master_bpm: float
     master_bpm_is_default: bool
     total_est_sec: float

@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from services.autodj.models import (
+    MixMode,
     SessionTrack,
+    TrackCueMarker,
     TrackCuePlan,
 )
 from services.autodj.profiles import (
@@ -107,6 +109,12 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
     elif fmt is not None:
         fmt = fmt.upper()
     cover = _text(_first(record, "cover"), 1200)
+    downbeat_sec = _clean_downbeat_sec(
+        _first(record, "first_downbeat_ms", "trim_start_ms"),
+        duration_sec,
+    )
+    lufs = _clean_lufs(_first(record, "lufs", "integrated_lufs", "loudness_lufs"))
+    hot_cues = _extract_hot_cues(record.get("cues"), duration_sec)
     return SessionTrack(
         path=path,
         name=name,
@@ -122,6 +130,9 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
         valence=valence,
         format=fmt,
         cover=cover,
+        first_downbeat_sec=downbeat_sec,
+        lufs=lufs,
+        hot_cues=hot_cues,
     )
 
 
@@ -197,6 +208,7 @@ def build_session_cues(
     tracks: list[SessionTrack],
     profile: GenreMixProfile,
     master_bpm_override: float | None = None,
+    mix_mode: MixMode = "extended",
 ) -> CuePlan:
     genre_bpms = [normalize_bpm_to_genre(track.bpm, profile) for track in tracks]
     known_bpms = [bpm for bpm in genre_bpms if bpm is not None]
@@ -228,15 +240,42 @@ def build_session_cues(
             tempo_pct = round(min(max(raw_pct, -limit), limit), 2)
             tempo_ratio = round(1.0 + tempo_pct / 100.0, 6)
 
+        effective_src_bpm = source_bpm if source_bpm is not None else master_bpm
+        src_beat_sec = 60.0 / max(effective_src_bpm, 50.0)
+        src_bar_sec = src_beat_sec * profile.beats_per_bar
+        src_phrase_sec = src_bar_sec * profile.phrase_bars
+        src_trans_sec = src_bar_sec * profile.transition_bars
+
         duration = track.duration_sec
-        cue_in = 0.0 if index == 0 else round(min(phrase_sec, duration * 0.15), 3)
-        usable = max(duration - cue_in, transition_sec * 2.0)
-        phrases = max(2, int(usable // phrase_sec))
-        cue_out = round(min(duration, cue_in + phrases * phrase_sec), 3)
-        transition_start = round(
-            min(cue_out, max(cue_in + bar_sec, cue_out - transition_sec)), 3
+        anchor = min(max(0.0, track.first_downbeat_sec), max(0.0, duration - src_bar_sec))
+        gain_trim_db = (
+            round(min(6.0, max(-6.0, -9.0 - track.lufs)), 2)
+            if track.lufs is not None
+            else 0.0
         )
-        transition_duration = round(min(transition_sec, cue_out - transition_start), 3)
+
+        if mix_mode == "extended":
+            cue_in = round(anchor, 3) if index == 0 else round(min(anchor + phrase_sec, duration * 0.15), 3)
+            usable = max(duration - cue_in, transition_sec * 2.0)
+            phrases = max(2, int(usable // phrase_sec))
+            cue_out = round(min(duration, cue_in + phrases * phrase_sec), 3)
+            transition_start = round(
+                min(cue_out, max(cue_in + bar_sec, cue_out - transition_sec)), 3
+            )
+            cue_in_label = "Kick / Intro" if index == 0 else "Intro / Groove"
+            cue_out_label = "Outro Mix"
+        else:
+            cue_in, cue_in_label = _pick_structural_cue_in(
+                track, index, anchor, src_phrase_sec, duration
+            )
+            cue_out, cue_out_label = _pick_structural_cue_out(
+                track, cue_in, anchor, src_phrase_sec, src_trans_sec, src_bar_sec, duration, mix_mode
+            )
+            transition_start = round(
+                min(cue_out, max(cue_in + src_bar_sec, cue_out - src_trans_sec)), 3
+            )
+
+        transition_duration = round(max(0.0, min(cue_out - transition_start, src_trans_sec if mix_mode != "extended" else transition_sec)), 3)
         eq_swap = (
             round(transition_start + transition_duration * 0.5, 3)
             if profile.low_cut_swap
@@ -256,9 +295,14 @@ def build_session_cues(
                 tempo_ratio=tempo_ratio,
                 harmonic_to_next=harmonic,
                 beat_duration_sec=round(beat_sec, 4),
+                source_beat_sec=round(src_beat_sec, 4),
+                beats_per_bar=profile.beats_per_bar,
                 phrase_duration_sec=round(phrase_sec, 4),
                 cue_in_sec=cue_in,
                 cue_out_sec=cue_out,
+                cue_in_label=cue_in_label,
+                cue_out_label=cue_out_label,
+                gain_trim_db=gain_trim_db,
                 transition_start_sec=transition_start,
                 transition_duration_sec=transition_duration,
                 eq_low_swap_sec=eq_swap,
@@ -335,3 +379,110 @@ def _clean_pct(value: Any) -> int | None:
     if num > 100.0:
         return None
     return int(round(num))
+
+
+def _clean_downbeat_sec(value: Any, duration_sec: float) -> float:
+    if value is None or isinstance(value, bool) or value == "":
+        return 0.0
+    try:
+        ms = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        return 0.0
+    if not math.isfinite(ms) or ms <= 0.0:
+        return 0.0
+    sec = ms / 1000.0
+    if sec >= duration_sec * 0.5:
+        return 0.0
+    return round(sec, 3)
+
+
+def _clean_lufs(value: Any) -> float | None:
+    if value is None or isinstance(value, bool) or value == "":
+        return None
+    try:
+        lufs = float(str(value).strip().replace(",", "."))
+    except ValueError:
+        return None
+    if not math.isfinite(lufs) or lufs > 0.0 or lufs < -60.0:
+        return None
+    return round(lufs, 2)
+
+
+def _extract_hot_cues(raw_cues: Any, duration_sec: float) -> list[TrackCueMarker]:
+    if not isinstance(raw_cues, list):
+        return []
+    markers: list[TrackCueMarker] = []
+    for item in raw_cues:
+        if not isinstance(item, dict):
+            continue
+        raw_id = item.get("id")
+        try:
+            cue_id = int(raw_id)
+        except (TypeError, ValueError):
+            continue
+        if cue_id < 1:
+            continue
+        pos_ms = item.get("pos_ms")
+        if pos_ms is None:
+            continue
+        try:
+            pos_sec = float(pos_ms) / 1000.0
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(pos_sec) or pos_sec < 0.0 or pos_sec >= duration_sec:
+            continue
+        name = _text(item.get("short_name") or item.get("name"), 120) or f"Cue {cue_id}"
+        markers.append(TrackCueMarker(id=cue_id, name=name, pos_sec=round(pos_sec, 3)))
+        if len(markers) >= 16:
+            break
+    return markers
+
+
+def _pick_structural_cue_in(
+    track: SessionTrack,
+    index: int,
+    anchor: float,
+    src_phrase_sec: float,
+    duration: float,
+) -> tuple[float, str]:
+    if index == 0:
+        return round(anchor, 3), "Kick / Intro"
+    cues_by_id = {c.id: c for c in track.hot_cues}
+    for cid in (2, 3):
+        cue = cues_by_id.get(cid)
+        if cue and anchor <= cue.pos_sec <= min(duration * 0.30, anchor + src_phrase_sec * 2.5):
+            return round(cue.pos_sec, 3), cue.name
+    candidate = anchor + src_phrase_sec
+    if candidate < duration * 0.25:
+        return round(candidate, 3), "Hi-Hats / Frase"
+    return round(anchor, 3), "Intro Beat 1"
+
+
+def _pick_structural_cue_out(
+    track: SessionTrack,
+    cue_in: float,
+    anchor: float,
+    src_phrase_sec: float,
+    src_trans_sec: float,
+    src_bar_sec: float,
+    duration: float,
+    mix_mode: MixMode,
+) -> tuple[float, str]:
+    min_playable = min(duration, cue_in + max(src_trans_sec * 2.0, src_phrase_sec * (2 if mix_mode == "quick" else 3)))
+    target_window = 95.0 if mix_mode == "quick" else 175.0
+    max_playable = min(duration, max(min_playable, cue_in + target_window))
+
+    cues_by_id = {c.id: c for c in track.hot_cues}
+    preferred_ids = (6, 5, 7, 8) if mix_mode == "quick" else (7, 8, 6, 5)
+    for cid in preferred_ids:
+        cue = cues_by_id.get(cid)
+        if cue and min_playable <= cue.pos_sec <= min(duration, max_playable + src_phrase_sec):
+            # Alinear a frase exacta respecto al downbeat si está cerca
+            return round(cue.pos_sec, 3), cue.name
+
+    usable = max(max_playable - cue_in, src_trans_sec * 2.0)
+    phrases = max(2, int(usable // max(src_phrase_sec, src_bar_sec * 2.0)))
+    cue_out = min(duration, cue_in + phrases * src_phrase_sec)
+    if cue_out <= cue_in + src_bar_sec:
+        cue_out = min(duration, max(cue_in + src_bar_sec * 2.0, duration * 0.85))
+    return round(cue_out, 3), "Cierre Frase" if mix_mode == "club" else "Quick Drop Mix"

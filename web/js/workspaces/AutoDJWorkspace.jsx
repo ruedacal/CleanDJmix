@@ -149,6 +149,53 @@ function computeClientHarmonicScore(keyA, keyB) {
     return Math.round(Math.max(0.2, 0.55 - diff * 0.08) * 100) / 100;
 }
 
+const MIX_MODE_OPTIONS = [
+    { value: 'club', label: 'Club Pro', detail: '2–3m · Cues estructurales' },
+    { value: 'quick', label: 'Quick Mix', detail: '1–1.5m · Drop & Corte rápido' },
+    { value: 'extended', label: 'Extended', detail: 'Completa · Intro/Outro clásico' },
+];
+
+const clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
+
+function encodeFilterSlider(filterType, filterFreq) {
+    if (!filterType || filterType === 'none') return 0;
+    const freq = Number(filterFreq);
+    if (!Number.isFinite(freq)) return 0;
+    if (filterType === 'highpass') {
+        if (freq <= 25) return 0;
+        const pct = (Math.log(Math.max(22, freq) / 22) / Math.log(2400 / 22)) * 100;
+        return Math.round(clampVal(pct, 1, 100));
+    }
+    if (filterType === 'lowpass') {
+        if (freq >= 17500) return 0;
+        const pct = (Math.log(18000 / clampVal(freq, 200, 18000)) / Math.log(18000 / 220)) * 100;
+        return -Math.round(clampVal(pct, 1, 100));
+    }
+    return 0;
+}
+
+function decodeFilterSlider(sliderVal) {
+    const n = Number(sliderVal) || 0;
+    if (Math.abs(n) <= 4) return { type: 'none', freq: 20000 };
+    if (n > 0) {
+        return {
+            type: 'highpass',
+            freq: Math.round(22 * Math.pow(2400 / 22, clampVal(n, 1, 100) / 100)),
+        };
+    }
+    return {
+        type: 'lowpass',
+        freq: Math.round(18000 / Math.pow(18000 / 220, clampVal(Math.abs(n), 1, 100) / 100)),
+    };
+}
+
+function formatFilterBadge(filterType, filterFreq) {
+    if (!filterType || filterType === 'none') return 'BYPASS';
+    const f = Math.round(Number(filterFreq) || 0);
+    const label = f >= 1000 ? `${(f / 1000).toFixed(1)}kHz` : `${f}Hz`;
+    return filterType === 'highpass' ? `HPF ${label}` : `LPF ${label}`;
+}
+
 function recomputeOrderedTracks(list, lockedUntilIndex) {
     const round3 = (n) => Math.round(n * 1000) / 1000;
     return list.map((track, idx) => {
@@ -164,8 +211,12 @@ function recomputeOrderedTracks(list, lockedUntilIndex) {
         }
 
         const cueIn = idx === 0
-            ? 0.0
-            : round3(Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15));
+            ? (track.cue_in_sec > 0 && track.cue_in_sec < (track.duration_sec || 0) * 0.4 ? track.cue_in_sec : 0.0)
+            : round3(
+                track.cue_in_sec > 0
+                    ? track.cue_in_sec
+                    : Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15)
+            );
         const barSec = (track.beat_duration_sec || 0.5) * 4;
         const cueOut = Math.max(cueIn + barSec, track.cue_out_sec || track.duration_sec || 0);
         const transStart = Math.max(cueIn + barSec, Math.min(cueOut, track.transition_start_sec || cueOut));
@@ -173,7 +224,7 @@ function recomputeOrderedTracks(list, lockedUntilIndex) {
         return {
             ...track,
             position: idx + 1,
-            cue_in_sec: cueIn,
+            cue_in_sec: round3(cueIn),
             cue_out_sec: round3(cueOut),
             transition_start_sec: round3(transStart),
             harmonic_to_next: harmonic,
@@ -567,14 +618,19 @@ const DeckCard = ({ deckId, deckState }) => {
                             <div className="absolute inset-y-0 w-0.5 bg-emerald-400" style={{ left: `${cueInPct}%` }} title={`Cue In: ${formatTimeSec(track.cue_in_sec)}`} />
                             <div className="absolute inset-y-0 w-0.5 bg-amber-400" style={{ left: `${transStartPct}%` }} title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`} />
                         </div>
-                        <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
-                            <span>
-                                Cue {formatTimeSec(track.cue_in_sec)} · Mix {formatTimeSec(track.transition_start_sec)}
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
+                            <span className="truncate">
+                                Cue {formatTimeSec(track.cue_in_sec)}
+                                {track.cue_in_label ? ` (${track.cue_in_label})` : ''}
+                                {' · '}Mix {formatTimeSec(track.transition_start_sec)}
                                 {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
                                     ? ` · Pitch ${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%`
                                     : ''}
                             </span>
-                            <span className="text-zinc-200">{formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}</span>
+                            <span className="text-zinc-200 shrink-0">
+                                {`C.${deckState?.barNumber || 1}.${deckState?.beatInBar || 1} · `}
+                                {formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -583,6 +639,108 @@ const DeckCard = ({ deckId, deckState }) => {
                     Esperando pista...
                 </div>
             )}
+        </div>
+    );
+};
+
+const EQ_BANDS = [
+    { key: 'high', label: 'TREBLE', accent: 'text-cyan-300', bar: 'from-cyan-500 to-sky-300' },
+    { key: 'mid', label: 'MEDIOS', accent: 'text-amber-300', bar: 'from-amber-500 to-yellow-300' },
+    { key: 'low', label: 'GRAVES', accent: 'text-rose-300', bar: 'from-rose-500 to-orange-400' },
+];
+
+const MixerChannelStrip = ({ deckId, deckState, engineRef }) => {
+    const isActive = Boolean(deckState?.isActive);
+    const manualOverride = Boolean(deckState?.manualEqOverride);
+    const filterSlider = encodeFilterSlider(deckState?.filterType, deckState?.filterFreq);
+    const filterBadge = formatFilterBadge(deckState?.filterType, deckState?.filterFreq);
+    const trimDb = Number(deckState?.trimDb || 0);
+
+    return (
+        <div className={`rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${
+            isActive ? 'bg-[#090d14] border-cyan-500/40' : 'bg-[#08080c] border-white/10'
+        }`}>
+            <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                    <span className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold tracking-wider ${
+                        isActive ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/50' : 'bg-zinc-900 text-zinc-400 border border-zinc-800'
+                    }`}>
+                        MIXER {deckId}
+                    </span>
+                    <span className="text-[10px] font-mono text-zinc-400 truncate">
+                        C.{deckState?.barNumber || 1}.{deckState?.beatInBar || 1} · Trim {trimDb >= 0 ? `+${trimDb.toFixed(1)}` : trimDb.toFixed(1)}dB
+                    </span>
+                </div>
+                {manualOverride ? (
+                    <button
+                        type="button"
+                        onClick={() => engineRef.current?.resetDeckManualOverride(deckId)}
+                        className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500 hover:text-black border border-amber-400/50 text-[10px] font-mono font-bold text-amber-300 transition-colors"
+                        title="Devolver el control de EQ y Filtro a AutoDJ"
+                    >
+                        MANUAL · Volver a Auto
+                    </button>
+                ) : (
+                    <span className="text-[10px] font-mono text-emerald-400/90">AUTO DSP</span>
+                )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+                {EQ_BANDS.map(({ key, label, accent, bar }) => {
+                    const dbVal = Number(deckState?.[`${key}Db`] ?? 0);
+                    const pct = clampVal(((dbVal + 26) / 32) * 100, 2, 100);
+                    return (
+                        <div key={key} className="rounded-lg bg-[#0d0d12] border border-white/5 px-2.5 py-2 flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-mono">
+                                <span className="text-zinc-400 font-semibold">{label}</span>
+                                <span className={`font-bold ${dbVal <= -10 ? 'text-zinc-500' : accent}`}>
+                                    {dbVal > 0 ? `+${dbVal.toFixed(1)}` : dbVal.toFixed(1)}dB
+                                </span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden border border-zinc-800">
+                                <div
+                                    className={`h-full rounded-full bg-gradient-to-r ${bar} transition-all duration-75`}
+                                    style={{ width: `${pct}%` }}
+                                />
+                            </div>
+                            <input
+                                type="range"
+                                aria-label={`${deckId} ${label} EQ`}
+                                min={-26}
+                                max={6}
+                                step={0.5}
+                                value={dbVal}
+                                onChange={(e) => engineRef.current?.setDeckEq(deckId, key, parseFloat(e.target.value))}
+                                className="w-full h-1 accent-cyan-400 cursor-pointer"
+                            />
+                        </div>
+                    );
+                })}
+            </div>
+
+            <div className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-[#0d0d12] border border-white/5 font-mono text-[10px]">
+                <span className="text-zinc-400 shrink-0">FILTRO</span>
+                <span className="text-zinc-600">LPF</span>
+                <input
+                    type="range"
+                    aria-label={`${deckId} Color Filter`}
+                    min={-100}
+                    max={100}
+                    step={1}
+                    value={filterSlider}
+                    onChange={(e) => {
+                        const { type, freq } = decodeFilterSlider(e.target.value);
+                        engineRef.current?.setDeckFilterManual(deckId, type, freq);
+                    }}
+                    className="flex-1 h-1 accent-violet-400 cursor-pointer"
+                />
+                <span className="text-zinc-600">HPF</span>
+                <span className={`min-w-[68px] text-right font-bold ${
+                    deckState?.filterType && deckState.filterType !== 'none' ? 'text-violet-300' : 'text-zinc-500'
+                }`}>
+                    {filterBadge}
+                </span>
+            </div>
         </div>
     );
 };
@@ -628,6 +786,7 @@ export const AutoDJWorkspace = ({
     // Géneros y parámetros de mezcla
     const [genres, setGenres] = useState([]);
     const [selectedGenre, setSelectedGenre] = useState('techno');
+    const [mixMode, setMixMode] = useState('club');
     const [targetCount, setTargetCount] = useState(25);
     const [masterBpmOverride, setMasterBpmOverride] = useState('');
     const [reorderHarmonic, setReorderHarmonic] = useState(true);
@@ -902,6 +1061,7 @@ export const AutoDJWorkspace = ({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     genre: selectedGenre,
+                    mix_mode: mixMode,
                     records: recordsToSubmit,
                     target_track_count: count,
                     master_bpm_override: bpmOverride,
@@ -916,7 +1076,7 @@ export const AutoDJWorkspace = ({
             }
             setSessionPlan(body.data);
             if (engineRef.current) {
-                engineRef.current.loadSession(body.data.tracks || []);
+                engineRef.current.loadSession(body.data.tracks || [], body.data.genre || selectedGenre);
             }
         } catch (err) {
             setPlanError(err?.message || 'Error al generar el plan AutoDJ.');
@@ -1069,15 +1229,57 @@ export const AutoDJWorkspace = ({
                         <DeckCard deckId="B" deckState={deckSnapshot?.decks?.B} isPlaying={deckSnapshot?.isPlaying} />
                     </div>
 
-                    <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]">
-                        <span className="text-cyan-400 font-bold">DECK A</span>
-                        <div className="relative flex-1 h-2 rounded-full bg-zinc-800">
-                            <div
-                                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75"
-                                style={{ left: `${Math.round((deckSnapshot?.crossfader ?? 0) * 100)}%` }}
-                            />
+                    {/* CONSOLA CENTRAL DE MEZCLA QUIRÚRGICA (EQ 3 BANDAS + FILTRO + FASE BEAT 1) */}
+                    <div className="rounded-2xl bg-[#07070b] border border-white/10 p-3.5 flex flex-col gap-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10">
+                            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+                                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-bold ${
+                                    deckSnapshot?.isPhaseLocked
+                                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                                        : 'bg-zinc-900 border-zinc-700 text-zinc-400'
+                                }`}>
+                                    <Icons.Crosshair size={12} />
+                                    <span>
+                                        {deckSnapshot?.isPhaseLocked
+                                            ? `SYNC LOCKED (${Math.round(deckSnapshot?.phaseErrorMs || 0)}ms)`
+                                            : `FASE BEAT 1 (${Math.round(deckSnapshot?.phaseErrorMs || 0)}ms)`}
+                                    </span>
+                                </span>
+                                <span className="px-2.5 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 font-semibold">
+                                    {deckSnapshot?.activeActionLabel || 'LISTO EN CABINA'}
+                                </span>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => engineRef.current?.setAutoEqEnabled(!(deckSnapshot?.autoEqEnabled ?? true))}
+                                aria-pressed={deckSnapshot?.autoEqEnabled ?? true}
+                                className={`px-3 py-1 rounded-lg border font-mono text-[11px] font-semibold flex items-center gap-1.5 transition-colors ${
+                                    (deckSnapshot?.autoEqEnabled ?? true)
+                                        ? 'bg-violet-500/20 border-violet-400/60 text-violet-200'
+                                        : 'bg-zinc-900 border-white/15 text-zinc-400'
+                                }`}
+                            >
+                                <Icons.Sliders size={12} />
+                                <span>{(deckSnapshot?.autoEqEnabled ?? true) ? 'Auto-EQ DJ: ON' : 'Auto-EQ DJ: OFF'}</span>
+                            </button>
                         </div>
-                        <span className="text-cyan-400 font-bold">DECK B</span>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                            <MixerChannelStrip deckId="A" deckState={deckSnapshot?.decks?.A} engineRef={engineRef} />
+                            <MixerChannelStrip deckId="B" deckState={deckSnapshot?.decks?.B} engineRef={engineRef} />
+                        </div>
+
+                        <div className="flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]">
+                            <span className="text-cyan-400 font-bold">DECK A</span>
+                            <div className="relative flex-1 h-2 rounded-full bg-zinc-800">
+                                <div
+                                    className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75"
+                                    style={{ left: `${Math.round((deckSnapshot?.crossfader ?? 0) * 100)}%` }}
+                                />
+                            </div>
+                            <span className="text-cyan-400 font-bold">DECK B</span>
+                        </div>
                     </div>
                 </section>
             </div>
@@ -1472,6 +1674,30 @@ export const AutoDJWorkspace = ({
                             </div>
                         )}
 
+                        <div className="flex flex-col gap-1.5 pt-1">
+                            <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Modo de Sesión (Fraseo y Cues)</span>
+                            <div className="grid grid-cols-3 gap-2">
+                                {MIX_MODE_OPTIONS.map((opt) => {
+                                    const active = mixMode === opt.value;
+                                    return (
+                                        <button
+                                            key={opt.value}
+                                            type="button"
+                                            onClick={() => setMixMode(opt.value)}
+                                            className={`px-2.5 py-2 rounded-xl border text-left transition-all ${
+                                                active
+                                                    ? 'bg-cyan-500/15 border-cyan-400/70 text-cyan-200'
+                                                    : 'bg-[#09090b] border-white/10 text-zinc-400 hover:border-white/25 hover:text-zinc-200'
+                                            }`}
+                                        >
+                                            <div className="text-xs font-bold leading-tight">{opt.label}</div>
+                                            <div className="text-[10px] font-mono text-zinc-400 leading-tight mt-0.5">{opt.detail}</div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
                             <label className="flex flex-col gap-1">
                                 <span className="text-[11px] font-mono uppercase tracking-wider text-zinc-400">Máx. pistas (2–100)</span>
@@ -1770,6 +1996,11 @@ export const AutoDJWorkspace = ({
                                                     <span className="text-zinc-600"> → </span>
                                                     <span className="text-zinc-300">{formatTimeSec(t.cue_out_sec)}</span>
                                                 </div>
+                                                {(t.cue_in_label || t.cue_out_label) && (
+                                                    <span className="text-[9.5px] text-cyan-300/90 max-w-[180px] truncate">
+                                                        {t.cue_in_label || 'Inicio'} → {t.cue_out_label || 'Salida'}
+                                                    </span>
+                                                )}
                                                 <span className="text-[9.5px] text-zinc-500">
                                                     {t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} · ` : ''}
                                                     {t.filter_type} · {t.crossfade_curve}

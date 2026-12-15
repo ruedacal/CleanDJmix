@@ -29578,8 +29578,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
     } catch (_) {
     }
   }
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+  function lerp(a, b, t) {
+    return a + (b - a) * clamp(t, 0, 1);
+  }
   function computeCrossfadeGains(curve, progress) {
-    const p = Math.max(0, Math.min(1, progress));
+    const p = clamp(progress, 0, 1);
     if (curve === "linear") {
       return { outGain: 1 - p, inGain: p };
     }
@@ -29593,6 +29599,170 @@ Respuesta: ${qa.a}`).join("\n\n"),
       inGain: Math.sin(p * Math.PI * 0.5)
     };
   }
+  function getBeatMetrics(track, audioTime) {
+    if (!track) {
+      return { barNumber: 1, beatInBar: 1, beatFrac: 0, totalBeats: 0, beatsPerBar: 4, srcBeatSec: 0.5 };
+    }
+    const downbeat = Number(track.first_downbeat_sec) || 0;
+    const effBpm = Number(track.genre_bpm || track.synced_bpm || 128) || 128;
+    const srcBeatSec = Number(track.source_beat_sec) > 0 ? Number(track.source_beat_sec) : 60 / effBpm;
+    const beatsPerBar = Math.max(1, Number(track.beats_per_bar) || 4);
+    const totalBeats = (audioTime - downbeat) / srcBeatSec;
+    const beatFrac = (totalBeats % 1 + 1) % 1;
+    const barNumber = Math.max(1, Math.floor(totalBeats / beatsPerBar) + 1);
+    const beatInBar = (Math.floor(totalBeats) % beatsPerBar + beatsPerBar) % beatsPerBar + 1;
+    return { barNumber, beatInBar, beatFrac, totalBeats, beatsPerBar, srcBeatSec };
+  }
+  function wrapPhaseDelta(diffBeats) {
+    let d = (diffBeats % 1 + 1) % 1;
+    if (d > 0.5) d -= 1;
+    return d;
+  }
+  function computeTransitionMixState(genre, filterType, curve, hasLowSwap, progress) {
+    const p = clamp(progress, 0, 1);
+    const { outGain, inGain } = computeCrossfadeGains(curve, p);
+    const isUrbanParty = genre === "reggaeton" || genre === "house_reggaeton" || genre === "fiesta";
+    const isMelodic = genre === "pop_rock" || genre === "musica_espanola" || genre === "flamenco";
+    let outLow = 0;
+    let outMid = 0;
+    let outHigh = 0;
+    let inLow = 0;
+    let inMid = 0;
+    let inHigh = 0;
+    let outFilterType = "none";
+    let outFilterFreq = 20;
+    let actionLabel = "MEZCLA EN PROGRESO";
+    if (isMelodic) {
+      if (p < 0.35) {
+        const t = p / 0.35;
+        inLow = lerp(-12, -6, t);
+        inMid = lerp(-8, -3, t);
+        inHigh = lerp(-2, 0, t);
+        outMid = lerp(0, -3, t);
+        actionLabel = "ENTRADA ARM\xD3NICA \xB7 MEDIOS SUAVES";
+      } else if (p < 0.7) {
+        const t = (p - 0.35) / 0.35;
+        inLow = lerp(-6, 0, t);
+        inMid = lerp(-3, 0, t);
+        outLow = lerp(0, -10, t);
+        outMid = lerp(-3, -8, t);
+        outHigh = lerp(0, -5, t);
+        outFilterType = filterType === "none" ? "lowpass" : filterType;
+        outFilterFreq = outFilterType === "lowpass" ? 16e3 * Math.pow(0.08, t) : 20 * Math.pow(18, t);
+        actionLabel = "CRUCE MEL\xD3DICO \xB7 LIMPIEZA DE MEDIOS";
+      } else {
+        const t = (p - 0.7) / 0.3;
+        outLow = lerp(-10, -20, t);
+        outMid = lerp(-8, -14, t);
+        outHigh = lerp(-5, -10, t);
+        outFilterType = filterType === "none" ? "lowpass" : filterType;
+        outFilterFreq = outFilterType === "lowpass" ? 1280 * Math.pow(0.28, t) : 360 * Math.pow(3.5, t);
+        actionLabel = "CIERRE ORG\xC1NICO DE FRASE";
+      }
+      return {
+        outGain: lerp(1, 0, 1 - outGain),
+        inGain,
+        outLow,
+        outMid,
+        outHigh,
+        inLow,
+        inMid,
+        inHigh,
+        outFilterType,
+        outFilterFreq,
+        swapped: p >= 0.55,
+        actionLabel
+      };
+    }
+    if (isUrbanParty) {
+      if (p < 0.3) {
+        const t = p / 0.3;
+        inLow = -24;
+        inMid = lerp(-10, -6, t);
+        inHigh = lerp(2.5, 1.5, t);
+        outHigh = lerp(0, -2.5, t);
+        actionLabel = "TEASE PERCUSI\xD3N \xB7 TREBLE +2dB \xB7 LOW CUT";
+      } else if (p < 0.48) {
+        const t = (p - 0.3) / 0.18;
+        inLow = hasLowSwap ? -22 : lerp(-22, -8, t);
+        inMid = lerp(-6, -1, t);
+        inHigh = 1;
+        outMid = lerp(0, -6, t);
+        outHigh = lerp(-2.5, -6, t);
+        outFilterType = filterType === "none" ? "highpass" : filterType;
+        outFilterFreq = outFilterType === "lowpass" ? 16e3 * Math.pow(0.06, t) : 28 * Math.pow(14, t);
+        actionLabel = "PREPARANDO CORTE DE DEMBOW \xB7 HPF SWEEP";
+      } else {
+        const t = (p - 0.48) / 0.52;
+        inLow = lerp(2, 0, t);
+        inMid = 0;
+        inHigh = lerp(1, 0, t);
+        outLow = -26;
+        outMid = lerp(-8, -18, t);
+        outHigh = lerp(-6, -14, t);
+        outFilterType = filterType === "none" ? "highpass" : filterType;
+        outFilterFreq = outFilterType === "lowpass" ? 960 * Math.pow(0.25, t) : 390 * Math.pow(5.5, t);
+        actionLabel = "SLAM & BASS SWAP (+2dB GRAVES)";
+      }
+      return {
+        outGain,
+        inGain,
+        outLow,
+        outMid,
+        outHigh,
+        inLow,
+        inMid,
+        inHigh,
+        outFilterType,
+        outFilterFreq,
+        swapped: p >= 0.48,
+        actionLabel
+      };
+    }
+    if (p < 0.25) {
+      const t = p / 0.25;
+      inLow = hasLowSwap ? -24 : -14;
+      inMid = lerp(-7, -4, t);
+      inHigh = lerp(2.5, 1.5, t);
+      outHigh = lerp(0, -2, t);
+      actionLabel = "ENTRADA HI-HATS \xB7 TREBLE +2dB \xB7 LOW CUT";
+    } else if (p < 0.5) {
+      const t = (p - 0.25) / 0.25;
+      inLow = hasLowSwap ? lerp(-24, -15, t) : lerp(-14, -4, t);
+      inMid = lerp(-4, 0, t);
+      inHigh = lerp(1.5, 0.5, t);
+      outMid = lerp(0, -3, t);
+      outHigh = lerp(-2, -5, t);
+      outFilterType = filterType === "none" ? "highpass" : filterType;
+      outFilterFreq = outFilterType === "lowpass" ? 18e3 * Math.pow(0.08, t) : 22 * Math.pow(6, t);
+      actionLabel = "FUSI\xD3N DE MEDIOS \xB7 FILTRO PROGRESIVO";
+    } else {
+      const t = (p - 0.5) / 0.5;
+      inLow = lerp(1.5, 0, t);
+      inMid = 0;
+      inHigh = lerp(0.5, 0, t);
+      outLow = hasLowSwap ? -24 : lerp(-4, -22, t);
+      outMid = lerp(-3, -12, t);
+      outHigh = lerp(-5, -14, t);
+      outFilterType = filterType === "none" ? "highpass" : filterType;
+      outFilterFreq = outFilterType === "lowpass" ? 1440 * Math.pow(0.2, t) : 132 * Math.pow(12, t);
+      actionLabel = t < 0.25 ? "RELEVO DE GRAVES EN BEAT 1 (+1.5dB)" : "SALIDA CON BARRIDO DE FILTRO Y MEDIOS";
+    }
+    return {
+      outGain,
+      inGain,
+      outLow,
+      outMid,
+      outHigh,
+      inLow,
+      inMid,
+      inHigh,
+      outFilterType,
+      outFilterFreq,
+      swapped: p >= 0.5,
+      actionLabel
+    };
+  }
   var AutoDjAudioEngine = class {
     constructor(onStateChange) {
       this.onStateChange = typeof onStateChange === "function" ? onStateChange : () => {
@@ -29601,6 +29771,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this.masterGain = null;
       this.masterVolume = 0.9;
       this.tracks = [];
+      this.genre = "techno";
+      this.autoEqEnabled = true;
       this.currentIndex = 0;
       this.activeDeckId = "A";
       this.isPlaying = false;
@@ -29609,6 +29781,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this.tickerId = null;
       this.lastError = null;
       this.graphReady = false;
+      this.activeActionLabel = "LISTO EN CABINA";
+      this.phaseErrorMs = 0;
+      this.isPhaseLocked = false;
       this.decks = {
         A: this._createDeckState("A"),
         B: this._createDeckState("B")
@@ -29622,15 +29797,24 @@ Respuesta: ${qa.a}`).join("\n\n"),
         id,
         audio,
         source: null,
-        lowShelf: null,
+        trimGain: null,
+        lowEQ: null,
+        midEQ: null,
+        highEQ: null,
         sweepFilter: null,
         gainNode: null,
         loadedPath: null,
         loadedIndex: -1,
         readyPromise: null,
         gainValue: 0,
+        trimDb: 0,
         lowGainDb: 0,
-        filterFreq: 20
+        midGainDb: 0,
+        highGainDb: 0,
+        filterType: "none",
+        filterFreq: 20,
+        manualEqOverride: false,
+        baseRate: 1
       };
     }
     _ensureGraph() {
@@ -29647,18 +29831,32 @@ Respuesta: ${qa.a}`).join("\n\n"),
           deck.audio.volume = 1;
           deck.audio.muted = false;
           deck.source = this.ctx.createMediaElementSource(deck.audio);
-          deck.lowShelf = this.ctx.createBiquadFilter();
-          deck.lowShelf.type = "lowshelf";
-          deck.lowShelf.frequency.value = 180;
-          deck.lowShelf.gain.value = 0;
+          deck.trimGain = this.ctx.createGain();
+          deck.trimGain.gain.value = 1;
+          deck.lowEQ = this.ctx.createBiquadFilter();
+          deck.lowEQ.type = "lowshelf";
+          deck.lowEQ.frequency.value = 220;
+          deck.lowEQ.gain.value = 0;
+          deck.midEQ = this.ctx.createBiquadFilter();
+          deck.midEQ.type = "peaking";
+          deck.midEQ.frequency.value = 1e3;
+          deck.midEQ.Q.value = 0.8;
+          deck.midEQ.gain.value = 0;
+          deck.highEQ = this.ctx.createBiquadFilter();
+          deck.highEQ.type = "highshelf";
+          deck.highEQ.frequency.value = 3800;
+          deck.highEQ.gain.value = 0;
           deck.sweepFilter = this.ctx.createBiquadFilter();
           deck.sweepFilter.type = "allpass";
           deck.sweepFilter.frequency.value = 20;
           deck.sweepFilter.Q.value = 0.7;
           deck.gainNode = this.ctx.createGain();
           deck.gainNode.gain.value = id === this.activeDeckId ? 1 : 0;
-          deck.source.connect(deck.lowShelf);
-          deck.lowShelf.connect(deck.sweepFilter);
+          deck.source.connect(deck.trimGain);
+          deck.trimGain.connect(deck.lowEQ);
+          deck.lowEQ.connect(deck.midEQ);
+          deck.midEQ.connect(deck.highEQ);
+          deck.highEQ.connect(deck.sweepFilter);
           deck.sweepFilter.connect(deck.gainNode);
           deck.gainNode.connect(this.masterGain);
         }
@@ -29677,10 +29875,23 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       }
     }
+    setGenre(genre) {
+      if (genre) this.genre = genre;
+    }
+    setAutoEqEnabled(enabled) {
+      this.autoEqEnabled = Boolean(enabled);
+      if (this.autoEqEnabled) {
+        this.decks.A.manualEqOverride = false;
+        this.decks.B.manualEqOverride = false;
+      }
+      this._emit();
+    }
     setMasterVolume(vol) {
-      this.masterVolume = Math.max(0, Math.min(1, Number(vol) || 0));
+      this.masterVolume = clamp(Number(vol) || 0, 0, 1);
       if (this.masterGain && this.ctx) {
-        this.masterGain.gain.setTargetAtTime(this.masterVolume, this.ctx.currentTime, 0.02);
+        const now = this.ctx.currentTime;
+        this.masterGain.gain.cancelScheduledValues(now);
+        this.masterGain.gain.setTargetAtTime(this.masterVolume, now, 0.015);
       } else {
         for (const id of ["A", "B"]) {
           const d = this.decks[id];
@@ -29689,8 +29900,37 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       this._emit();
     }
+    setDeckEq(deckId, band, db) {
+      const deck = this.decks[deckId];
+      if (!deck) return;
+      deck.manualEqOverride = true;
+      const val = clamp(Number(db) || 0, -26, 6);
+      if (band === "low") this._setDeckBandDb(deck, "lowEQ", "lowGainDb", val);
+      else if (band === "mid") this._setDeckBandDb(deck, "midEQ", "midGainDb", val);
+      else if (band === "high") this._setDeckBandDb(deck, "highEQ", "highGainDb", val);
+      this.activeActionLabel = `CONTROL MANUAL DECK ${deckId} (${band.toUpperCase()} ${val >= 0 ? "+" : ""}${val.toFixed(1)}dB)`;
+      this._emit();
+    }
+    setDeckFilterManual(deckId, type, freq) {
+      const deck = this.decks[deckId];
+      if (!deck) return;
+      deck.manualEqOverride = true;
+      this._setDeckFilter(deck, type, freq, 0.85);
+      this.activeActionLabel = type === "none" ? `FILTRO DECK ${deckId} DESACTIVADO` : `FILTRO MANUAL DECK ${deckId} (${type.toUpperCase()} ${Math.round(freq)}Hz)`;
+      this._emit();
+    }
+    resetDeckManualOverride(deckId) {
+      const deck = this.decks[deckId];
+      if (!deck) return;
+      deck.manualEqOverride = false;
+      this._setDeckLowDb(deck, 0);
+      this._setDeckMidDb(deck, 0);
+      this._setDeckHighDb(deck, 0);
+      this._setDeckFilter(deck, "none", 20, 0.7);
+      this._emit();
+    }
     _setDeckGain(deck, value) {
-      const clamped = Math.max(0, Math.min(1, value));
+      const clamped = clamp(value, 0, 1);
       deck.gainValue = clamped;
       if (deck.gainNode && this.ctx) {
         if (deck.audio.volume !== 1) deck.audio.volume = 1;
@@ -29702,37 +29942,65 @@ Respuesta: ${qa.a}`).join("\n\n"),
         deck.audio.volume = clamped * this.masterVolume;
       }
     }
-    _setDeckLowDb(deck, db) {
-      deck.lowGainDb = db;
-      if (deck.lowShelf && this.ctx) {
-        deck.lowShelf.gain.setTargetAtTime(db, this.ctx.currentTime, 0.04);
+    _setDeckTrimDb(deck, db) {
+      const clamped = clamp(Number(db) || 0, -6, 6);
+      deck.trimDb = clamped;
+      if (deck.trimGain && this.ctx) {
+        const linear = Math.pow(10, clamped / 20);
+        deck.trimGain.gain.setTargetAtTime(linear, this.ctx.currentTime, 0.02);
       }
     }
-    _setDeckFilter(deck, type, freq, q = 0.7) {
+    _setDeckBandDb(deck, nodeKey, propKey, db) {
+      deck[propKey] = db;
+      const node = deck[nodeKey];
+      if (node && this.ctx) {
+        const now = this.ctx.currentTime;
+        node.gain.cancelScheduledValues(now);
+        node.gain.setTargetAtTime(db, now, 0.03);
+      }
+    }
+    _setDeckLowDb(deck, db) {
+      this._setDeckBandDb(deck, "lowEQ", "lowGainDb", db);
+    }
+    _setDeckMidDb(deck, db) {
+      this._setDeckBandDb(deck, "midEQ", "midGainDb", db);
+    }
+    _setDeckHighDb(deck, db) {
+      this._setDeckBandDb(deck, "highEQ", "highGainDb", db);
+    }
+    _setDeckFilter(deck, type, freq, q = 0.75) {
+      deck.filterType = type;
       deck.filterFreq = freq;
       if (!deck.sweepFilter || !this.ctx) return;
       const targetType = type === "none" ? "allpass" : type === "bandpass" ? "highpass" : type;
       if (deck.sweepFilter.type !== targetType) {
         deck.sweepFilter.type = targetType;
       }
-      deck.sweepFilter.Q.setTargetAtTime(q, this.ctx.currentTime, 0.02);
-      deck.sweepFilter.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.02);
+      const now = this.ctx.currentTime;
+      deck.sweepFilter.Q.setTargetAtTime(q, now, 0.02);
+      deck.sweepFilter.frequency.setTargetAtTime(clamp(freq, 20, 2e4), now, 0.02);
     }
     _resetDeckDsp(deck, gainValue = 0) {
+      deck.manualEqOverride = false;
       this._setDeckGain(deck, gainValue);
+      this._setDeckTrimDb(deck, 0);
       this._setDeckLowDb(deck, 0);
+      this._setDeckMidDb(deck, 0);
+      this._setDeckHighDb(deck, 0);
       this._setDeckFilter(deck, "none", 20, 0.7);
     }
     _prepareDeck(deck, track, index, seekSec = 0) {
       if (!track || !track.path) return Promise.resolve(false);
       const rate = track.tempo_ratio && track.tempo_ratio > 0 ? track.tempo_ratio : 1;
+      deck.baseRate = rate;
       if (deck.loadedPath === track.path && deck.audio.readyState >= 1) {
         deck.loadedIndex = index;
         deck.audio.playbackRate = rate;
         setPreservesPitch(deck.audio, true);
+        this._setDeckTrimDb(deck, track.gain_trim_db || 0);
         try {
           const dur = Number.isFinite(deck.audio.duration) ? deck.audio.duration : track.duration_sec;
-          deck.audio.currentTime = Math.max(0, Math.min(seekSec, Math.max(0, dur - 0.5)));
+          deck.audio.currentTime = clamp(seekSec, 0, Math.max(0, dur - 0.5));
         } catch (_) {
         }
         return Promise.resolve(true);
@@ -29743,6 +30011,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       deck.audio.src = buildStreamUrl(track.path);
       deck.audio.playbackRate = rate;
       setPreservesPitch(deck.audio, true);
+      this._setDeckTrimDb(deck, track.gain_trim_db || 0);
       deck.readyPromise = new Promise((resolve) => {
         let done = false;
         const finish = (ok) => {
@@ -29758,7 +30027,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
             deck.audio.playbackRate = rate;
             setPreservesPitch(deck.audio, true);
             const dur = Number.isFinite(deck.audio.duration) ? deck.audio.duration : track.duration_sec;
-            deck.audio.currentTime = Math.max(0, Math.min(seekSec, Math.max(0, dur - 0.5)));
+            deck.audio.currentTime = clamp(seekSec, 0, Math.max(0, dur - 0.5));
           } catch (_) {
           }
           finish(true);
@@ -29771,18 +30040,20 @@ Respuesta: ${qa.a}`).join("\n\n"),
       });
       return deck.readyPromise;
     }
-    loadSession(tracks) {
+    loadSession(tracks, genre = null) {
       this.stop();
       this.tracks = Array.isArray(tracks) ? tracks : [];
+      if (genre) this.genre = genre;
       this.currentIndex = 0;
       this.activeDeckId = "A";
       this.lastError = null;
+      this.activeActionLabel = this.tracks.length ? "SESI\xD3N LISTA PARA PINCHAR" : "SIN SESI\xD3N";
       this._emit();
     }
     async play(startIndex = 0) {
       if (!this.tracks.length) return;
       await this._resumeContext();
-      const idx = Math.max(0, Math.min(this.tracks.length - 1, startIndex));
+      const idx = clamp(startIndex, 0, this.tracks.length - 1);
       this._stopDecksOnly();
       this.currentIndex = idx;
       this.activeDeckId = "A";
@@ -29802,6 +30073,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         await deckA.audio.play();
         this.isPlaying = true;
         this.isPaused = false;
+        this.activeActionLabel = `EN CABINA \xB7 ${track.cue_in_label || "ENTRADA BEAT 1"}`;
         this._preloadNext(idx + 1, "B");
         this._startTicker();
       } catch (err) {
@@ -29816,6 +30088,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this.decks.B.audio.pause();
       this.isPlaying = false;
       this.isPaused = true;
+      this.activeActionLabel = "SESI\xD3N EN PAUSA";
       this._stopTicker();
       this._emit();
     }
@@ -29836,6 +30109,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
         this.isPlaying = true;
         this.isPaused = false;
+        this.activeActionLabel = "SESI\xD3N EN VIVO";
         this._startTicker();
       } catch (err) {
         this.lastError = `Error reanudando sesi\xF3n: ${(err == null ? void 0 : err.message) || err}`;
@@ -29849,11 +30123,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
         try {
           d.audio.pause();
           d.audio.currentTime = 0;
+          d.audio.playbackRate = d.baseRate || 1;
         } catch (_) {
         }
         this._resetDeckDsp(d, 0);
       }
       this.transitionState = null;
+      this.phaseErrorMs = 0;
+      this.isPhaseLocked = false;
     }
     stop() {
       this._stopDecksOnly();
@@ -29861,6 +30138,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this.decks.B.loadedIndex = -1;
       this.isPlaying = false;
       this.isPaused = false;
+      this.activeActionLabel = "SESI\xD3N DETENIDA";
       this._emit();
     }
     destroy() {
@@ -29885,10 +30163,23 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const outTrack = this.tracks[this.currentIndex];
       const outDeck = this.decks[this.activeDeckId];
       const nowTime = outDeck.audio.currentTime || 0;
-      const dur = Math.max(1, outTrack.transition_duration_sec || 4);
+      const dur = Math.max(4, outTrack.transition_duration_sec || 12);
       await this._beginTransition(nowTime, nowTime + dur, true, dur);
     }
-    async _beginTransition(startAudioTime, endAudioTime, isManual = false, manualDurationSec = 4) {
+    _computeAlignedEntrySec(outTrack, outAudioTime, inTrack) {
+      const outBeats = getBeatMetrics(outTrack, outAudioTime);
+      const inDownbeat = Number(inTrack.first_downbeat_sec) || 0;
+      const inEffBpm = Number(inTrack.genre_bpm || inTrack.synced_bpm || 128) || 128;
+      const inBeatSec = Number(inTrack.source_beat_sec) > 0 ? Number(inTrack.source_beat_sec) : 60 / inEffBpm;
+      const inBeatsPerBar = Math.max(1, Number(inTrack.beats_per_bar) || 4);
+      const inBarSec = inBeatSec * inBeatsPerBar;
+      const baseCue = Number(inTrack.cue_in_sec) || 0;
+      const barsFromDownbeat = Math.max(0, Math.round((baseCue - inDownbeat) / inBarSec));
+      const outPhaseInBar = (outBeats.totalBeats % outBeats.beatsPerBar + outBeats.beatsPerBar) % outBeats.beatsPerBar;
+      const aligned = inDownbeat + barsFromDownbeat * inBarSec + outPhaseInBar / outBeats.beatsPerBar * inBarSec;
+      return clamp(aligned, 0, Math.max(0, (inTrack.duration_sec || 60) - inBarSec));
+    }
+    async _beginTransition(startAudioTime, endAudioTime, isManual = false, manualDurationSec = 12) {
       if (this.transitionState) return;
       const nextIdx = this.currentIndex + 1;
       if (nextIdx >= this.tracks.length) return;
@@ -29906,29 +30197,61 @@ Respuesta: ${qa.a}`).join("\n\n"),
         manualStartWallMs: isManual ? performance.now() : null,
         durationWallSec: manualDurationSec,
         swapped: false,
-        starting: true
+        starting: true,
+        phaseHardSynced: false,
+        startedAtMs: performance.now()
       };
-      await this._prepareDeck(inDeck, inTrack, nextIdx, inTrack.cue_in_sec || 0);
+      const alignedCueIn = this._computeAlignedEntrySec(outTrack, outDeck.audio.currentTime || startAudioTime, inTrack);
+      await this._prepareDeck(inDeck, inTrack, nextIdx, alignedCueIn);
       if (!this.transitionState || !this.isPlaying) return;
-      const hasSwap = outTrack.eq_low_swap_sec != null;
-      this._setDeckLowDb(inDeck, hasSwap ? -20 : 0);
-      this._setDeckFilter(inDeck, "none", 20, 0.7);
-      this._setDeckGain(inDeck, 0.01);
-      if (outTrack.filter_type === "highpass") {
-        this._setDeckFilter(outDeck, "highpass", 24, 0.75);
-      } else if (outTrack.filter_type === "lowpass") {
-        this._setDeckFilter(outDeck, "lowpass", 18e3, 0.75);
-      } else if (outTrack.filter_type === "bandpass") {
-        this._setDeckFilter(outDeck, "bandpass", 30, 1.1);
+      inDeck.manualEqOverride = false;
+      outDeck.manualEqOverride = false;
+      const freshEntry = this._computeAlignedEntrySec(outTrack, outDeck.audio.currentTime || startAudioTime, inTrack);
+      try {
+        inDeck.audio.currentTime = freshEntry;
+      } catch (_) {
       }
+      this._setDeckLowDb(inDeck, -24);
+      this._setDeckMidDb(inDeck, -6);
+      this._setDeckHighDb(inDeck, 2);
+      this._setDeckFilter(inDeck, "none", 20, 0.75);
+      this._setDeckGain(inDeck, 0.05);
+      this.activeActionLabel = "SINCRONIZANDO FASE Y ENTRANDO EN BEAT";
       try {
         await inDeck.audio.play();
         if (this.transitionState) {
           this.transitionState.starting = false;
+          this.transitionState.startedAtMs = performance.now();
         }
       } catch (err) {
         this.lastError = `Error lanzando mezcla entrante: ${(err == null ? void 0 : err.message) || err}`;
         this._completeTransition();
+      }
+    }
+    _runBeatPhaseLock(outDeck, inDeck, outTrack, inTrack, ts) {
+      if (!outDeck || !inDeck || !outTrack || !inTrack || inDeck.audio.paused) return;
+      const outM = getBeatMetrics(outTrack, outDeck.audio.currentTime || 0);
+      const inM = getBeatMetrics(inTrack, inDeck.audio.currentTime || 0);
+      const diffBeats = wrapPhaseDelta(outM.beatFrac - inM.beatFrac);
+      const syncedBpm = Number(inTrack.synced_bpm || outTrack.synced_bpm || 128);
+      const errorMs = diffBeats * (6e4 / syncedBpm);
+      this.phaseErrorMs = Math.round(errorMs);
+      this.isPhaseLocked = Math.abs(errorMs) <= 12;
+      const elapsedSinceStart = performance.now() - (ts.startedAtMs || 0);
+      if (!ts.phaseHardSynced && elapsedSinceStart >= 70 && elapsedSinceStart <= 400 && Math.abs(errorMs) > 30) {
+        ts.phaseHardSynced = true;
+        try {
+          inDeck.audio.currentTime = Math.max(0, (inDeck.audio.currentTime || 0) + diffBeats * inM.srcBeatSec);
+        } catch (_) {
+        }
+        return;
+      }
+      const baseRate = inDeck.baseRate || 1;
+      if (Math.abs(errorMs) > 6) {
+        const nudge = clamp(diffBeats * 0.24, -0.025, 0.025);
+        inDeck.audio.playbackRate = baseRate * (1 + nudge);
+      } else if (Math.abs(inDeck.audio.playbackRate - baseRate) > 2e-4) {
+        inDeck.audio.playbackRate = baseRate;
       }
     }
     _completeTransition() {
@@ -29941,14 +30264,22 @@ Respuesta: ${qa.a}`).join("\n\n"),
       } catch (_) {
       }
       this._resetDeckDsp(outDeck, 0);
-      this._setDeckLowDb(inDeck, 0);
-      this._setDeckFilter(inDeck, "none", 20, 0.7);
+      if (!inDeck.manualEqOverride) {
+        this._setDeckLowDb(inDeck, 0);
+        this._setDeckMidDb(inDeck, 0);
+        this._setDeckHighDb(inDeck, 0);
+        this._setDeckFilter(inDeck, "none", 20, 0.7);
+      }
+      inDeck.audio.playbackRate = inDeck.baseRate || 1;
       this._setDeckGain(inDeck, 1);
       this.activeDeckId = ts.inDeckId;
       const landedIdx = this.tracks.findIndex((t) => t.path === inDeck.loadedPath);
       this.currentIndex = landedIdx >= 0 ? landedIdx : Math.min(this.tracks.length - 1, this.currentIndex + 1);
       inDeck.loadedIndex = this.currentIndex;
       this.transitionState = null;
+      this.phaseErrorMs = 0;
+      this.isPhaseLocked = false;
+      this.activeActionLabel = "MEZCLA COMPLETADA \xB7 EN GROOVE";
       this._preloadNext(this.currentIndex + 1, ts.outDeckId);
       this._emit();
     }
@@ -30017,6 +30348,40 @@ Respuesta: ${qa.a}`).join("\n\n"),
         this.tickerId = null;
       }
     }
+    _applyGrooveSculpting(activeDeck, track, curTime, hasNext) {
+      if (!this.autoEqEnabled || activeDeck.manualEqOverride) return;
+      const isAcoustic = this.genre === "pop_rock" || this.genre === "musica_espanola" || this.genre === "flamenco";
+      const transStart = track.transition_start_sec || track.cue_out_sec;
+      const distToMix = transStart - curTime;
+      const barSec = (track.beat_duration_sec || 0.5) * (track.beats_per_bar || 4);
+      const teaseWindow = barSec * 4;
+      if (hasNext && distToMix > 0 && distToMix <= teaseWindow) {
+        const t = clamp(1 - distToMix / teaseWindow, 0, 1);
+        this._setDeckLowDb(activeDeck, isAcoustic ? 0 : lerp(1, 0, t));
+        this._setDeckMidDb(activeDeck, lerp(0, 0.8, t));
+        this._setDeckHighDb(activeDeck, lerp(0.5, 1.5, t));
+        this._setDeckFilter(activeDeck, isAcoustic ? "none" : "highpass", isAcoustic ? 20 : lerp(24, 95, t), 0.75);
+        this.activeActionLabel = "BUILD-UP PRE-MEZCLA (4 COMPASES \xB7 AIRE EN TREBLE)";
+        return;
+      }
+      const m = getBeatMetrics(track, curTime);
+      const phrasePhase = Math.floor((m.barNumber - 1) / 8) % 2;
+      if (!isAcoustic) {
+        const subBoost = phrasePhase === 0 ? 1.2 : 0.6;
+        const airBoost = phrasePhase === 1 ? 1 : 0.4;
+        this._setDeckLowDb(activeDeck, subBoost);
+        this._setDeckMidDb(activeDeck, 0);
+        this._setDeckHighDb(activeDeck, airBoost);
+        this._setDeckFilter(activeDeck, "none", 20, 0.7);
+        this.activeActionLabel = phrasePhase === 0 ? `GROOVE \xB7 SUB-GRAVES +${subBoost.toFixed(1)}dB (COMP\xC1S ${m.barNumber})` : `GROOVE \xB7 BRILLO TREBLE +${airBoost.toFixed(1)}dB (COMP\xC1S ${m.barNumber})`;
+      } else {
+        this._setDeckLowDb(activeDeck, 0);
+        this._setDeckMidDb(activeDeck, 0.4);
+        this._setDeckHighDb(activeDeck, 0.5);
+        this._setDeckFilter(activeDeck, "none", 20, 0.7);
+        this.activeActionLabel = `GROOVE ORG\xC1NICO \xB7 COMP\xC1S ${m.barNumber}`;
+      }
+    }
     _tick() {
       if (!this.isPlaying || !this.tracks.length) return;
       const track = this.tracks[this.currentIndex];
@@ -30030,11 +30395,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
         } else if (!hasNext && (curTime >= track.cue_out_sec || activeDeck.audio.ended)) {
           this.stop();
           return;
+        } else {
+          this._applyGrooveSculpting(activeDeck, track, curTime, hasNext);
         }
       } else {
         const ts = this.transitionState;
         const outDeck = this.decks[ts.outDeckId];
         const inDeck = this.decks[ts.inDeckId];
+        const inTrack = this.tracks[inDeck.loadedIndex] || this.tracks[this.currentIndex + 1];
         const outTime = outDeck.audio.currentTime || 0;
         let progress = 0;
         if (ts.manualStartWallMs != null) {
@@ -30049,22 +30417,29 @@ Respuesta: ${qa.a}`).join("\n\n"),
           this._completeTransition();
           return;
         }
-        const p = Math.max(0, Math.min(1, progress));
-        const { outGain, inGain } = computeCrossfadeGains(track.crossfade_curve, p);
-        this._setDeckGain(outDeck, outGain);
-        this._setDeckGain(inDeck, inGain);
-        if (track.filter_type === "highpass") {
-          this._setDeckFilter(outDeck, "highpass", 20 * Math.pow(70, p), 0.75);
-        } else if (track.filter_type === "lowpass") {
-          this._setDeckFilter(outDeck, "lowpass", 2e4 * Math.pow(0.018, p), 0.75);
-        } else if (track.filter_type === "bandpass") {
-          this._setDeckFilter(outDeck, "bandpass", 20 * Math.pow(90, p), 1.1);
+        if (!ts.starting) {
+          this._runBeatPhaseLock(outDeck, inDeck, track, inTrack, ts);
         }
-        const swapDue = track.eq_low_swap_sec != null && (ts.manualStartWallMs != null ? p >= 0.5 : outTime >= track.eq_low_swap_sec);
-        if (!ts.swapped && swapDue) {
-          ts.swapped = true;
-          this._setDeckLowDb(outDeck, -22);
-          this._setDeckLowDb(inDeck, 0);
+        const p = clamp(progress, 0, 1);
+        const hasLowSwap = track.eq_low_swap_sec != null;
+        const mix = computeTransitionMixState(this.genre, track.filter_type, track.crossfade_curve, hasLowSwap, p);
+        this._setDeckGain(outDeck, mix.outGain);
+        this._setDeckGain(inDeck, mix.inGain);
+        ts.swapped = mix.swapped;
+        if (this.autoEqEnabled) {
+          if (!outDeck.manualEqOverride) {
+            this._setDeckLowDb(outDeck, mix.outLow);
+            this._setDeckMidDb(outDeck, mix.outMid);
+            this._setDeckHighDb(outDeck, mix.outHigh);
+            this._setDeckFilter(outDeck, mix.outFilterType, mix.outFilterFreq, 0.85);
+          }
+          if (!inDeck.manualEqOverride) {
+            this._setDeckLowDb(inDeck, mix.inLow);
+            this._setDeckMidDb(inDeck, mix.inMid);
+            this._setDeckHighDb(inDeck, mix.inHigh);
+            this._setDeckFilter(inDeck, "none", 20, 0.75);
+          }
+          this.activeActionLabel = mix.actionLabel;
         }
       }
       this._emit();
@@ -30075,7 +30450,6 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const nextTrack = this.tracks[this.currentIndex + 1] || null;
       const activeDeck = this.decks[this.activeDeckId];
       const standbyId = this.activeDeckId === "A" ? "B" : "A";
-      const standbyDeck = this.decks[standbyId];
       const activeTime = ((_a = activeDeck == null ? void 0 : activeDeck.audio) == null ? void 0 : _a.currentTime) || 0;
       let phase = "IDLE";
       let countdownSec = null;
@@ -30107,6 +30481,28 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const deckBSpinning = Boolean(
         this.isPlaying && (this.activeDeckId === "B" || this.transitionState && (this.transitionState.outDeckId === "B" || this.transitionState.inDeckId === "B"))
       );
+      const serializeDeck = (id, track, isSpinning) => {
+        const d = this.decks[id];
+        const cur = d.audio.currentTime || 0;
+        const m = getBeatMetrics(track, cur);
+        return {
+          track,
+          currentTime: cur,
+          duration: Number.isFinite(d.audio.duration) ? d.audio.duration : (track == null ? void 0 : track.duration_sec) || 0,
+          gain: d.gainValue,
+          trimDb: d.trimDb,
+          lowDb: d.lowGainDb,
+          midDb: d.midGainDb,
+          highDb: d.highGainDb,
+          filterType: d.filterType,
+          filterFreq: d.filterFreq,
+          manualEqOverride: d.manualEqOverride,
+          barNumber: m.barNumber,
+          beatInBar: m.beatInBar,
+          isActive: this.activeDeckId === id,
+          isSpinning
+        };
+      };
       return {
         isPlaying: this.isPlaying,
         isPaused: this.isPaused,
@@ -30121,28 +30517,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
         countdownSec,
         crossfader,
         masterVolume: this.masterVolume,
+        autoEqEnabled: this.autoEqEnabled,
         isTransitioning: Boolean(this.transitionState),
         eqSwapped: Boolean((_b = this.transitionState) == null ? void 0 : _b.swapped),
+        phaseErrorMs: this.phaseErrorMs,
+        isPhaseLocked: this.isPhaseLocked,
+        activeActionLabel: this.activeActionLabel,
         lastError: this.lastError,
         decks: {
-          A: {
-            track: deckATrack,
-            currentTime: this.decks.A.audio.currentTime || 0,
-            duration: Number.isFinite(this.decks.A.audio.duration) ? this.decks.A.audio.duration : (deckATrack == null ? void 0 : deckATrack.duration_sec) || 0,
-            gain: this.decks.A.gainValue,
-            lowDb: this.decks.A.lowGainDb,
-            isActive: this.activeDeckId === "A",
-            isSpinning: deckASpinning
-          },
-          B: {
-            track: deckBTrack,
-            currentTime: this.decks.B.audio.currentTime || 0,
-            duration: Number.isFinite(this.decks.B.audio.duration) ? this.decks.B.audio.duration : (deckBTrack == null ? void 0 : deckBTrack.duration_sec) || 0,
-            gain: this.decks.B.gainValue,
-            lowDb: this.decks.B.lowGainDb,
-            isActive: this.activeDeckId === "B",
-            isSpinning: deckBSpinning
-          }
+          A: serializeDeck("A", deckATrack, deckASpinning),
+          B: serializeDeck("B", deckBTrack, deckBSpinning)
         }
       };
     }
@@ -30301,6 +30685,48 @@ Respuesta: ${qa.a}`).join("\n\n"),
     if (diff === 2 && letA === letB) return 0.72;
     return Math.round(Math.max(0.2, 0.55 - diff * 0.08) * 100) / 100;
   }
+  var MIX_MODE_OPTIONS = [
+    { value: "club", label: "Club Pro", detail: "2\u20133m \xB7 Cues estructurales" },
+    { value: "quick", label: "Quick Mix", detail: "1\u20131.5m \xB7 Drop & Corte r\xE1pido" },
+    { value: "extended", label: "Extended", detail: "Completa \xB7 Intro/Outro cl\xE1sico" }
+  ];
+  var clampVal = (v, min, max) => Math.max(min, Math.min(max, v));
+  function encodeFilterSlider(filterType, filterFreq) {
+    if (!filterType || filterType === "none") return 0;
+    const freq = Number(filterFreq);
+    if (!Number.isFinite(freq)) return 0;
+    if (filterType === "highpass") {
+      if (freq <= 25) return 0;
+      const pct = Math.log(Math.max(22, freq) / 22) / Math.log(2400 / 22) * 100;
+      return Math.round(clampVal(pct, 1, 100));
+    }
+    if (filterType === "lowpass") {
+      if (freq >= 17500) return 0;
+      const pct = Math.log(18e3 / clampVal(freq, 200, 18e3)) / Math.log(18e3 / 220) * 100;
+      return -Math.round(clampVal(pct, 1, 100));
+    }
+    return 0;
+  }
+  function decodeFilterSlider(sliderVal) {
+    const n = Number(sliderVal) || 0;
+    if (Math.abs(n) <= 4) return { type: "none", freq: 2e4 };
+    if (n > 0) {
+      return {
+        type: "highpass",
+        freq: Math.round(22 * Math.pow(2400 / 22, clampVal(n, 1, 100) / 100))
+      };
+    }
+    return {
+      type: "lowpass",
+      freq: Math.round(18e3 / Math.pow(18e3 / 220, clampVal(Math.abs(n), 1, 100) / 100))
+    };
+  }
+  function formatFilterBadge(filterType, filterFreq) {
+    if (!filterType || filterType === "none") return "BYPASS";
+    const f = Math.round(Number(filterFreq) || 0);
+    const label = f >= 1e3 ? `${(f / 1e3).toFixed(1)}kHz` : `${f}Hz`;
+    return filterType === "highpass" ? `HPF ${label}` : `LPF ${label}`;
+  }
   function recomputeOrderedTracks(list, lockedUntilIndex) {
     const round3 = (n) => Math.round(n * 1e3) / 1e3;
     return list.map((track, idx) => {
@@ -30313,14 +30739,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
           harmonic_to_next: harmonic
         };
       }
-      const cueIn = idx === 0 ? 0 : round3(Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15));
+      const cueIn = idx === 0 ? track.cue_in_sec > 0 && track.cue_in_sec < (track.duration_sec || 0) * 0.4 ? track.cue_in_sec : 0 : round3(
+        track.cue_in_sec > 0 ? track.cue_in_sec : Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15)
+      );
       const barSec = (track.beat_duration_sec || 0.5) * 4;
       const cueOut = Math.max(cueIn + barSec, track.cue_out_sec || track.duration_sec || 0);
       const transStart = Math.max(cueIn + barSec, Math.min(cueOut, track.transition_start_sec || cueOut));
       return {
         ...track,
         position: idx + 1,
-        cue_in_sec: cueIn,
+        cue_in_sec: round3(cueIn),
         cue_out_sec: round3(cueOut),
         transition_start_sec: round3(transStart),
         harmonic_to_next: harmonic
@@ -30551,8 +30979,75 @@ Respuesta: ${qa.a}`).join("\n\n"),
           className: `h-full transition-all duration-75 ${isActive ? "bg-cyan-400" : "bg-zinc-500"}`,
           style: { width: `${pct}%` }
         }
-      ), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-emerald-400", style: { left: `${cueInPct}%` }, title: `Cue In: ${formatTimeSec(track.cue_in_sec)}` }), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-amber-400", style: { left: `${transStartPct}%` }, title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}` })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Cue ", formatTimeSec(track.cue_in_sec), " \xB7 Mix ", formatTimeSec(track.transition_start_sec), track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? ` \xB7 Pitch ${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%` : ""), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200" }, formatTimeSec(currentTime), " / ", formatTimeSec(track.cue_out_sec || duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista...")
+      ), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-emerald-400", style: { left: `${cueInPct}%` }, title: `Cue In: ${formatTimeSec(track.cue_in_sec)}` }), /* @__PURE__ */ React.createElement("div", { className: "absolute inset-y-0 w-0.5 bg-amber-400", style: { left: `${transStartPct}%` }, title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}` })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate" }, "Cue ", formatTimeSec(track.cue_in_sec), track.cue_in_label ? ` (${track.cue_in_label})` : "", " \xB7 ", "Mix ", formatTimeSec(track.transition_start_sec), track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? ` \xB7 Pitch ${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%` : ""), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 shrink-0" }, `C.${(deckState == null ? void 0 : deckState.barNumber) || 1}.${(deckState == null ? void 0 : deckState.beatInBar) || 1} \xB7 `, formatTimeSec(currentTime), " / ", formatTimeSec(track.cue_out_sec || duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista...")
     );
+  };
+  var EQ_BANDS = [
+    { key: "high", label: "TREBLE", accent: "text-cyan-300", bar: "from-cyan-500 to-sky-300" },
+    { key: "mid", label: "MEDIOS", accent: "text-amber-300", bar: "from-amber-500 to-yellow-300" },
+    { key: "low", label: "GRAVES", accent: "text-rose-300", bar: "from-rose-500 to-orange-400" }
+  ];
+  var MixerChannelStrip = ({ deckId, deckState, engineRef }) => {
+    const isActive = Boolean(deckState == null ? void 0 : deckState.isActive);
+    const manualOverride = Boolean(deckState == null ? void 0 : deckState.manualEqOverride);
+    const filterSlider = encodeFilterSlider(deckState == null ? void 0 : deckState.filterType, deckState == null ? void 0 : deckState.filterFreq);
+    const filterBadge = formatFilterBadge(deckState == null ? void 0 : deckState.filterType, deckState == null ? void 0 : deckState.filterFreq);
+    const trimDb = Number((deckState == null ? void 0 : deckState.trimDb) || 0);
+    return /* @__PURE__ */ React.createElement("div", { className: `rounded-xl border p-3 flex flex-col gap-2.5 transition-colors ${isActive ? "bg-[#090d14] border-cyan-500/40" : "bg-[#08080c] border-white/10"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded font-mono text-[10px] font-bold tracking-wider ${isActive ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/50" : "bg-zinc-900 text-zinc-400 border border-zinc-800"}` }, "MIXER ", deckId), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-zinc-400 truncate" }, "C.", (deckState == null ? void 0 : deckState.barNumber) || 1, ".", (deckState == null ? void 0 : deckState.beatInBar) || 1, " \xB7 Trim ", trimDb >= 0 ? `+${trimDb.toFixed(1)}` : trimDb.toFixed(1), "dB")), manualOverride ? /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => {
+          var _a;
+          return (_a = engineRef.current) == null ? void 0 : _a.resetDeckManualOverride(deckId);
+        },
+        className: "px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500 hover:text-black border border-amber-400/50 text-[10px] font-mono font-bold text-amber-300 transition-colors",
+        title: "Devolver el control de EQ y Filtro a AutoDJ"
+      },
+      "MANUAL \xB7 Volver a Auto"
+    ) : /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-emerald-400/90" }, "AUTO DSP")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-2" }, EQ_BANDS.map(({ key, label, accent, bar }) => {
+      var _a;
+      const dbVal = Number((_a = deckState == null ? void 0 : deckState[`${key}Db`]) != null ? _a : 0);
+      const pct = clampVal((dbVal + 26) / 32 * 100, 2, 100);
+      return /* @__PURE__ */ React.createElement("div", { key, className: "rounded-lg bg-[#0d0d12] border border-white/5 px-2.5 py-2 flex flex-col gap-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 font-semibold" }, label), /* @__PURE__ */ React.createElement("span", { className: `font-bold ${dbVal <= -10 ? "text-zinc-500" : accent}` }, dbVal > 0 ? `+${dbVal.toFixed(1)}` : dbVal.toFixed(1), "dB")), /* @__PURE__ */ React.createElement("div", { className: "h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden border border-zinc-800" }, /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: `h-full rounded-full bg-gradient-to-r ${bar} transition-all duration-75`,
+          style: { width: `${pct}%` }
+        }
+      )), /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "range",
+          "aria-label": `${deckId} ${label} EQ`,
+          min: -26,
+          max: 6,
+          step: 0.5,
+          value: dbVal,
+          onChange: (e) => {
+            var _a2;
+            return (_a2 = engineRef.current) == null ? void 0 : _a2.setDeckEq(deckId, key, parseFloat(e.target.value));
+          },
+          className: "w-full h-1 accent-cyan-400 cursor-pointer"
+        }
+      ));
+    })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-[#0d0d12] border border-white/5 font-mono text-[10px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 shrink-0" }, "FILTRO"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "LPF"), /* @__PURE__ */ React.createElement(
+      "input",
+      {
+        type: "range",
+        "aria-label": `${deckId} Color Filter`,
+        min: -100,
+        max: 100,
+        step: 1,
+        value: filterSlider,
+        onChange: (e) => {
+          var _a;
+          const { type, freq } = decodeFilterSlider(e.target.value);
+          (_a = engineRef.current) == null ? void 0 : _a.setDeckFilterManual(deckId, type, freq);
+        },
+        className: "flex-1 h-1 accent-violet-400 cursor-pointer"
+      }
+    ), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "HPF"), /* @__PURE__ */ React.createElement("span", { className: `min-w-[68px] text-right font-bold ${(deckState == null ? void 0 : deckState.filterType) && deckState.filterType !== "none" ? "text-violet-300" : "text-zinc-500"}` }, filterBadge)));
   };
   var AutoDJWorkspace = ({
     customLibraries = [],
@@ -30589,6 +31084,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const [fsLoading, setFsLoading] = useState32(false);
     const [genres, setGenres] = useState32([]);
     const [selectedGenre, setSelectedGenre] = useState32("techno");
+    const [mixMode, setMixMode] = useState32("club");
     const [targetCount, setTargetCount] = useState32(25);
     const [masterBpmOverride, setMasterBpmOverride] = useState32("");
     const [reorderHarmonic, setReorderHarmonic] = useState32(true);
@@ -30820,6 +31316,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             genre: selectedGenre,
+            mix_mode: mixMode,
             records: recordsToSubmit,
             target_track_count: count,
             master_bpm_override: bpmOverride,
@@ -30834,7 +31331,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
         setSessionPlan(body.data);
         if (engineRef.current) {
-          engineRef.current.loadSession(body.data.tracks || []);
+          engineRef.current.loadSession(body.data.tracks || [], body.data.genre || selectedGenre);
         }
       } catch (err) {
         setPlanError((err == null ? void 0 : err.message) || "Error al generar el plan AutoDJ.");
@@ -30891,7 +31388,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       return "bg-zinc-900 text-zinc-400 border-white/10";
     };
     const renderDecksSection = () => {
-      var _a2, _b, _c, _d;
+      var _a2, _b, _c, _d, _e, _f, _g, _h, _i;
       if (!sessionPlan) return null;
       return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-4" }, (sessionPlan.shortfall_reason || sessionPlan.warnings && sessionPlan.warnings.length > 0) && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-amber-950/35 border border-amber-500/40 px-4 py-2.5 flex flex-col gap-1 text-xs text-amber-200" }, sessionPlan.shortfall_reason && /* @__PURE__ */ React.createElement("div", null, "\u2022 ", sessionPlan.shortfall_reason), (sessionPlan.warnings || []).map((w, idx) => /* @__PURE__ */ React.createElement("div", { key: idx }, "\u2022 ", w))), /* @__PURE__ */ React.createElement("section", { className: "rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-4 shadow-xl" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, /* @__PURE__ */ React.createElement(
         "button",
@@ -30936,13 +31433,26 @@ Respuesta: ${qa.a}`).join("\n\n"),
           },
           className: "w-24"
         }
-      )))), (deckSnapshot == null ? void 0 : deckSnapshot.lastError) && /* @__PURE__ */ React.createElement("div", { className: "rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200" }, deckSnapshot.lastError), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement(DeckCard, { deckId: "A", deckState: (_b = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _b.A, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying }), /* @__PURE__ */ React.createElement(DeckCard, { deckId: "B", deckState: (_c = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _c.B, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "DECK A"), /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 h-2 rounded-full bg-zinc-800" }, /* @__PURE__ */ React.createElement(
+      )))), (deckSnapshot == null ? void 0 : deckSnapshot.lastError) && /* @__PURE__ */ React.createElement("div", { className: "rounded-lg bg-rose-950/60 border border-rose-500/40 px-3 py-2 text-xs text-rose-200" }, deckSnapshot.lastError), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-3.5" }, /* @__PURE__ */ React.createElement(DeckCard, { deckId: "A", deckState: (_b = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _b.A, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying }), /* @__PURE__ */ React.createElement(DeckCard, { deckId: "B", deckState: (_c = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _c.B, isPlaying: deckSnapshot == null ? void 0 : deckSnapshot.isPlaying })), /* @__PURE__ */ React.createElement("div", { className: "rounded-2xl bg-[#07070b] border border-white/10 p-3.5 flex flex-col gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/10" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-bold ${(deckSnapshot == null ? void 0 : deckSnapshot.isPhaseLocked) ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300" : "bg-zinc-900 border-zinc-700 text-zinc-400"}` }, /* @__PURE__ */ React.createElement(ShellIcons.Crosshair, { size: 12 }), /* @__PURE__ */ React.createElement("span", null, (deckSnapshot == null ? void 0 : deckSnapshot.isPhaseLocked) ? `SYNC LOCKED (${Math.round((deckSnapshot == null ? void 0 : deckSnapshot.phaseErrorMs) || 0)}ms)` : `FASE BEAT 1 (${Math.round((deckSnapshot == null ? void 0 : deckSnapshot.phaseErrorMs) || 0)}ms)`)), /* @__PURE__ */ React.createElement("span", { className: "px-2.5 py-1 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-200 font-semibold" }, (deckSnapshot == null ? void 0 : deckSnapshot.activeActionLabel) || "LISTO EN CABINA")), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
+            var _a3, _b2;
+            return (_b2 = engineRef.current) == null ? void 0 : _b2.setAutoEqEnabled(!((_a3 = deckSnapshot == null ? void 0 : deckSnapshot.autoEqEnabled) != null ? _a3 : true));
+          },
+          "aria-pressed": (_d = deckSnapshot == null ? void 0 : deckSnapshot.autoEqEnabled) != null ? _d : true,
+          className: `px-3 py-1 rounded-lg border font-mono text-[11px] font-semibold flex items-center gap-1.5 transition-colors ${((_e = deckSnapshot == null ? void 0 : deckSnapshot.autoEqEnabled) != null ? _e : true) ? "bg-violet-500/20 border-violet-400/60 text-violet-200" : "bg-zinc-900 border-white/15 text-zinc-400"}`
+        },
+        /* @__PURE__ */ React.createElement(ShellIcons.Sliders, { size: 12 }),
+        /* @__PURE__ */ React.createElement("span", null, ((_f = deckSnapshot == null ? void 0 : deckSnapshot.autoEqEnabled) != null ? _f : true) ? "Auto-EQ DJ: ON" : "Auto-EQ DJ: OFF")
+      )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 lg:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement(MixerChannelStrip, { deckId: "A", deckState: (_g = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _g.A, engineRef }), /* @__PURE__ */ React.createElement(MixerChannelStrip, { deckId: "B", deckState: (_h = deckSnapshot == null ? void 0 : deckSnapshot.decks) == null ? void 0 : _h.B, engineRef })), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 px-3 py-2 rounded-xl bg-[#09090b] border border-white/10 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "DECK A"), /* @__PURE__ */ React.createElement("div", { className: "relative flex-1 h-2 rounded-full bg-zinc-800" }, /* @__PURE__ */ React.createElement(
         "div",
         {
           className: "absolute top-1/2 -translate-y-1/2 -translate-x-1/2 h-4 w-4 rounded-full bg-cyan-400 border-2 border-black shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-all duration-75",
-          style: { left: `${Math.round(((_d = deckSnapshot == null ? void 0 : deckSnapshot.crossfader) != null ? _d : 0) * 100)}%` }
+          style: { left: `${Math.round(((_i = deckSnapshot == null ? void 0 : deckSnapshot.crossfader) != null ? _i : 0) * 100)}%` }
         }
-      )), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "DECK B"))));
+      )), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "DECK B")))));
     };
     const renderSetupSection = () => /* @__PURE__ */ React.createElement("section", { className: "flex flex-col gap-3" }, sessionPlan && /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between px-4 py-2.5 rounded-xl bg-[#101014] border border-djzinc-800" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 text-xs font-mono text-zinc-300" }, /* @__PURE__ */ React.createElement(ShellIcons.Sliders, { size: 14, className: "text-cyan-400" }), /* @__PURE__ */ React.createElement("span", null, "Origen y g\xE9nero (", recordsToSubmit.length, " pistas \xB7 ", (activeGenreMeta == null ? void 0 : activeGenreMeta.label) || selectedGenre, ")")), /* @__PURE__ */ React.createElement(
       "button",
@@ -31149,7 +31659,20 @@ Respuesta: ${qa.a}`).join("\n\n"),
         /* @__PURE__ */ React.createElement("div", { className: `text-xs font-semibold truncate ${active ? "text-cyan-300" : "text-white"}` }, g.label),
         /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 mt-0.5" }, g.bpm_min, "\u2013", g.bpm_max, " BPM \xB7 ", g.phrase_bars, "c")
       );
-    })), activeGenreMeta && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-[#09090b] border border-white/10 p-3 flex flex-col gap-2 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300" }, "Default ", activeGenreMeta.default_bpm, " BPM"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Frase ", activeGenreMeta.phrase_bars, "c \xB7 Mezcla ", activeGenreMeta.transition_bars, "c"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Filtro ", activeGenreMeta.filter_type, " \xB7 ", activeGenreMeta.crossfade_curve), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded border ${activeGenreMeta.low_cut_swap ? "bg-emerald-950/60 border-emerald-500/30 text-emerald-300" : "bg-zinc-900 border-white/10 text-zinc-400"}` }, activeGenreMeta.low_cut_swap ? "Low-Cut Swap" : "Cruce Org\xE1nico")), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-300 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-white" }, "EQ:"), " ", activeGenreMeta.eq_strategy), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-400 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-zinc-200" }, "Transici\xF3n:"), " ", activeGenreMeta.transition_style)), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1" }, /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "M\xE1x. pistas (2\u2013100)"), /* @__PURE__ */ React.createElement(
+    })), activeGenreMeta && /* @__PURE__ */ React.createElement("div", { className: "rounded-xl bg-[#09090b] border border-white/10 p-3 flex flex-col gap-2 text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-500/30 text-cyan-300" }, "Default ", activeGenreMeta.default_bpm, " BPM"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Frase ", activeGenreMeta.phrase_bars, "c \xB7 Mezcla ", activeGenreMeta.transition_bars, "c"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-zinc-900 border border-white/10 text-zinc-300" }, "Filtro ", activeGenreMeta.filter_type, " \xB7 ", activeGenreMeta.crossfade_curve), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded border ${activeGenreMeta.low_cut_swap ? "bg-emerald-950/60 border-emerald-500/30 text-emerald-300" : "bg-zinc-900 border-white/10 text-zinc-400"}` }, activeGenreMeta.low_cut_swap ? "Low-Cut Swap" : "Cruce Org\xE1nico")), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-300 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-white" }, "EQ:"), " ", activeGenreMeta.eq_strategy), /* @__PURE__ */ React.createElement("div", { className: "text-zinc-400 leading-relaxed" }, /* @__PURE__ */ React.createElement("strong", { className: "text-zinc-200" }, "Transici\xF3n:"), " ", activeGenreMeta.transition_style)), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col gap-1.5 pt-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "Modo de Sesi\xF3n (Fraseo y Cues)"), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-2" }, MIX_MODE_OPTIONS.map((opt) => {
+      const active = mixMode === opt.value;
+      return /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          key: opt.value,
+          type: "button",
+          onClick: () => setMixMode(opt.value),
+          className: `px-2.5 py-2 rounded-xl border text-left transition-all ${active ? "bg-cyan-500/15 border-cyan-400/70 text-cyan-200" : "bg-[#09090b] border-white/10 text-zinc-400 hover:border-white/25 hover:text-zinc-200"}`
+        },
+        /* @__PURE__ */ React.createElement("div", { className: "text-xs font-bold leading-tight" }, opt.label),
+        /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-mono text-zinc-400 leading-tight mt-0.5" }, opt.detail)
+      );
+    }))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1" }, /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "M\xE1x. pistas (2\u2013100)"), /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "number",
@@ -31304,7 +31827,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(DanceBar, { value: t.danceability, compact: true })),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(IntensityBar, { value: t.intensity })),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(PositivityBar, { value: t.valence })),
-          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center text-[10.5px]" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300" }, formatTimeSec(t.cue_in_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, formatTimeSec(t.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, formatTimeSec(t.cue_out_sec))), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center text-[10.5px]" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300" }, formatTimeSec(t.cue_in_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, formatTimeSec(t.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, formatTimeSec(t.cue_out_sec))), (t.cue_in_label || t.cue_out_label) && /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-cyan-300/90 max-w-[180px] truncate" }, t.cue_in_label || "Inicio", " \u2192 ", t.cue_out_label || "Salida"), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3 text-right whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5" }, isLive && canMove && idx > lockedUntilIndex + 1 && /* @__PURE__ */ React.createElement(
             "button",
             {

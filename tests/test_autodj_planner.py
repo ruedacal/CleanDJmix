@@ -344,6 +344,39 @@ def test_normalize_record_extracts_and_cleans_genre_tags():
     assert t2.energy == 72 and t2.danceability is None and t2.intensity == 72 and t2.valence == 45
 
 
+def test_club_and_quick_mix_modes_use_structural_cues_and_downbeat():
+    rec = {
+        "path": "/m/club.flac",
+        "title": "Club Weapon",
+        "bpm": "134.00",
+        "duration": "6:00",
+        "first_downbeat_ms": 120.0,
+        "lufs": -7.5,
+        "cues": [
+            {"id": 1, "short_name": "Kick / Intro", "pos_ms": 120},
+            {"id": 2, "short_name": "Hi-Hats In", "pos_ms": 28776},
+            {"id": 5, "short_name": "Drop 1", "pos_ms": 114746},
+            {"id": 6, "short_name": "Mid Break", "pos_ms": 143402},
+            {"id": 7, "short_name": "Drop 2", "pos_ms": 186387},
+        ],
+    }
+    track1 = normalize_record(rec)
+    track2 = normalize_record({**rec, "path": "/m/club2.flac", "title": "Next Weapon"})
+    assert track1 is not None and track2 is not None
+    assert track1.first_downbeat_sec == 0.12
+    assert len(track1.hot_cues) == 5
+
+    club = build_session_cues([track1, track2], TECHNO, master_bpm_override=134.0, mix_mode="club")
+    assert club.cues[0].cue_in_sec == 0.12
+    assert club.cues[0].cue_out_sec == pytest.approx(186.387, abs=0.01)
+    assert club.cues[0].gain_trim_db == -1.5
+    assert club.cues[1].cue_in_sec == pytest.approx(28.776, abs=0.01)
+    assert club.cues[1].cue_in_label == "Hi-Hats In"
+
+    quick = build_session_cues([track1, track2], TECHNO, master_bpm_override=134.0, mix_mode="quick")
+    assert quick.cues[0].cue_out_sec <= club.cues[0].cue_out_sec
+
+
 def test_filter_tracks_by_genre_matches_precisely_without_cross_bleed():
     tracks = [
         SessionTrack(path="/m/1.flac", name="T1", duration_sec=240.0, genre="Techno"),

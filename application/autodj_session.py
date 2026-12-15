@@ -30,7 +30,12 @@ def create_session(request: SessionRequest) -> SessionResponse:
 
     selected = select_tracks(pool, profile, request.target_track_count)
     ordered = sequence_tracks(selected, profile) if request.reorder_harmonic else selected
-    plan = build_session_cues(ordered, profile, request.master_bpm_override)
+    plan = build_session_cues(
+        ordered,
+        profile,
+        request.master_bpm_override,
+        mix_mode=request.mix_mode,
+    )
 
     warnings: list[str] = []
     if skipped > 0:
@@ -51,6 +56,7 @@ def create_session(request: SessionRequest) -> SessionResponse:
     return SessionResponse(
         genre=request.genre,
         genre_label=GENRE_LABELS[request.genre],
+        mix_mode=request.mix_mode,
         master_bpm=plan.master_bpm,
         master_bpm_is_default=plan.master_bpm_is_default,
         total_est_sec=plan.total_est_sec,
