@@ -104,17 +104,35 @@ export const BatchAuditorModal = ({ isOpen, onClose, onRunBatch, onSaveConfig })
                     >
                         Cancelar
                     </button>
-                    <button 
-                        type="button" 
-                        onClick={() => {
-                            if (onSaveConfig) onSaveConfig(opts);
-                            onClose();
-                        }} 
-                        className="px-6 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-djcyan-400 to-djcyan-500 hover:from-djcyan-300 hover:to-djcyan-400 text-black cursor-pointer shadow-lg shadow-djcyan-500/20 active:scale-95 transition-all flex items-center gap-2"
-                    >
-                        <Icons.Check size={14} className="inline-block align-[-2px]" />
-                        <span>Guardar Ajustes ({activeCount} activas)</span>
-                    </button>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                        {onSaveConfig && (
+                            <button 
+                                type="button" 
+                                onClick={() => {
+                                    onSaveConfig(opts);
+                                    onClose();
+                                }} 
+                                className="px-4 py-2 rounded-xl text-xs font-semibold text-djcyan-300 hover:text-white bg-djzinc-800 border border-djcyan-700/50 cursor-pointer transition-colors"
+                            >
+                                Solo Guardar Ajustes
+                            </button>
+                        )}
+                        <button 
+                            type="button" 
+                            onClick={() => {
+                                if (onRunBatch) {
+                                    onRunBatch(opts);
+                                } else if (onSaveConfig) {
+                                    onSaveConfig(opts);
+                                    onClose();
+                                }
+                            }} 
+                            className="px-6 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-djcyan-400 to-djcyan-500 hover:from-djcyan-300 hover:to-djcyan-400 text-black cursor-pointer shadow-lg shadow-djcyan-500/20 active:scale-95 transition-all flex items-center gap-2"
+                        >
+                            <Icons.Play size={14} className="inline-block align-[-2px]" />
+                            <span>{onRunBatch ? `Guardar y Analizar (${activeCount} activas)` : `Guardar Ajustes (${activeCount} activas)`}</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

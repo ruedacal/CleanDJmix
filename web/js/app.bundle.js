@@ -8086,19 +8086,34 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         className: "px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white bg-djzinc-800 border border-djzinc-700 cursor-pointer transition-colors"
       },
       "Cancelar"
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, onSaveConfig && /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: () => {
+          onSaveConfig(opts);
+          onClose();
+        },
+        className: "px-4 py-2 rounded-xl text-xs font-semibold text-djcyan-300 hover:text-white bg-djzinc-800 border border-djcyan-700/50 cursor-pointer transition-colors"
+      },
+      "Solo Guardar Ajustes"
     ), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
         onClick: () => {
-          if (onSaveConfig) onSaveConfig(opts);
-          onClose();
+          if (onRunBatch) {
+            onRunBatch(opts);
+          } else if (onSaveConfig) {
+            onSaveConfig(opts);
+            onClose();
+          }
         },
         className: "px-6 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-djcyan-400 to-djcyan-500 hover:from-djcyan-300 hover:to-djcyan-400 text-black cursor-pointer shadow-lg shadow-djcyan-500/20 active:scale-95 transition-all flex items-center gap-2"
       },
-      /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "inline-block align-[-2px]" }),
-      /* @__PURE__ */ React.createElement("span", null, "Guardar Ajustes (", activeCount, " activas)")
-    ))));
+      /* @__PURE__ */ React.createElement(Icons.Play, { size: 14, className: "inline-block align-[-2px]" }),
+      /* @__PURE__ */ React.createElement("span", null, onRunBatch ? `Guardar y Analizar (${activeCount} activas)` : `Guardar Ajustes (${activeCount} activas)`)
+    )))));
   };
 
   // web/js/modals/DuplicateComparisonModal.jsx
@@ -12581,32 +12596,36 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         alert("No hay pistas auditadas para configurar para Serato.");
         return;
       }
-      setIsInjecting(true);
-      setBatchProgress(15);
-      setBatchStatusMsg("Inyectando configuraci\xF3n y metadatos nativos para Serato DJ Pro en los archivos...");
-      try {
-        if (true) {
-          const res = await apiClient.rpc("inyectar_lote_metadatos", tracks);
-          setBatchProgress(100);
-          if (res && res.status === "ok") {
-            const total = res.total_inyectadas || tracks.length;
-            setBatchStatusMsg(`\u2713 ${total} pistas configuradas con metadatos oficiales de Serato DJ Pro`);
-            setSaveFeedback(`\u2713 Metadatos Serato inyectados en los archivos de audio`);
-            setTimeout(() => setSaveFeedback(""), 4500);
-          } else {
-            alert((res == null ? void 0 : res.msg) || "Error al inyectar metadatos para Serato.");
-          }
+      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v3).length;
+      if (unauditedCount > 0) {
+        const runNow = window.confirm(
+          `Hay ${unauditedCount} de ${tracks.length} pistas sin auditor\xEDa ac\xFAstica BPM / BeatGrid v3.
+
+Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGrid antiguos que ya ven\xEDan en el archivo.
+
+\xBFEjecutar "Analizar + Guardar Serato" ahora sobre el lote?`
+        );
+        if (runNow) {
+          const auditAndSeratoOpts = {
+            ...batchConfigOpts || {},
+            beatgrid: true,
+            bpmKey: true,
+            tacticalComments: true
+          };
+          setBatchConfigOpts(auditAndSeratoOpts);
+          setBatchConfigured(true);
+          await handleEjecutarAuditoriaLote(auditAndSeratoOpts);
         }
-      } catch (e) {
-        console.error("Error al inyectar metadatos Serato:", e);
-        alert("Error al procesar pistas para Serato DJ Pro.");
-      } finally {
-        setTimeout(() => {
-          setIsInjecting(false);
-          setBatchProgress(0);
-          setBatchStatusMsg("");
-        }, 800);
+        return;
       }
+      await handleGuardarTodoEnFicheros(tracks, {
+        bpm: true,
+        key: true,
+        cues: true,
+        comment: true,
+        genre_mood: true,
+        cover: true
+      });
     };
     const handleExportarSeratoCrates = handleExportarSerato;
     const handleExportarTraktor = async () => {

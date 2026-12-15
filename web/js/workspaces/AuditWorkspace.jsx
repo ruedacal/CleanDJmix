@@ -2108,32 +2108,34 @@ export const AuditWorkspace = ({
             alert("No hay pistas auditadas para configurar para Serato.");
             return;
         }
-        setIsInjecting(true);
-        setBatchProgress(15);
-        setBatchStatusMsg("Inyectando configuración y metadatos nativos para Serato DJ Pro en los archivos...");
-        try {
-            if (true) {
-                const res = await apiClient.rpc('inyectar_lote_metadatos', tracks);
-                setBatchProgress(100);
-                if (res && res.status === 'ok') {
-                    const total = res.total_inyectadas || tracks.length;
-                    setBatchStatusMsg(`✓ ${total} pistas configuradas con metadatos oficiales de Serato DJ Pro`);
-                    setSaveFeedback(`✓ Metadatos Serato inyectados en los archivos de audio`);
-                    setTimeout(() => setSaveFeedback(''), 4500);
-                } else {
-                    alert(res?.msg || "Error al inyectar metadatos para Serato.");
-                }
+        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v3).length;
+        if (unauditedCount > 0) {
+            const runNow = window.confirm(
+                `Hay ${unauditedCount} de ${tracks.length} pistas sin auditoría acústica BPM / BeatGrid v3.\n\n` +
+                `Si exportas sin analizar primero, Serato bloqueará (BPMLOCK) los BPM y BeatGrid antiguos que ya venían en el archivo.\n\n` +
+                `¿Ejecutar "Analizar + Guardar Serato" ahora sobre el lote?`
+            );
+            if (runNow) {
+                const auditAndSeratoOpts = {
+                    ...(batchConfigOpts || {}),
+                    beatgrid: true,
+                    bpmKey: true,
+                    tacticalComments: true
+                };
+                setBatchConfigOpts(auditAndSeratoOpts);
+                setBatchConfigured(true);
+                await handleEjecutarAuditoriaLote(auditAndSeratoOpts);
             }
-        } catch (e) {
-            console.error("Error al inyectar metadatos Serato:", e);
-            alert("Error al procesar pistas para Serato DJ Pro.");
-        } finally {
-            setTimeout(() => {
-                setIsInjecting(false);
-                setBatchProgress(0);
-                setBatchStatusMsg('');
-            }, 800);
+            return;
         }
+        await handleGuardarTodoEnFicheros(tracks, {
+            bpm: true,
+            key: true,
+            cues: true,
+            comment: true,
+            genre_mood: true,
+            cover: true
+        });
     };
     const handleExportarSeratoCrates = handleExportarSerato;
 
