@@ -2918,12 +2918,26 @@ return folderPath'''
         import collections
         grupos_dict = collections.defaultdict(list)
 
+        unknown_artists = {"", "desconocido", "unknown", "unknown artist", "various", "various artists", "va", "artist", "none", "null", "--"}
+
         for trk in tracks:
-            art_raw = trk.get("artist") or trk.get("a") or ""
-            tit_raw = trk.get("title") or trk.get("t") or ""
+            art_raw = str(trk.get("artist") or trk.get("a") or "").strip()
+            tit_raw = str(trk.get("title") or trk.get("t") or "").strip()
             path_val = trk.get("path") or trk.get("f") or trk.get("filename") or ""
 
-            # Si faltan metadatos, extraer del nombre de archivo
+            if art_raw.lower() in unknown_artists:
+                art_raw = ""
+
+            # Si el título trae incrustado "Artista - Título", separarlo cuando falta artista o repite prefijo
+            if " - " in tit_raw:
+                t_art, t_tit = tit_raw.split(" - ", 1)
+                if not art_raw:
+                    art_raw = t_art.strip()
+                    tit_raw = t_tit.strip()
+                elif self._normalizar_artista_deduplicacion(t_art) == self._normalizar_artista_deduplicacion(art_raw):
+                    tit_raw = t_tit.strip()
+
+            # Si faltan metadatos reales, extraer del nombre de archivo
             if not art_raw or not tit_raw:
                 f_art, f_tit = self._extraer_artista_titulo_de_ruta(path_val)
                 if not art_raw:
@@ -2980,38 +2994,11 @@ return folderPath'''
 
                 # Detección inteligente de versión DJ (Extended vs Radio vs Dub vs Remix vs Acapella)
                 search_v = f"{t.get('title', '')} {t.get('t', '')} {t.get('filename', '')} {t.get('f', '')} {path}"
-                            # Clasificación Acústica de Género y Subgénero (GenreClassifierDSP MIR)
-            try:
-                bpm_float = float(bpm_val) if bpm_val and str(bpm_val) != "--" else 0.0
-                cls_data = GenreClassifierDSP.classify_track(full_path, known_bpm=bpm_float)
-                track_genre = cls_data.get("genre", "Desconocido")
-                track_subgenre = cls_data.get("subgenre", "Desconocido")
-                track_mood = cls_data.get("mood", "")
-                track_crate = cls_data.get("crate_path", "")
-                track_confidence = cls_data.get("confidence", 0.0)
-                track_sig = cls_data.get("signature", {})
-                user_label = self.db_cache.get_genre_label(full_path)
-                if user_label and user_label["source"] == "user":
-                    track_genre, track_subgenre = user_label["genre"], user_label["subgenre"]
-                    track_confidence = 100.0
-                elif track_genre == "Desconocido":
-                    neighbour = self.db_cache.predict_genre_by_neighbors(track_sig)
-                    if neighbour:
-                        track_genre, track_subgenre = neighbour["genre"], neighbour["subgenre"]
-                        track_confidence = 80.0
-            except Exception as e_cls:
-                track_genre = "Desconocido"
-                track_subgenre = "Desconocido"
-                track_mood = ""
-                track_crate = ""
-                track_confidence = 0.0
-                track_sig = {}
-
-            v_type = TagSanitizerService.extraer_tipo_version(search_v)
-            v_key = TagSanitizerService.extraer_clave_version(search_v)
-            t_copy["version_type"] = v_type
-            t_copy["version_key"] = v_key
-            trks_evaluados.append(t_copy)
+                v_type = TagSanitizerService.extraer_tipo_version(search_v)
+                v_key = TagSanitizerService.extraer_clave_version(search_v)
+                t_copy["version_type"] = v_type
+                t_copy["version_key"] = v_key
+                trks_evaluados.append(t_copy)
 
             # Clasificación y marcado de duplicados (agrupando por clave de versión exacta para proteger remixes distintos)
             por_version = collections.defaultdict(list)

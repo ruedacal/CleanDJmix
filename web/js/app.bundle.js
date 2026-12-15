@@ -12504,6 +12504,9 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
             setBatchProgress(100);
             setSaveFeedback(`\u2713 An\xE1lisis completado con \xE9xito (${res.tracks.length} pistas)`);
             setTimeout(() => setSaveFeedback(""), 4e3);
+            if (opts.detectDuplicates && (res.duplicates || 0) > 0) {
+              setDuplicateModalOpen(true);
+            }
             if (typeof registrarEnBitacora === "function") {
               registrarEnBitacora({
                 action: "Auditor\xEDa en Lote & DSP",
@@ -15326,7 +15329,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           setMetrics((prev) => ({
             ...prev,
             total: Math.max(0, prev.total - deletedPaths.length),
-            duplicates: 0
+            duplicates: Math.max(0, (prev.duplicates || 0) - deletedPaths.length)
           }));
         }
       }

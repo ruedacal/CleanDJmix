@@ -2032,6 +2032,9 @@ export const AuditWorkspace = ({
                     setBatchProgress(100);
                     setSaveFeedback(`✓ Análisis completado con éxito (${res.tracks.length} pistas)`);
                     setTimeout(() => setSaveFeedback(''), 4000);
+                    if (opts.detectDuplicates && (res.duplicates || 0) > 0) {
+                        setDuplicateModalOpen(true);
+                    }
                     if (typeof registrarEnBitacora === 'function') {
                         registrarEnBitacora({
                             action: "Auditoría en Lote & DSP",
@@ -6054,7 +6057,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     setMetrics(prev => ({
                         ...prev,
                         total: Math.max(0, prev.total - deletedPaths.length),
-                        duplicates: 0
+                        duplicates: Math.max(0, (prev.duplicates || 0) - deletedPaths.length)
                     }));
                 }} 
             />
