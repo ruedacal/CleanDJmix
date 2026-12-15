@@ -2788,6 +2788,25 @@ return folderPath'''
         return s
 
     @staticmethod
+    def _extraer_tokens_artista_deduplicacion(artist: str) -> frozenset:
+        """Extrae tokens normalizados de artistas individuales (soporta '/', ',', 'feat', prefijo DJ)."""
+        import re
+        if not artist:
+            return frozenset()
+        s = str(artist).lower().strip()
+        s = re.sub(r'[\(\[\{].*?[\)\]\}]', '', s)
+        parts = re.split(r'\s*(?:,|/|&|\+|;|\b(?:feat|ft|featuring|pres|presents|vs|and|x)\b\.?)\s*', s)
+        tokens = set()
+        for part in parts:
+            cleaned = re.sub(r'[^a-z0-9]', '', part)
+            if not cleaned:
+                continue
+            if cleaned.startswith("dj") and len(cleaned) >= 6:
+                cleaned = cleaned[2:]
+            tokens.add(cleaned)
+        return frozenset(tokens)
+
+    @staticmethod
     def _extraer_artista_titulo_de_ruta(filepath: str) -> tuple:
         """Extrae de forma robusta artista y título a partir del nombre de archivo."""
         import os, re
@@ -2919,6 +2938,10 @@ return folderPath'''
         grupos_dict = collections.defaultdict(list)
 
         unknown_artists = {"", "desconocido", "unknown", "unknown artist", "various", "various artists", "va", "artist", "none", "null", "--"}
+        generic_titles = {"intro", "outro", "bonus", "mixed", "vocal", "original", "desconocido", "untitled", "track"}
+
+        clave_info = {}
+        tit_to_claves = collections.defaultdict(list)
 
         for trk in tracks:
             art_raw = str(trk.get("artist") or trk.get("a") or "").strip()
@@ -2945,7 +2968,8 @@ return folderPath'''
                 if not tit_raw:
                     tit_raw = f_tit
 
-            art_norm = self._normalizar_artista_deduplicacion(art_raw)
+            art_tokens = self._extraer_tokens_artista_deduplicacion(art_raw)
+            art_norm = "".join(sorted(art_tokens)) if art_tokens else self._normalizar_artista_deduplicacion(art_raw)
             tit_base = TagSanitizerService.extraer_titulo_base(tit_raw)
             tit_norm = self._normalizar_para_deduplicacion(tit_base if tit_base else tit_raw)
 
@@ -2961,6 +2985,27 @@ return folderPath'''
                 clave = f"file__{fname_norm}" if fname_norm else f"track_{trk.get('id', id(trk))}"
 
             grupos_dict[clave].append(trk)
+            if clave not in clave_info and art_tokens and tit_norm and len(tit_norm) >= 4 and tit_norm not in generic_titles:
+                clave_info[clave] = art_tokens
+                tit_to_claves[tit_norm].append(clave)
+
+        # Unir claves del mismo título nuclear cuando un artista es subconjunto/colaboración del otro (p. ej. "Marco Bailey" vs "Marco Bailey / Tom Hades")
+        for tit_norm, claves in tit_to_claves.items():
+            if len(claves) < 2:
+                continue
+            claves_ord = sorted(claves, key=lambda c: (len(clave_info[c]), c))
+            merged = {}
+            for c_sub in claves_ord:
+                if c_sub in merged:
+                    continue
+                t_sub = clave_info[c_sub]
+                for c_sup in reversed(claves_ord):
+                    if c_sup == c_sub or c_sup in merged or c_sup not in grupos_dict:
+                        continue
+                    t_sup = clave_info[c_sup]
+                    if t_sub <= t_sup:
+                        grupos_dict[c_sub].extend(grupos_dict.pop(c_sup))
+                        merged[c_sup] = c_sub
 
         grupos_resultado = []
         total_duplicados_inferiores = 0

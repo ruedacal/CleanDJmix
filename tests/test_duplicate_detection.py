@@ -76,3 +76,84 @@ def test_detectar_duplicados_con_artista_desconocido_y_titulo_compuesto():
     assert len(inferiors) == 1
     assert inferiors[0]["format"] == "MP3"
     assert inferiors[0]["delete_selected"] is True
+
+
+def test_detectar_duplicados_colaboraciones_y_prefijo_dj():
+    """Agrupa colaboraciones ('Marco Bailey / Tom Hades' vs 'Marco Bailey') y prefijos 'DJ ' sin mezclar artistas distintos."""
+    audit = AuditService()
+    tracks = [
+        {
+            "id": 1,
+            "path": "/music/Marco Bailey - Bogota.flac",
+            "f": "Marco Bailey - Bogota.flac",
+            "artist": "Marco Bailey",
+            "title": "Bogota",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 1411,
+            "cutoff_khz": 22.0,
+            "filesize": 42237530,
+        },
+        {
+            "id": 2,
+            "path": "/music/Marco Bailey - Tom Hades - Bogota.flac",
+            "f": "Marco Bailey - Tom Hades - Bogota.flac",
+            "artist": "Marco Bailey / Tom Hades",
+            "title": "Bogota",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 1411,
+            "cutoff_khz": 22.0,
+            "filesize": 42265575,
+        },
+        {
+            "id": 3,
+            "path": "/music/DJ Marco Bailey - Scorpia (Original Remastered Mix).flac",
+            "f": "DJ Marco Bailey - Scorpia (Original Remastered Mix).flac",
+            "artist": "DJ Marco Bailey",
+            "title": "Scorpia (Original Remastered Mix)",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 1411,
+            "cutoff_khz": 22.0,
+        },
+        {
+            "id": 4,
+            "path": "/music/Marco Bailey - Scorpia.flac",
+            "f": "Marco Bailey - Scorpia.flac",
+            "artist": "Marco Bailey",
+            "title": "Scorpia",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 1411,
+            "cutoff_khz": 22.0,
+        },
+        {
+            "id": 5,
+            "path": "/music/Amelie Lens - Higher.flac",
+            "f": "Amelie Lens - Higher.flac",
+            "artist": "Amelie Lens",
+            "title": "Higher",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 1411,
+            "cutoff_khz": 22.0,
+        },
+        {
+            "id": 6,
+            "path": "/music/Charlotte de Witte - Higher.flac",
+            "f": "Charlotte de Witte - Higher.flac",
+            "artist": "Charlotte de Witte",
+            "title": "Higher",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 1411,
+            "cutoff_khz": 22.0,
+        },
+    ]
+    res = audit.detectar_duplicados_biblioteca(tracks, proteger_versiones_hermanas=True)
+    claves = {g["clave"]: g for g in res["grupos"]}
+    assert res["total_grupos"] == 2
+    assert any("bogota" in k and len(g["tracks"]) == 2 and g["duplicados_a_eliminar"] == 1 for k, g in claves.items())
+    assert any("scorpia" in k and len(g["tracks"]) == 2 for k, g in claves.items())
+    assert not any("higher" in k for k in claves)
