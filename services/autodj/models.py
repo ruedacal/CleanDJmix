@@ -17,6 +17,9 @@ class TrackCueMarker(BaseModel):
     id: int = Field(..., ge=1)
     name: str = Field(..., min_length=1, max_length=120)
     pos_sec: float = Field(..., ge=0.0, le=36000.0)
+    color: str | None = Field(default=None, max_length=20)
+    bar: int | None = Field(default=None, ge=1)
+    role: str | None = Field(default=None, max_length=24)
 
 
 class SessionTrack(BaseModel):

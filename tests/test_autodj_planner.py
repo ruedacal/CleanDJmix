@@ -394,3 +394,42 @@ def test_filter_tracks_by_genre_matches_precisely_without_cross_bleed():
     assert [t.path for t in house_only] == ["/m/4.flac"]
     assert [t.path for t in tech_house_only] == ["/m/2.flac"]
     assert [t.path for t in custom_only] == ["/m/3.flac", "/m/4.flac"]
+
+
+def test_hot_cues_preserve_colors_bars_and_roles_or_synthesize_all_8():
+    raw_rec = {
+        "path": "/m/with_cues.flac",
+        "title": "Con Cues",
+        "bpm": "134.0",
+        "duration": "6:00",
+        "first_downbeat_ms": 150,
+        "cues": [
+            {"id": 1, "bar": 1, "short_name": "Intro", "pos_ms": 150, "color": "#ef4444"},
+            {"id": 2, "bar": 17, "short_name": "Hi-Hats", "pos_ms": 28807, "color": "#f97316"},
+            {"id": 5, "bar": 89, "short_name": "Drop 1", "pos_ms": 157761, "color": "#06b6d4"},
+            {"id": 8, "bar": 161, "short_name": "Outro", "pos_ms": 286716},
+        ],
+    }
+    t_with = normalize_record(raw_rec)
+    t_without = normalize_record({
+        "path": "/m/no_cues.flac",
+        "title": "Sin Cues",
+        "bpm": "134.0",
+        "duration": "6:30",
+        "first_downbeat_ms": 200,
+    })
+    assert t_with is not None and t_without is not None
+    assert len(t_with.hot_cues) == 4
+    assert t_with.hot_cues[0].color == "#ef4444"
+    assert t_with.hot_cues[0].bar == 1
+    assert t_with.hot_cues[3].color == "#ec4899"
+    assert t_without.hot_cues == []
+
+    plan = build_session_cues([t_with, t_without], TECHNO, master_bpm_override=134.0, mix_mode="club")
+    first, second = plan.cues
+    assert first.hot_cues[0].role == "cue_in"
+    assert any(c.role == "cue_out" for c in first.hot_cues)
+    assert len(second.hot_cues) == 8
+    assert [c.id for c in second.hot_cues] == [1, 2, 3, 4, 5, 6, 7, 8]
+    assert all(c.color and c.color.startswith("#") for c in second.hot_cues)
+    assert any(c.role == "cue_in" for c in second.hot_cues)

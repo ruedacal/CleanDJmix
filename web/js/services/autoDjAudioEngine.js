@@ -399,6 +399,32 @@ export class AutoDjAudioEngine {
         this._emit();
     }
 
+    async seekDeckSec(deckId, sec, cueLabel = null) {
+        const deck = this.decks[deckId];
+        if (!deck) return;
+        const isSessionLive = this.isPlaying || this.isPaused;
+        const targetIdx = deck.loadedIndex >= 0
+            ? deck.loadedIndex
+            : (!isSessionLive ? (deckId === 'A' ? 0 : 1) : -1);
+        const track = targetIdx >= 0 ? this.tracks[targetIdx] : null;
+        if (!track || !track.path) return;
+        const dur = Number.isFinite(deck.audio.duration) && deck.audio.duration > 0
+            ? deck.audio.duration
+            : (track.duration_sec || 60);
+        const clamped = clamp(Number(sec) || 0, 0, Math.max(0, dur - 0.25));
+        await this._prepareDeck(deck, track, targetIdx, clamped);
+        try {
+            deck.audio.currentTime = clamped;
+        } catch (_) {}
+        if (this.isPlaying && this.activeDeckId === deckId && deck.audio.paused) {
+            await deck.audio.play().catch(() => {});
+        }
+        if (cueLabel) {
+            this.activeActionLabel = `DECK ${deckId} · ${cueLabel}`;
+        }
+        this._emit();
+    }
+
     _setDeckGain(deck, value) {
         const clamped = clamp(value, 0, 1);
         deck.gainValue = clamped;

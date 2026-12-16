@@ -26,8 +26,20 @@ from services.autodj.profiles import (
 
 _UNKNOWN_TOKENS = frozenset({"", "--"})
 _DURATION_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _UNTITLED = "Sin título"
 _DURATION_MAX_SEC = 36000.0
+
+_HOT_CUE_PALETTE: dict[int, tuple[str, str]] = {
+    1: ("Primer Golpe (Intro)", "#ef4444"),
+    2: ("Hi-Hats / Percusión", "#f97316"),
+    3: ("Bassline / Groove", "#eab308"),
+    4: ("Break 1 (Parón)", "#22c55e"),
+    5: ("Drop 1 (Clímax)", "#06b6d4"),
+    6: ("Break 2 (Re-Build)", "#3b82f6"),
+    7: ("Drop 2 (Segundo Clímax)", "#a855f7"),
+    8: ("Inicio Outro (Mix Out)", "#ec4899"),
+}
 
 
 @dataclass(frozen=True)
@@ -255,18 +267,29 @@ def build_session_cues(
         )
 
         if mix_mode == "extended":
-            cue_in = round(anchor, 3) if index == 0 else round(min(anchor + phrase_sec, duration * 0.15), 3)
-            usable = max(duration - cue_in, transition_sec * 2.0)
-            phrases = max(2, int(usable // phrase_sec))
-            cue_out = round(min(duration, cue_in + phrases * phrase_sec), 3)
+            cue1_extended = _pick_extended_intro_cue(track, anchor, src_bar_sec, duration) if index == 0 else None
+            cue2_extended = _pick_extended_entry_cue(track, anchor, phrase_sec, duration) if index > 0 else None
+            if cue1_extended is not None:
+                cue_in, cue_in_label = cue1_extended
+            elif cue2_extended is not None:
+                cue_in, cue_in_label = cue2_extended
+            else:
+                cue_in = round(anchor, 3) if index == 0 else round(min(anchor + phrase_sec, duration * 0.15), 3)
+                cue_in_label = "Kick / Intro" if index == 0 else "Intro / Groove"
+            cue8_extended = _pick_extended_outro_cue(track, cue_in, transition_sec, duration)
+            if cue8_extended is not None:
+                cue_out, cue_out_label = cue8_extended
+            else:
+                usable = max(duration - cue_in, transition_sec * 2.0)
+                phrases = max(2, int(usable // phrase_sec))
+                cue_out = round(min(duration, cue_in + phrases * phrase_sec), 3)
+                cue_out_label = "Outro Mix"
             transition_start = round(
                 min(cue_out, max(cue_in + bar_sec, cue_out - transition_sec)), 3
             )
-            cue_in_label = "Kick / Intro" if index == 0 else "Intro / Groove"
-            cue_out_label = "Outro Mix"
         else:
             cue_in, cue_in_label = _pick_structural_cue_in(
-                track, index, anchor, src_phrase_sec, duration
+                track, index, anchor, src_phrase_sec, src_bar_sec, duration
             )
             cue_out, cue_out_label = _pick_structural_cue_out(
                 track, cue_in, anchor, src_phrase_sec, src_trans_sec, src_bar_sec, duration, mix_mode
@@ -282,12 +305,27 @@ def build_session_cues(
             else None
         )
 
+        resolved_hot_cues = (
+            list(track.hot_cues)
+            if track.hot_cues
+            else _synthesize_structural_hot_cues(duration, anchor, src_bar_sec, src_phrase_sec)
+        )
+        annotated_hot_cues = _annotate_hot_cue_roles(
+            resolved_hot_cues,
+            cue_in=cue_in,
+            transition_start=transition_start,
+            cue_out=cue_out,
+            tolerance_sec=max(1.2, src_beat_sec * 2.0),
+        )
+
         following = tracks[index + 1] if index < last_index else None
         harmonic = _harmonic_pair(track, following)
 
+        payload = track.model_dump()
+        payload["hot_cues"] = annotated_hot_cues
         cues.append(
             TrackCuePlan(
-                **track.model_dump(),
+                **payload,
                 position=index + 1,
                 genre_bpm=source_bpm,
                 synced_bpm=master_bpm,
@@ -423,19 +461,181 @@ def _extract_hot_cues(raw_cues: Any, duration_sec: float) -> list[TrackCueMarker
         if cue_id < 1:
             continue
         pos_ms = item.get("pos_ms")
-        if pos_ms is None:
-            continue
+        pos_sec_raw = item.get("pos_sec")
         try:
-            pos_sec = float(pos_ms) / 1000.0
+            if pos_ms is not None:
+                pos_sec = float(pos_ms) / 1000.0
+            elif pos_sec_raw is not None:
+                pos_sec = float(pos_sec_raw)
+            else:
+                continue
         except (TypeError, ValueError):
             continue
         if not math.isfinite(pos_sec) or pos_sec < 0.0 or pos_sec >= duration_sec:
             continue
-        name = _text(item.get("short_name") or item.get("name"), 120) or f"Cue {cue_id}"
-        markers.append(TrackCueMarker(id=cue_id, name=name, pos_sec=round(pos_sec, 3)))
+        default_name, default_color = _HOT_CUE_PALETTE.get(cue_id, (f"Cue {cue_id}", "#06b6d4"))
+        name = _text(item.get("short_name") or item.get("name"), 120) or default_name
+        raw_color = _text(item.get("color"), 20)
+        color = raw_color if (raw_color and _HEX_COLOR_RE.match(raw_color)) else default_color
+        raw_bar = item.get("bar")
+        bar: int | None = None
+        if raw_bar is not None and not isinstance(raw_bar, bool):
+            try:
+                b_int = int(raw_bar)
+                if b_int >= 1:
+                    bar = b_int
+            except (TypeError, ValueError):
+                pass
+        markers.append(
+            TrackCueMarker(
+                id=cue_id,
+                name=name,
+                pos_sec=round(pos_sec, 3),
+                color=color,
+                bar=bar,
+            )
+        )
         if len(markers) >= 16:
             break
+    markers.sort(key=lambda m: (m.pos_sec, m.id))
     return markers
+
+
+def _synthesize_structural_hot_cues(
+    duration_sec: float,
+    anchor: float,
+    src_bar_sec: float,
+    src_phrase_sec: float,
+) -> list[TrackCueMarker]:
+    if duration_sec <= 0.5 or src_bar_sec <= 0.1:
+        return []
+    usable = max(0.5, duration_sec - anchor)
+    total_bars = max(8, int(usable / src_bar_sec))
+    plan_bars: list[tuple[int, int]] = [(1, 0)]
+
+    p2_bar = 16 if total_bars >= 48 else 8
+    plan_bars.append((2, p2_bar))
+
+    p3_bar = 32 if total_bars >= 96 else (24 if total_bars >= 64 else 16)
+    if p3_bar - plan_bars[-1][1] >= 8 and p3_bar <= total_bars - 8:
+        plan_bars.append((3, p3_bar))
+
+    p4_bar = 64 if total_bars >= 144 else (48 if total_bars >= 96 else (32 if total_bars >= 64 else 24))
+    if p4_bar - plan_bars[-1][1] >= 8 and p4_bar <= total_bars - 8:
+        plan_bars.append((4, p4_bar))
+
+    p5_bar = 96 if total_bars >= 160 else (80 if total_bars >= 144 else (64 if total_bars >= 96 else (48 if total_bars >= 64 else 32)))
+    if p5_bar - plan_bars[-1][1] >= 8 and p5_bar <= total_bars - 8:
+        plan_bars.append((5, p5_bar))
+
+    p6_bar = 128 if total_bars >= 176 else (112 if total_bars >= 144 else (96 if total_bars >= 128 else None))
+    if p6_bar is not None and (p6_bar - plan_bars[-1][1] >= 16) and (total_bars - p6_bar >= 24):
+        plan_bars.append((6, p6_bar))
+
+    last_b = plan_bars[-1][1]
+    if total_bars - last_b >= 32:
+        p7_bar = last_b + 16
+        if p7_bar <= total_bars - 16:
+            plan_bars.append((7, p7_bar))
+
+    last_b = plan_bars[-1][1]
+    outro_b = int((total_bars - 16) / 8) * 8
+    if outro_b - last_b >= 16 and outro_b <= total_bars - 8:
+        plan_bars.append((8, outro_b))
+    elif total_bars - last_b >= 16:
+        p_out = last_b + 16
+        if p_out <= total_bars - 8:
+            plan_bars.append((8, p_out))
+
+    markers: list[TrackCueMarker] = []
+    guard_sec = max(0.5, min(6.0 * src_bar_sec, duration_sec * 0.15))
+    for cue_id, bar_offset in plan_bars:
+        pos_sec = round(anchor + bar_offset * src_bar_sec, 3)
+        if pos_sec < 0.0 or pos_sec >= duration_sec - (0.05 if cue_id == 1 else guard_sec):
+            continue
+        default_name, default_color = _HOT_CUE_PALETTE.get(cue_id, (f"Cue {cue_id}", "#06b6d4"))
+        markers.append(
+            TrackCueMarker(
+                id=cue_id,
+                name=default_name,
+                pos_sec=pos_sec,
+                color=default_color,
+                bar=bar_offset + 1,
+            )
+        )
+    return markers
+
+
+def _annotate_hot_cue_roles(
+    hot_cues: list[TrackCueMarker],
+    *,
+    cue_in: float,
+    transition_start: float,
+    cue_out: float,
+    tolerance_sec: float,
+) -> list[TrackCueMarker]:
+    if not hot_cues:
+        return []
+    targets = [
+        ("cue_in", cue_in),
+        ("cue_out", cue_out),
+        ("mix_start", transition_start),
+    ]
+    assigned: dict[int, str] = {}
+    for role_name, target_sec in targets:
+        best_idx: int | None = None
+        best_dist = tolerance_sec + 1e-9
+        for i, cue in enumerate(hot_cues):
+            if i in assigned:
+                continue
+            dist = abs(cue.pos_sec - target_sec)
+            if dist <= tolerance_sec and dist < best_dist:
+                best_dist = dist
+                best_idx = i
+        if best_idx is not None:
+            assigned[best_idx] = role_name
+    return [
+        cue.model_copy(update={"role": assigned.get(i)})
+        for i, cue in enumerate(hot_cues)
+    ]
+
+
+def _pick_extended_intro_cue(
+    track: SessionTrack,
+    anchor: float,
+    src_bar_sec: float,
+    duration: float,
+) -> tuple[float, str] | None:
+    cue1 = next((c for c in track.hot_cues if c.id == 1), None)
+    if cue1 and 0.0 <= cue1.pos_sec <= min(duration * 0.15, anchor + src_bar_sec * 4):
+        return round(cue1.pos_sec, 3), cue1.name
+    return None
+
+
+def _pick_extended_entry_cue(
+    track: SessionTrack,
+    anchor: float,
+    phrase_sec: float,
+    duration: float,
+) -> tuple[float, str] | None:
+    cues_by_id = {c.id: c for c in track.hot_cues}
+    for cid in (2, 3):
+        cue = cues_by_id.get(cid)
+        if cue and anchor <= cue.pos_sec <= min(duration * 0.25, anchor + phrase_sec * 2.0):
+            return round(cue.pos_sec, 3), cue.name
+    return None
+
+
+def _pick_extended_outro_cue(
+    track: SessionTrack,
+    cue_in: float,
+    transition_sec: float,
+    duration: float,
+) -> tuple[float, str] | None:
+    cue8 = next((c for c in track.hot_cues if c.id == 8), None)
+    if cue8 and cue8.pos_sec >= max(cue_in + transition_sec * 1.5, duration * 0.55):
+        return round(cue8.pos_sec, 3), cue8.name
+    return None
 
 
 def _pick_structural_cue_in(
@@ -443,11 +643,15 @@ def _pick_structural_cue_in(
     index: int,
     anchor: float,
     src_phrase_sec: float,
+    src_bar_sec: float,
     duration: float,
 ) -> tuple[float, str]:
-    if index == 0:
-        return round(anchor, 3), "Kick / Intro"
     cues_by_id = {c.id: c for c in track.hot_cues}
+    if index == 0:
+        cue1 = cues_by_id.get(1)
+        if cue1 and 0.0 <= cue1.pos_sec <= min(duration * 0.15, anchor + src_bar_sec * 4):
+            return round(cue1.pos_sec, 3), cue1.name
+        return round(anchor, 3), "Kick / Intro"
     for cid in (2, 3):
         cue = cues_by_id.get(cid)
         if cue and anchor <= cue.pos_sec <= min(duration * 0.30, anchor + src_phrase_sec * 2.5):

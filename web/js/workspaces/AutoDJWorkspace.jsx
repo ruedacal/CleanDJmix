@@ -1,5 +1,5 @@
 import { ShellIcons as Icons } from '../shell/icons.jsx';
-import { DEFAULT_VINYL_SVG, getValidCover, getHarmonicKeyDisplay } from '../data/constants.js';
+import { NV2_COLORS, DEFAULT_VINYL_SVG, getValidCover, getHarmonicKeyDisplay } from '../data/constants.js';
 import { CamelotKeyBadge } from '../shell/workspace-ui.jsx';
 import { AutoDjAudioEngine } from '../services/autoDjAudioEngine.js';
 
@@ -425,16 +425,158 @@ const PositivityBar = ({ value }) => {
     );
 };
 
-const DeckCard = ({ deckId, deckState }) => {
+function resolveDeckCueMarkers(track, duration, barWidthPx = 360) {
+    if (!track) return { hotCues: [], pinMarkers: [], maxRow: 0, entryCueId: null, exitCueId: null };
+    const safeDur = Math.max(1, Number(duration) || track.duration_sec || 1);
+    const safeWidth = Math.max(220, Number(barWidthPx) || 360);
+    const rawList = Array.isArray(track.hot_cues) ? track.hot_cues : [];
+    const cueInSec = Math.max(0, Math.min(safeDur, Number(track.cue_in_sec) || 0));
+    const transStartSec = Math.max(0, Math.min(safeDur, Number(track.transition_start_sec) || 0));
+    const cueOutSec = Math.max(0, Math.min(safeDur, Number(track.cue_out_sec) || safeDur));
+    const tol = Math.max(1.5, safeDur * 0.008);
+
+    const mappedHot = rawList.map((c, idx) => {
+        const cid = Number(c?.id) || (idx + 1);
+        const fallback = NV2_COLORS[(cid - 1) % NV2_COLORS.length] || { name: `Cue ${cid}`, color: '#06b6d4' };
+        const posSec = Math.max(0, Math.min(safeDur, Number(c?.pos_sec) || 0));
+        const pct = clampVal((posSec / safeDur) * 100, 0, 100);
+        const color = typeof c?.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color)
+            ? c.color
+            : fallback.color;
+        let role = null;
+        if (Math.abs(posSec - cueInSec) <= tol) role = 'cue_in';
+        else if (Math.abs(posSec - cueOutSec) <= tol) role = 'cue_out';
+        else if (Math.abs(posSec - transStartSec) <= tol) role = 'mix_start';
+        else role = c?.role || null;
+        return {
+            key: `hc-${cid}-${posSec}`,
+            id: cid,
+            badgeText: String(cid),
+            name: c?.name || fallback.name,
+            pos_sec: posSec,
+            pct,
+            color,
+            bar: c?.bar || null,
+            role,
+            isSurgical: false,
+        };
+    });
+
+    const hasNearbyHotCue = (targetSec) => mappedHot.some((m) => Math.abs(m.pos_sec - targetSec) <= tol);
+    const combined = [...mappedHot];
+    if (!hasNearbyHotCue(cueInSec)) {
+        combined.push({
+            key: 'surg-in',
+            id: 0,
+            badgeText: 'IN',
+            name: track.cue_in_label || 'Entrada Mix',
+            pos_sec: cueInSec,
+            pct: clampVal((cueInSec / safeDur) * 100, 0, 100),
+            color: '#10b981',
+            bar: null,
+            role: 'cue_in',
+            isSurgical: true,
+        });
+    }
+    if (transStartSec > 0 && !hasNearbyHotCue(transStartSec)) {
+        combined.push({
+            key: 'surg-mix',
+            id: 0,
+            badgeText: 'MIX',
+            name: 'Inicio Mezcla',
+            pos_sec: transStartSec,
+            pct: clampVal((transStartSec / safeDur) * 100, 0, 100),
+            color: '#f59e0b',
+            bar: null,
+            role: 'mix_start',
+            isSurgical: true,
+        });
+    }
+    if (cueOutSec < safeDur && !hasNearbyHotCue(cueOutSec)) {
+        combined.push({
+            key: 'surg-out',
+            id: 0,
+            badgeText: 'OUT',
+            name: track.cue_out_label || 'Salida Mix',
+            pos_sec: cueOutSec,
+            pct: clampVal((cueOutSec / safeDur) * 100, 0, 100),
+            color: '#fb7185',
+            bar: null,
+            role: 'cue_out',
+            isSurgical: true,
+        });
+    }
+
+    combined.sort((a, b) => a.pct - b.pct || a.id - b.id);
+
+    // Evitar solape horizontal real en píxeles (desktop + móvil estrecho)
+    const rowLastRightPx = [-99, -99, -99, -99];
+    let maxRow = 0;
+    const placedAll = combined.map((marker) => {
+        const badgeW = marker.isSurgical ? 27 : (marker.role === 'cue_in' ? 24 : 20);
+        const halfW = badgeW / 2;
+        const clampEdge = Math.max(12, Math.ceil(halfW));
+        const centerPx = clampVal((marker.pct / 100) * safeWidth, clampEdge, safeWidth - clampEdge);
+        const leftPx = centerPx - halfW;
+        const rightPx = centerPx + halfW;
+
+        let chosenRow = rowLastRightPx.findIndex((prevRight) => leftPx >= prevRight + 2.5);
+        if (chosenRow === -1) {
+            chosenRow = rowLastRightPx.reduce(
+                (bestIdx, val, idx, arr) => (val < arr[bestIdx] ? idx : bestIdx),
+                0
+            );
+        }
+        rowLastRightPx[chosenRow] = rightPx;
+        if (chosenRow > maxRow) maxRow = chosenRow;
+        return { ...marker, row: chosenRow, centerPx };
+    });
+
+    const placedHot = placedAll.filter((m) => !m.isSurgical);
+    const entryMarker = placedHot.find((m) => m.role === 'cue_in');
+    const exitMarker = placedHot.find((m) => m.role === 'cue_out');
+    return {
+        hotCues: placedHot,
+        pinMarkers: placedAll,
+        maxRow,
+        entryCueId: entryMarker ? entryMarker.id : null,
+        exitCueId: exitMarker ? exitMarker.id : null,
+    };
+}
+
+const DeckCard = ({ deckId, deckState, onSeekCue }) => {
     const track = deckState?.track;
     const isActive = Boolean(deckState?.isActive);
     const isSpinning = Boolean(deckState?.isSpinning);
     const currentTime = deckState?.currentTime || 0;
     const duration = Math.max(1, deckState?.duration || track?.duration_sec || 1);
     const pct = Math.max(0, Math.min(100, (currentTime / duration) * 100));
-    const cueInPct = track ? Math.min(100, ((track.cue_in_sec || 0) / duration) * 100) : 0;
-    const transStartPct = track ? Math.min(100, ((track.transition_start_sec || 0) / duration) * 100) : 0;
-    const cueOutPct = track ? Math.min(100, ((track.cue_out_sec || duration) / duration) * 100) : 100;
+    const cueInPct = track ? clampVal(((track.cue_in_sec || 0) / duration) * 100, 0, 100) : 0;
+    const transStartPct = track ? clampVal(((track.transition_start_sec || 0) / duration) * 100, 0, 100) : 0;
+    const cueOutPct = track ? clampVal(((track.cue_out_sec || duration) / duration) * 100, 0, 100) : 100;
+    const eqSwapPct = track && track.eq_low_swap_sec !== null && track.eq_low_swap_sec !== undefined
+        ? clampVal((track.eq_low_swap_sec / duration) * 100, 0, 100)
+        : null;
+    const barBoxRef = useRef(null);
+    const [barWidthPx, setBarWidthPx] = useState(520);
+    useEffect(() => {
+        const el = barBoxRef.current;
+        if (!el) return;
+        const syncWidth = () => {
+            const w = el.getBoundingClientRect().width;
+            if (w > 40) setBarWidthPx(Math.round(w));
+        };
+        syncWidth();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(() => syncWidth());
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [Boolean(track)]);
+    const { hotCues, pinMarkers, maxRow, entryCueId, exitCueId } = useMemo(
+        () => resolveDeckCueMarkers(track, duration, barWidthPx),
+        [track, duration, barWidthPx]
+    );
+    const cueLaneHeightPx = 20 + maxRow * 17;
     const coverUrl = resolveCoverUrl(track);
 
     const isEmpty = !track;
@@ -603,33 +745,166 @@ const DeckCard = ({ deckId, deckState }) => {
                         </div>
                     </div>
 
-                    {/* BARRA DE PROGRESO Y CUES QUIRÚRGICOS */}
-                    <div className="flex flex-col gap-1">
-                        <div className="relative h-2 w-full rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
+                    {/* BARRA DE PROGRESO Y TODOS LOS CUES NUMERADOS CON COLOR */}
+                    <div ref={barBoxRef} className="flex flex-col gap-1.5">
+                        {pinMarkers.length > 0 && (
                             <div
-                                className="absolute inset-y-0 bg-amber-500/25"
-                                style={{ left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` }}
-                                title="Zona de mezcla"
+                                className="relative w-full select-none"
+                                style={{ height: `${cueLaneHeightPx}px` }}
+                                data-testid={`deck-${deckId.toLowerCase()}-cue-pins`}
+                            >
+                                {pinMarkers.map((cue) => {
+                                    const isCueIn = cue.role === 'cue_in';
+                                    const isCueOut = cue.role === 'cue_out';
+                                    const isMixStart = cue.role === 'mix_start';
+                                    const isNearHead = Math.abs(currentTime - cue.pos_sec) <= 1.25;
+                                    const roleLabel = isCueIn
+                                        ? 'ENTRADA'
+                                        : isCueOut
+                                            ? 'SALIDA'
+                                            : (isMixStart ? 'MEZCLA' : null);
+                                    const bottomPx = 2 + cue.row * 17;
+                                    const titleText = cue.isSurgical
+                                        ? `${cue.badgeText} · ${cue.name} (${formatTimeSec(cue.pos_sec)}) — Clic para saltar`
+                                        : `Cue ${cue.id} · ${cue.name} (${formatTimeSec(cue.pos_sec)})${roleLabel ? ` · ${roleLabel}` : ''} — Clic para saltar`;
+                                    return (
+                                        <React.Fragment key={cue.key}>
+                                            <span
+                                                className="absolute bottom-[-6px] -translate-x-1/2 w-[1.5px] opacity-85 pointer-events-none"
+                                                style={{
+                                                    left: `${cue.pct}%`,
+                                                    height: `${bottomPx + 7}px`,
+                                                    backgroundColor: cue.color,
+                                                }}
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    onSeekCue && onSeekCue(
+                                                        cue.pos_sec,
+                                                        cue.isSurgical ? `${cue.badgeText} · ${cue.name}` : `Cue ${cue.id} · ${cue.name}`
+                                                    );
+                                                }}
+                                                data-cue-id={cue.isSurgical ? cue.badgeText.toLowerCase() : cue.id}
+                                                data-cue-role={cue.role || 'marker'}
+                                                style={{
+                                                    bottom: `${bottomPx}px`,
+                                                    left: `${cue.centerPx}px`,
+                                                    backgroundColor: cue.color,
+                                                    boxShadow: !cue.isSurgical && isCueIn
+                                                        ? '0 0 0 2px #10b981, 0 0 8px rgba(16,185,129,0.85)'
+                                                        : !cue.isSurgical && isCueOut
+                                                            ? '0 0 0 2px #f43f5e, 0 0 8px rgba(244,63,94,0.8)'
+                                                            : (isNearHead ? `0 0 10px ${cue.color}` : '0 1px 4px rgba(0,0,0,0.75)'),
+                                                }}
+                                                className={`absolute -translate-x-1/2 ${
+                                                    cue.isSurgical
+                                                        ? 'min-w-[22px] px-1 text-[8px] border border-black/40'
+                                                        : 'min-w-[17px] px-1 text-[9.5px]'
+                                                } h-[16px] rounded-[4px] flex items-center justify-center gap-0.5 font-mono font-black leading-none text-[#050509] cursor-pointer transition-transform hover:scale-110 hover:z-30 active:scale-95 ${
+                                                    isNearHead ? 'scale-110 z-20 ring-1 ring-white' : (cue.isSurgical ? 'z-0 opacity-90' : 'z-10')
+                                                }`}
+                                                title={titleText}
+                                            >
+                                                <span>{cue.badgeText}</span>
+                                                {!cue.isSurgical && isCueIn && (
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-[#050509] ring-1 ring-emerald-300" aria-hidden="true" />
+                                                )}
+                                            </button>
+                                        </React.Fragment>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        <div
+                            className="relative h-3.5 w-full rounded-md bg-zinc-900/95 border border-zinc-800 overflow-hidden cursor-pointer group"
+                            data-testid={`deck-${deckId.toLowerCase()}-progress-bar`}
+                            onClick={(e) => {
+                                if (!onSeekCue) return;
+                                const rect = e.currentTarget.getBoundingClientRect();
+                                if (rect.width <= 0) return;
+                                const frac = clampVal((e.clientX - rect.left) / rect.width, 0, 1);
+                                onSeekCue(frac * duration);
+                            }}
+                            title="Clic para saltar a cualquier punto de la pista"
+                        >
+                            {/* Zona de entrada → frase activa */}
+                            <div
+                                className="absolute inset-y-0 bg-emerald-500/15 pointer-events-none"
+                                style={{ left: `${cueInPct}%`, width: `${Math.max(0, transStartPct - cueInPct)}%` }}
                             />
+                            {/* Zona de mezcla */}
                             <div
-                                className={`h-full transition-all duration-75 ${isActive ? 'bg-cyan-400' : 'bg-zinc-500'}`}
+                                className="absolute inset-y-0 bg-amber-500/25 pointer-events-none"
+                                style={{ left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` }}
+                                title={`Zona de mezcla (${formatTimeSec(track.transition_start_sec)} → ${formatTimeSec(track.cue_out_sec)})`}
+                            />
+                            {/* Progreso reproducido */}
+                            <div
+                                className={`h-full transition-all duration-75 pointer-events-none ${isActive ? 'bg-cyan-400/70' : 'bg-zinc-500/60'}`}
                                 style={{ width: `${pct}%` }}
                             />
-                            <div className="absolute inset-y-0 w-0.5 bg-emerald-400" style={{ left: `${cueInPct}%` }} title={`Cue In: ${formatTimeSec(track.cue_in_sec)}`} />
-                            <div className="absolute inset-y-0 w-0.5 bg-amber-400" style={{ left: `${transStartPct}%` }} title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`} />
+                            {/* Marcas verticales de todos los Hot Cues con su color real */}
+                            {hotCues.map((cue) => (
+                                <div
+                                    key={`bar-${cue.id}-${cue.pos_sec}`}
+                                    className="absolute inset-y-0 w-[2px] z-10 pointer-events-none"
+                                    style={{ left: `${cue.pct}%`, backgroundColor: cue.color, boxShadow: `0 0 6px ${cue.color}` }}
+                                />
+                            ))}
+                            {/* Marcadores quirúrgicos IN / MIX / EQ SWAP / OUT */}
+                            <div
+                                className="absolute inset-y-0 w-[2.5px] bg-emerald-400 z-20 pointer-events-none"
+                                style={{ left: `${cueInPct}%` }}
+                                title={`Cue In: ${formatTimeSec(track.cue_in_sec)}`}
+                            />
+                            <div
+                                className="absolute inset-y-0 w-[2.5px] bg-amber-400 z-20 pointer-events-none"
+                                style={{ left: `${transStartPct}%` }}
+                                title={`Mix Start: ${formatTimeSec(track.transition_start_sec)}`}
+                            />
+                            {eqSwapPct !== null && (
+                                <div
+                                    className="absolute inset-y-0 w-[1.5px] bg-violet-400/90 z-20 pointer-events-none"
+                                    style={{ left: `${eqSwapPct}%` }}
+                                    title={`Swap Graves: ${formatTimeSec(track.eq_low_swap_sec)}`}
+                                />
+                            )}
+                            <div
+                                className="absolute inset-y-0 w-[2px] bg-rose-400/90 z-20 pointer-events-none"
+                                style={{ left: `${cueOutPct}%` }}
+                                title={`Cue Out: ${formatTimeSec(track.cue_out_sec)}`}
+                            />
+                            {/* Cabezal de reproducción */}
+                            <div
+                                className="absolute inset-y-0 w-0.5 bg-white shadow-[0_0_8px_#fff] z-30 pointer-events-none transition-all duration-75"
+                                style={{ left: `${pct}%` }}
+                            />
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
-                            <span className="truncate">
-                                Cue {formatTimeSec(track.cue_in_sec)}
-                                {track.cue_in_label ? ` (${track.cue_in_label})` : ''}
-                                {' · '}Mix {formatTimeSec(track.transition_start_sec)}
-                                {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined
-                                    ? ` · Pitch ${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%`
-                                    : ''}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-400">
+                            <span className="truncate flex items-center gap-1.5 min-w-0">
+                                <span className="text-emerald-300 font-semibold shrink-0">
+                                    {entryCueId ? `C${entryCueId} ` : ''}IN {formatTimeSec(track.cue_in_sec)}
+                                </span>
+                                {track.cue_in_label ? <span className="text-zinc-500 truncate">({track.cue_in_label})</span> : null}
+                                <span className="text-zinc-600">·</span>
+                                <span className="text-amber-300 font-semibold shrink-0">Mix {formatTimeSec(track.transition_start_sec)}</span>
+                                <span className="text-zinc-600">·</span>
+                                <span className="text-rose-300 font-semibold shrink-0">
+                                    {exitCueId ? `C${exitCueId} ` : ''}Out {formatTimeSec(track.cue_out_sec || duration)}
+                                </span>
+                                {track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== undefined ? (
+                                    <span className="text-zinc-500 shrink-0">
+                                        {`· Pitch ${track.tempo_adjust_pct >= 0 ? '+' : ''}${track.tempo_adjust_pct}%`}
+                                    </span>
+                                ) : null}
                             </span>
                             <span className="text-zinc-200 shrink-0">
                                 {`C.${deckState?.barNumber || 1}.${deckState?.beatInBar || 1} · `}
-                                {formatTimeSec(currentTime)} / {formatTimeSec(track.cue_out_sec || duration)}
+                                {formatTimeSec(currentTime)} / {formatTimeSec(duration)}
                             </span>
                         </div>
                     </div>
@@ -1225,8 +1500,18 @@ export const AutoDJWorkspace = ({
                     )}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-                        <DeckCard deckId="A" deckState={deckSnapshot?.decks?.A} isPlaying={deckSnapshot?.isPlaying} />
-                        <DeckCard deckId="B" deckState={deckSnapshot?.decks?.B} isPlaying={deckSnapshot?.isPlaying} />
+                        <DeckCard
+                            deckId="A"
+                            deckState={deckSnapshot?.decks?.A}
+                            isPlaying={deckSnapshot?.isPlaying}
+                            onSeekCue={(sec, lbl) => engineRef.current?.seekDeckSec('A', sec, lbl)}
+                        />
+                        <DeckCard
+                            deckId="B"
+                            deckState={deckSnapshot?.decks?.B}
+                            isPlaying={deckSnapshot?.isPlaying}
+                            onSeekCue={(sec, lbl) => engineRef.current?.seekDeckSec('B', sec, lbl)}
+                        />
                     </div>
 
                     {/* CONSOLA CENTRAL DE MEZCLA QUIRÚRGICA (EQ 3 BANDAS + FILTRO + FASE BEAT 1) */}
@@ -1988,7 +2273,7 @@ export const AutoDJWorkspace = ({
                                         </td>
 
                                         <td className="py-2 px-2.5 text-center font-mono whitespace-nowrap">
-                                            <div className="flex flex-col items-center text-[10.5px]">
+                                            <div className="flex flex-col items-center text-[10.5px] gap-0.5">
                                                 <div>
                                                     <span className="text-emerald-300">{formatTimeSec(t.cue_in_sec)}</span>
                                                     <span className="text-zinc-600"> → </span>
@@ -2000,6 +2285,28 @@ export const AutoDJWorkspace = ({
                                                     <span className="text-[9.5px] text-cyan-300/90 max-w-[180px] truncate">
                                                         {t.cue_in_label || 'Inicio'} → {t.cue_out_label || 'Salida'}
                                                     </span>
+                                                )}
+                                                {Array.isArray(t.hot_cues) && t.hot_cues.length > 0 && (
+                                                    <div className="flex items-center justify-center gap-0.5 pt-0.5">
+                                                        {t.hot_cues.slice(0, 8).map((hc) => {
+                                                            const fb = NV2_COLORS[(Number(hc.id) - 1) % NV2_COLORS.length] || { color: '#06b6d4' };
+                                                            const bg = hc.color || fb.color;
+                                                            return (
+                                                                <span
+                                                                    key={`${t.path}-hc-${hc.id}`}
+                                                                    style={{ backgroundColor: bg }}
+                                                                    className={`inline-flex items-center justify-center w-3.5 h-3.5 rounded-[3px] text-[8.5px] font-black text-[#050509] leading-none ${
+                                                                        hc.role === 'cue_in'
+                                                                            ? 'ring-1 ring-emerald-400'
+                                                                            : (hc.role === 'cue_out' ? 'ring-1 ring-rose-400' : '')
+                                                                    }`}
+                                                                    title={`Cue ${hc.id} · ${hc.name} (${formatTimeSec(hc.pos_sec)})`}
+                                                                >
+                                                                    {hc.id}
+                                                                </span>
+                                                            );
+                                                        })}
+                                                    </div>
                                                 )}
                                                 <span className="text-[9.5px] text-zinc-500">
                                                     {t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} · ` : ''}
