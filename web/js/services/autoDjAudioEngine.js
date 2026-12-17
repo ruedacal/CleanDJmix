@@ -578,7 +578,7 @@ export class AutoDjAudioEngine {
             this.isPaused = false;
             this.activeActionLabel = `EN CABINA · ${track.cue_in_label || 'ENTRADA BEAT 1'}`;
             this._preloadNext(idx + 1, 'B');
-            this._startTicker();
+            this._startTicker(50);
         } catch (err) {
             this.lastError = `Error reproduciendo audio: ${err?.message || err}`;
             this.isPlaying = false;
@@ -614,7 +614,7 @@ export class AutoDjAudioEngine {
             this.isPlaying = true;
             this.isPaused = false;
             this.activeActionLabel = 'SESIÓN EN VIVO';
-            this._startTicker();
+            this._startTicker(this.transitionState ? 20 : 50);
         } catch (err) {
             this.lastError = `Error reanudando sesión: ${err?.message || err}`;
         }
@@ -738,6 +738,7 @@ export class AutoDjAudioEngine {
             if (this.transitionState) {
                 this.transitionState.starting = false;
                 this.transitionState.startedAtMs = performance.now();
+                this._startTicker(20);
             }
         } catch (err) {
             this.lastError = `Error lanzando mezcla entrante: ${err?.message || err}`;
@@ -747,32 +748,49 @@ export class AutoDjAudioEngine {
 
     _runBeatPhaseLock(outDeck, inDeck, outTrack, inTrack, ts) {
         if (!outDeck || !inDeck || !outTrack || !inTrack || inDeck.audio.paused) return;
-        const outM = getBeatMetrics(outTrack, outDeck.audio.currentTime || 0);
-        const inM = getBeatMetrics(inTrack, inDeck.audio.currentTime || 0);
+        const outTime = outDeck.audio.currentTime || 0;
+        const inTime = inDeck.audio.currentTime || 0;
+        const outM = getBeatMetrics(outTrack, outTime);
+        const inM = getBeatMetrics(inTrack, inTime);
         const diffBeats = wrapPhaseDelta(outM.beatFrac - inM.beatFrac);
-        const syncedBpm = Number(inTrack.synced_bpm || outTrack.synced_bpm || 128);
-        const errorMs = diffBeats * (60000 / syncedBpm);
 
+        const outLiveRate = outDeck.audio.playbackRate || outDeck.baseRate || 1.0;
+        const outSrcBpm = Number(outTrack.genre_bpm || outTrack.synced_bpm || 128) || 128;
+        const outLiveBpm = outSrcBpm * outLiveRate;
+        const inSrcBpm = Number(inTrack.genre_bpm || 0);
+        const targetBaseRate = inSrcBpm > 20
+            ? clamp(outLiveBpm / inSrcBpm, 0.85, 1.15)
+            : (inDeck.baseRate || 1.0);
+
+        const errorMs = diffBeats * (60000 / Math.max(50, outLiveBpm));
         this.phaseErrorMs = Math.round(errorMs);
-        this.isPhaseLocked = Math.abs(errorMs) <= 12;
+        this.isPhaseLocked = Math.abs(errorMs) <= 10;
 
-        // Corrección instantánea de latencia de arranque en los primeros 350ms
+        // Corrección instantánea de latencia de arranque antes de abrir los subgraves (sin corte audible)
         const elapsedSinceStart = performance.now() - (ts.startedAtMs || 0);
-        if (!ts.phaseHardSynced && elapsedSinceStart >= 70 && elapsedSinceStart <= 400 && Math.abs(errorMs) > 30) {
+        const lastHardSyncAt = ts.lastHardSyncAtMs || 0;
+        if (
+            !ts.swapped &&
+            elapsedSinceStart >= 60 &&
+            elapsedSinceStart <= 650 &&
+            elapsedSinceStart - lastHardSyncAt >= 180 &&
+            Math.abs(errorMs) > 16
+        ) {
+            ts.lastHardSyncAtMs = elapsedSinceStart;
             ts.phaseHardSynced = true;
             try {
-                inDeck.audio.currentTime = Math.max(0, (inDeck.audio.currentTime || 0) + diffBeats * inM.srcBeatSec);
+                const dur = Number.isFinite(inDeck.audio.duration) ? inDeck.audio.duration : (inTrack.duration_sec || 60);
+                inDeck.audio.currentTime = clamp(inTime + diffBeats * inM.srcBeatSec, 0, Math.max(0, dur - 0.5));
             } catch (_) {}
             return;
         }
 
-        // Jogwheel pitch-bend fino para mantener los bombos clavados sin saltos audibles
-        const baseRate = inDeck.baseRate || 1.0;
-        if (Math.abs(errorMs) > 6) {
-            const nudge = clamp(diffBeats * 0.24, -0.025, 0.025);
-            inDeck.audio.playbackRate = baseRate * (1 + nudge);
-        } else if (Math.abs(inDeck.audio.playbackRate - baseRate) > 0.0002) {
-            inDeck.audio.playbackRate = baseRate;
+        // Jogwheel pitch-bend continuo con matching dinámico del tempo efectivo del deck saliente
+        if (Math.abs(errorMs) > 5) {
+            const nudge = clamp(diffBeats * 0.42, -0.035, 0.035);
+            inDeck.audio.playbackRate = targetBaseRate * (1 + nudge);
+        } else if (Math.abs(inDeck.audio.playbackRate - targetBaseRate) > 0.0002) {
+            inDeck.audio.playbackRate = targetBaseRate;
         }
     }
 
@@ -804,6 +822,7 @@ export class AutoDjAudioEngine {
         this.phaseErrorMs = 0;
         this.isPhaseLocked = false;
         this.activeActionLabel = 'MEZCLA COMPLETADA · EN GROOVE';
+        this._startTicker(50);
 
         this._preloadNext(this.currentIndex + 1, ts.outDeckId);
         this._emit();
@@ -866,9 +885,9 @@ export class AutoDjAudioEngine {
         this._emit();
     }
 
-    _startTicker() {
+    _startTicker(intervalMs = 50) {
         this._stopTicker();
-        this.tickerId = setInterval(() => this._tick(), 50);
+        this.tickerId = setInterval(() => this._tick(), intervalMs);
     }
 
     _stopTicker() {

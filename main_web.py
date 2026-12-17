@@ -531,6 +531,14 @@ def calcular_trim_downbeat_track(filepath, track_id=None):
     return audit_svc.analizar_trim_downbeat(filepath, track_id)
 
 @expose
+def auditar_beatgrids_lote(tracks, recalibrar_offgrid=True):
+    """Verifica y recalibra en lote el BeatGrid 1.0.0 acústico de todas las pistas cargadas."""
+    try:
+        return audit_svc.auditar_beatgrids_lote(tracks, recalibrar_offgrid=bool(recalibrar_offgrid), progreso_cb=_emitir_progreso_batch)
+    finally:
+        _limpiar_progreso_batch()
+
+@expose
 def calcular_comparativa_hot_cues(filepath, track_id=None):
     """Calcula las dos variantes (Estándar Performance vs Acústico) para visualización comparativa simultánea."""
     return audit_svc.calcular_comparativa_hot_cues(filepath, track_id)

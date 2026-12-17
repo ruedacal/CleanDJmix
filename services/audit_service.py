@@ -1428,6 +1428,149 @@ return folderPath'''
             "cues": cues
         }
 
+    def auditar_beatgrids_lote(self, tracks: list, recalibrar_offgrid: bool = True, progreso_cb=None) -> dict:
+        """Verifica de forma masiva y paralela el alineamiento del BeatGrid 1.0.0 contra el ataque
+        acústico del bombo en toda una lista de pistas y recalibra automáticamente las desfasadas."""
+        if not tracks or not isinstance(tracks, list):
+            return {"status": "error", "msg": "Lista de pistas vacía", "total": 0, "counts": {}, "problem_tracks": [], "patches": []}
+
+        self.reiniciar_cancelacion()
+        total = len(tracks)
+        max_workers = min(10, max(4, (os.cpu_count() or 4)))
+        counts = {"ok": 0, "recalibrated": 0, "drift": 0, "offgrid": 0, "offbeat": 0, "low_confidence": 0, "corrupt": 0, "missing": 0}
+        patches = []
+        problem_tracks = []
+
+        def _check_track(trk: dict) -> dict:
+            fpath = trk.get("path") or ""
+            if (not fpath or not os.path.exists(fpath)) and self.directorio_actual:
+                cand = os.path.join(self.directorio_actual, os.path.basename(fpath or trk.get("f") or ""))
+                if os.path.exists(cand):
+                    fpath = cand
+
+            try:
+                bpm_cur = float(str(trk.get("b") or trk.get("bpm") or "0").replace(",", "."))
+            except Exception:
+                bpm_cur = 0.0
+            try:
+                db_cur = float(trk.get("first_downbeat_ms") or 0.0)
+            except Exception:
+                db_cur = 0.0
+
+            val = AudioProcessorService.validar_beatgrid_acustico(fpath, bpm_cur, db_cur)
+            status = val.get("grid_status", "corrupt")
+            recalibrated = False
+            patch = {
+                "id": trk.get("id"),
+                "path": fpath or trk.get("path") or "",
+                "name": trk.get("t") or trk.get("title") or trk.get("f") or os.path.basename(fpath),
+                "bpm": bpm_cur,
+                "b": f"{bpm_cur:.2f}" if bpm_cur > 20.0 else (trk.get("b") or "--"),
+                "trim_start_ms": float(trk.get("trim_start_ms") or 0.0),
+                "first_downbeat_ms": db_cur,
+                "grid_status": status,
+                "grid_phase_err_ms": float(val.get("phase_err_ms") or 0.0),
+                "grid_drift_ms": float(val.get("drift_ms") or 0.0),
+                "grid_contrast": float(val.get("contrast") or 0.0),
+                "grid_offbeat_ratio": float(val.get("offbeat_ratio") or 0.0),
+                "beatgrid_v5": True,
+                "recalibrated": False,
+            }
+
+            if recalibrar_offgrid and status in ("offgrid", "offbeat", "missing") and status != "corrupt":
+                new_bpm, new_trim, new_db, new_trim_end = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
+                    fpath, bpm_hint=bpm_cur, incluir_cola=True
+                )
+                val_new = AudioProcessorService.validar_beatgrid_acustico(fpath, new_bpm, new_db)
+                dur_ms = int(float(trk.get("duration_sec") or 0.0) * 1000) if trk.get("duration_sec") else 0
+                if dur_ms <= 0 and new_trim_end > 0:
+                    dur_ms = int(new_trim_end)
+                if dur_ms > 0 and new_bpm > 20.0:
+                    patch["cues"] = AudioProcessorService.calcular_8_hot_cues_fraseo(
+                        duration_ms=dur_ms,
+                        bpm=new_bpm,
+                        downbeat_ms=int(round(new_db)),
+                        ruta=fpath,
+                        trim_start_ms=int(round(new_trim)),
+                        trim_end_ms=int(round(new_trim_end)),
+                    )
+                patch["bpm"] = new_bpm
+                patch["b"] = f"{new_bpm:.2f}"
+                patch["trim_start_ms"] = float(new_trim)
+                patch["first_downbeat_ms"] = float(new_db)
+                patch["grid_status"] = val_new.get("grid_status", status)
+                patch["grid_phase_err_ms"] = float(val_new.get("phase_err_ms") or 0.0)
+                patch["grid_drift_ms"] = float(val_new.get("drift_ms") or 0.0)
+                patch["grid_contrast"] = float(val_new.get("contrast") or 0.0)
+                patch["grid_offbeat_ratio"] = float(val_new.get("offbeat_ratio") or 0.0)
+                patch["recalibrated"] = True
+                recalibrated = True
+
+            # Actualizar caché SQLite si la pista ya estaba indexada para persistir la auditoría de grid
+            if self.db_cache and fpath and os.path.exists(fpath):
+                try:
+                    st = os.stat(fpath)
+                    cached = self.db_cache.get_metadata_batch([(fpath, st.st_mtime, st.st_size)]).get(fpath)
+                    if isinstance(cached, dict):
+                        updated = dict(cached)
+                        for k_upd in ("bpm", "b", "trim_start_ms", "first_downbeat_ms", "grid_status", "grid_phase_err_ms", "grid_drift_ms", "grid_contrast", "beatgrid_v5"):
+                            updated[k_upd] = patch[k_upd]
+                        if "cues" in patch:
+                            updated["cues"] = patch["cues"]
+                        self.db_cache.set_metadata_batch([(fpath, st.st_mtime, st.st_size, json.dumps(updated))])
+                except Exception:
+                    pass
+
+            patch["_was_recalibrated"] = recalibrated
+            return patch
+
+        emit_every = max(1, min(15, total // 25 or 1))
+        done = 0
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            futures = [executor.submit(_check_track, t) for t in tracks]
+            for fut in concurrent.futures.as_completed(futures):
+                if self._cancelar_proceso:
+                    executor.shutdown(wait=False)
+                    return {"status": "cancelled", "total": total, "done": done, "counts": counts, "problem_tracks": problem_tracks, "patches": patches}
+                done += 1
+                try:
+                    p = fut.result()
+                except Exception as exc:
+                    p = {"grid_status": "corrupt", "error": str(exc), "_was_recalibrated": False}
+                was_rec = bool(p.pop("_was_recalibrated", False))
+                gs = p.get("grid_status", "corrupt")
+                counts[gs] = counts.get(gs, 0) + 1
+                if was_rec:
+                    counts["recalibrated"] += 1
+                patches.append(p)
+                if gs != "ok":
+                    problem_tracks.append({
+                        "id": p.get("id"),
+                        "name": p.get("name"),
+                        "path": p.get("path"),
+                        "bpm": p.get("bpm"),
+                        "first_downbeat_ms": p.get("first_downbeat_ms"),
+                        "grid_status": gs,
+                        "phase_err_ms": p.get("grid_phase_err_ms", 0.0),
+                        "drift_ms": p.get("grid_drift_ms", 0.0),
+                        "contrast": p.get("grid_contrast", 0.0),
+                        "recalibrated": was_rec,
+                    })
+                if progreso_cb and (done % emit_every == 0 or done == total):
+                    pct = int((done / total) * 100)
+                    progreso_cb(pct, f"Verificando BeatGrids ({done}/{total})...")
+
+        if progreso_cb:
+            progreso_cb(100, f"Grids verificados: {counts['ok']} exactos, {counts['recalibrated']} recalibrados, {len(problem_tracks)} a revisar.")
+
+        return {
+            "status": "ok",
+            "total": total,
+            "counts": counts,
+            "problem_tracks": problem_tracks,
+            "patches": patches,
+        }
+
     def calcular_comparativa_hot_cues(self, filepath: str, track_id=None) -> dict:
         """Calcula las dos versiones completas de Hot Cues (Estándar Performance vs Acústico Progresivo)
         para visualización comparativa simultánea en doble waveform."""
@@ -1619,7 +1762,7 @@ return folderPath'''
             if not force_recheck and full_p in cached_audits:
                 c_aud = cached_audits[full_p]
                 c_met = cached_meta.get(full_p)
-                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v4")))
+                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v5")))
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
                     track = dict(c_met)
                     spec_pts = []
@@ -1678,9 +1821,9 @@ return folderPath'''
                 p_idx, idx, item = task_tuple
                 full_path, root, file, mtime_val, fsize_val = item
 
-                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v4
+                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v5
                 c_met = cached_meta.get(full_path)
-                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v4")):
+                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v5")):
                     info = dict(c_met)
                 else:
                     info = AudioProcessorService.analizar_track_avanzado(
@@ -1816,6 +1959,17 @@ return folderPath'''
                 )
                 track_subgenre = track_genre
                 v_type = TagSanitizerService.extraer_tipo_version(f"{title_str} {file}")
+                if opt_beatgrid:
+                    grid_val = AudioProcessorService.validar_beatgrid_acustico(
+                        full_path, bpm_num, float(info.get("first_downbeat_ms") or 0.0)
+                    )
+                else:
+                    grid_val = {
+                        "grid_status": str(info.get("grid_status") or "pending"),
+                        "phase_err_ms": float(info.get("grid_phase_err_ms") or 0.0),
+                        "drift_ms": float(info.get("grid_drift_ms") or 0.0),
+                        "contrast": float(info.get("grid_contrast") or 0.0),
+                    }
 
                 track_obj = {
                     "id": idx + 1,
@@ -1878,7 +2032,11 @@ return folderPath'''
                     "trim_start_ms": float(info.get("trim_start_ms") or 0.0) if opt_trim_silences else 0.0,
                     "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
                     "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
-                    "beatgrid_v4": bool(opt_beatgrid or float(info.get("first_downbeat_ms") or 0.0) > 0.0),
+                    "beatgrid_v5": bool(opt_beatgrid),
+                    "grid_status": grid_val.get("grid_status", "pending"),
+                    "grid_phase_err_ms": float(grid_val.get("phase_err_ms") or 0.0),
+                    "grid_drift_ms": float(grid_val.get("drift_ms") or 0.0),
+                    "grid_contrast": float(grid_val.get("contrast") or 0.0),
                     "comment": tactical_comment,
                     "is_audited": True,
                     "audit_cached": False

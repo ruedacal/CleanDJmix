@@ -249,8 +249,9 @@ def build_session_cues(
         if source_bpm is not None:
             raw_pct = (master_bpm - source_bpm) / source_bpm * 100.0
             limit = profile.max_tempo_stretch_pct
-            tempo_pct = round(min(max(raw_pct, -limit), limit), 2)
-            tempo_ratio = round(1.0 + tempo_pct / 100.0, 6)
+            clipped_pct = min(max(raw_pct, -limit), limit)
+            tempo_pct = round(clipped_pct, 2)
+            tempo_ratio = round(1.0 + clipped_pct / 100.0, 6)
 
         effective_src_bpm = source_bpm if source_bpm is not None else master_bpm
         src_beat_sec = 60.0 / max(effective_src_bpm, 50.0)

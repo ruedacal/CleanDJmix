@@ -103,3 +103,134 @@ def test_truncated_flac_flagged_as_corrupt(tmp_path):
     assert res["calidad"] == "Corrupto"
     assert res["badge_color"] == "red"
     assert "Corrupto" in res["status"] or "Truncado" in res["status"]
+
+
+def test_rolling_sub_bass_and_sample_zero_kick_stay_locked_on_attack(tmp_path):
+    """Un subgrave retardado (+120ms, estilo sidechain/rumble) no debe desplazar el BeatGrid fuera del ataque del bombo."""
+    import base64
+    import struct
+    from mutagen.flac import FLAC
+
+    sr = 44100
+    dur = 50.0
+    total = int(dur * sr)
+    bpm = 135.0
+    beat_sec = 60.0 / bpm
+
+    def _build_rolling_track(name: str, downbeat_ms: float) -> str:
+        audio = np.zeros(total, dtype=np.float32)
+        kick_len = int(0.08 * sr)
+        t_k = np.arange(kick_len, dtype=np.float64) / sr
+        kick_freq = 65.0 + 140.0 * np.exp(-t_k / 0.012)
+        kick_amp = np.exp(-t_k / 0.025) * np.minimum(1.0, t_k / 0.001)
+        kick = (np.sin(2.0 * np.pi * np.cumsum(kick_freq) / sr) * kick_amp * 0.65).astype(np.float32)
+
+        # Sub-bass retardado fuerte a +120ms del bombo (55 Hz puro, sin punch alto)
+        sub_len = int(0.16 * sr)
+        t_s = np.arange(sub_len, dtype=np.float64) / sr
+        sub_env = np.sin(np.pi * np.minimum(1.0, t_s / 0.14))
+        sub_bass = (np.sin(2.0 * np.pi * 55.0 * t_s) * sub_env * 0.78).astype(np.float32)
+
+        t_start = downbeat_ms / 1000.0
+        n_beats = int((dur - t_start - 0.3) / beat_sec)
+        for b in range(n_beats):
+            pos = int(round((t_start + b * beat_sec) * sr))
+            if 0 <= pos and pos + kick_len < total:
+                audio[pos:pos + kick_len] += kick
+            s_pos = pos + int(0.120 * sr)
+            if 0 <= s_pos and s_pos + sub_len < total:
+                audio[s_pos:s_pos + sub_len] += sub_bass
+
+        out_flac = tmp_path / name
+        sf.write(str(out_flac), np.clip(audio, -0.95, 0.95), sr, format="FLAC")
+        return str(out_flac)
+
+    f_offset = _build_rolling_track("rolling_120ms.flac", 120.0)
+    bpm_est, _, db_ms, _ = AudioProcessorService._resolver_bpm_y_downbeat_acustico(f_offset, bpm_hint=135.0)
+    assert abs(bpm_est - 135.0) <= 0.03
+    assert abs(db_ms - 120.0) <= 10.0, f"Expected front kick lock near 120ms, got {db_ms}ms"
+
+    # Downbeat en sample 0 (0.0ms) debe quedarse en <=12ms sin saltar a 444ms ni 120ms,
+    # y escribir_metadatos_pro no debe perder 0.0 por falsy ni conservar tags obsoletos.
+    f_zero = _build_rolling_track("rolling_zero.flac", 0.0)
+    bpm_z, _, db_z, _ = AudioProcessorService._resolver_bpm_y_downbeat_acustico(f_zero, bpm_hint=135.0)
+    assert abs(bpm_z - 135.0) <= 0.03
+    assert db_z <= 12.0, f"Expected Beat 1 near 0.0ms instead of jumping beat/sub, got {db_z}ms"
+
+    flac_obj = FLAC(f_zero)
+    flac_obj["FIRST_DOWNBEAT_MS"] = ["120.1"]
+    flac_obj.save()
+
+    ok = AudioProcessorService.escribir_metadatos_pro(
+        f_zero,
+        {"title": "Zero Kick", "artist": "Test", "bpm": "135.00", "key": "6A", "first_downbeat_ms": 0.0, "trim_start_ms": 0.0, "skip_cover": True},
+        modo_serato=True,
+    )
+    assert ok is True
+    updated = FLAC(f_zero)
+    assert updated["FIRST_DOWNBEAT_MS"][0] == "0.0"
+    b64_raw = updated["SERATO_BEATGRID"][0]
+    pad_len = (-len(b64_raw)) % 4
+    bg_raw = base64.b64decode(b64_raw + ("=" * pad_len))
+    marker_off = bg_raw.find(b"Serato BeatGrid\x00") + 16 + 6
+    pos_sec, bg_bpm = struct.unpack(">ff", bg_raw[marker_off:marker_off + 8])
+    assert pos_sec == 0.0 and abs(bg_bpm - 135.0) < 1e-3
+
+
+def test_validar_beatgrid_acustico_flags_offgrid_and_confirms_ok(tmp_path):
+    sr = 44100
+    beat_sec = 60.0 / 135.0
+    total = int(sr * 12.0)
+    y = np.zeros(total, dtype=np.float32)
+    t_s = 0.0
+    while t_s + 0.14 < 12.0:
+        idx = int(round(t_s * sr))
+        tk = np.arange(int(0.06 * sr), dtype=np.float32) / sr
+        env = np.exp(-tk * 38.0)
+        freq = 50.0 + 130.0 * np.exp(-tk * 55.0)
+        y[idx:idx + len(tk)] += 0.85 * env * np.sin(2 * np.pi * freq * tk).astype(np.float32)
+        t_s += beat_sec
+
+    fpath = str(tmp_path / "kick_grid_check.flac")
+    sf.write(fpath, y, sr, format="FLAC", subtype="PCM_16")
+
+    ok_res = AudioProcessorService.validar_beatgrid_acustico(fpath, 135.0, 0.0)
+    assert ok_res["grid_status"] == "ok"
+    assert ok_res["phase_err_ms"] < 15.0
+
+    bad_res = AudioProcessorService.validar_beatgrid_acustico(fpath, 135.0, 120.0)
+    assert bad_res["grid_status"] == "offgrid"
+    assert bad_res["phase_err_ms"] >= 90.0
+
+
+def test_auditar_beatgrids_lote_recalibrates_offgrid_track(tmp_path):
+    from services.audit_service import AuditService
+
+    sr = 44100
+    beat_sec = 60.0 / 135.0
+    y = np.zeros(int(sr * 12.0), dtype=np.float32)
+    t_s = 0.0
+    while t_s + 0.14 < 12.0:
+        idx = int(round(t_s * sr))
+        tk = np.arange(int(0.06 * sr), dtype=np.float32) / sr
+        env = np.exp(-tk * 38.0)
+        freq = 50.0 + 130.0 * np.exp(-tk * 55.0)
+        y[idx:idx + len(tk)] += 0.85 * env * np.sin(2 * np.pi * freq * tk).astype(np.float32)
+        t_s += beat_sec
+
+    fpath = str(tmp_path / "recalib_test.flac")
+    sf.write(fpath, y, sr, format="FLAC", subtype="PCM_16")
+
+    svc = AuditService()
+    res = svc.auditar_beatgrids_lote(
+        [{"id": 1, "path": fpath, "b": "135.00", "first_downbeat_ms": 120.0, "duration_sec": 12.0}],
+        recalibrar_offgrid=True,
+    )
+    assert res["status"] == "ok"
+    assert res["counts"]["recalibrated"] == 1
+    assert res["counts"]["ok"] == 1
+    patch = res["patches"][0]
+    assert patch["grid_status"] == "ok"
+    assert patch["first_downbeat_ms"] <= 12.0
+    assert patch["recalibrated"] is True
+

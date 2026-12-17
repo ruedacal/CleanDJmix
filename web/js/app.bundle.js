@@ -11789,6 +11789,10 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const highEnergyTracks = useMemo5(() => {
       return (tracks || []).filter((t2) => Number((t2 == null ? void 0 : t2.e) || (t2 == null ? void 0 : t2.energy) || 0) >= 75);
     }, [tracks]);
+    const gridIssueTracks = useMemo5(() => {
+      const badStates = /* @__PURE__ */ new Set(["corrupt", "offgrid", "offbeat", "drift", "low_confidence"]);
+      return (tracks || []).filter((t2) => Boolean((t2 == null ? void 0 : t2.grid_status) && badStates.has(t2.grid_status)));
+    }, [tracks]);
     const handleToggleSelectRow = (id, e) => {
       if (e && e.stopPropagation) e.stopPropagation();
       setSelectedAuditIds((prev) => {
@@ -12596,7 +12600,7 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         alert("No hay pistas auditadas para configurar para Serato.");
         return;
       }
-      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v4).length;
+      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v5).length;
       if (unauditedCount > 0) {
         const runNow = window.confirm(
           `Hay ${unauditedCount} de ${tracks.length} pistas sin auditor\xEDa ac\xFAstica BPM / BeatGrid actualizados.
@@ -13009,6 +13013,69 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
       }
     };
     const handleInyectarSeratoLote = handleGuardarTodoEnFicheros;
+    const handleAuditarBeatgridsLote = async () => {
+      if (!tracks || tracks.length === 0 || isAuditing) {
+        if (!tracks || tracks.length === 0) alert("No hay pistas cargadas para verificar el BeatGrid.");
+        return;
+      }
+      isProcessCancelledRef.current = false;
+      activeLocalJobRef.current = true;
+      setIsAuditing(true);
+      setBatchProgress(0);
+      startProgressPolling();
+      setBatchStatusMsg(`Auditando BPM y BeatGrid 1.0.0 de ${tracks.length} pistas...`);
+      try {
+        const res = await apiClient.rpc("auditar_beatgrids_lote", tracks, true);
+        if (res && res.status === "ok" && Array.isArray(res.patches)) {
+          const byPath = /* @__PURE__ */ new Map();
+          const byId = /* @__PURE__ */ new Map();
+          res.patches.forEach((p) => {
+            if (p.path) byPath.set(p.path, p);
+            if (p.id !== void 0 && p.id !== null) byId.set(String(p.id), p);
+          });
+          setTracks((prev) => prev.map((trk) => {
+            const patch = trk.path && byPath.get(trk.path) || byId.get(String(trk.id));
+            if (!patch) return trk;
+            return {
+              ...trk,
+              bpm: patch.bpm > 20 ? String(patch.b || patch.bpm) : trk.bpm,
+              b: patch.b || trk.b,
+              trim_start_ms: patch.trim_start_ms !== void 0 ? patch.trim_start_ms : trk.trim_start_ms,
+              first_downbeat_ms: patch.first_downbeat_ms !== void 0 ? patch.first_downbeat_ms : trk.first_downbeat_ms,
+              grid_status: patch.grid_status,
+              grid_phase_err_ms: patch.grid_phase_err_ms,
+              grid_drift_ms: patch.grid_drift_ms,
+              grid_contrast: patch.grid_contrast,
+              beatgrid_v5: true,
+              cues: patch.cues || trk.cues
+            };
+          }));
+          const c = res.counts || {};
+          const issuesCount = (res.problem_tracks || []).length;
+          const msg = `\u2713 BeatGrids verificados: ${c.ok || 0} exactos \xB7 ${c.recalibrated || 0} recalibrados \xB7 ${issuesCount} a revisar`;
+          setBatchProgress(100);
+          setBatchStatusMsg(msg);
+          setSaveFeedback(msg);
+          setTimeout(() => setSaveFeedback(""), 6e3);
+          if (issuesCount > 0) {
+            setFiltro("grid_issues");
+          }
+        } else if (res && res.status !== "cancelled") {
+          setBatchStatusMsg((res == null ? void 0 : res.msg) || "Error al verificar BeatGrids.");
+        }
+      } catch (err) {
+        console.error("Error auditando BeatGrids:", err);
+        setBatchStatusMsg("Error verificando BeatGrids.");
+      } finally {
+        activeLocalJobRef.current = false;
+        stopProgressPolling();
+        setTimeout(() => {
+          setIsAuditing(false);
+          setBatchProgress(0);
+          setBatchStatusMsg("");
+        }, 1400);
+      }
+    };
     const [isAuditPaused, setIsAuditPaused] = useState19(false);
     const handleTogglePausaProceso = async () => {
       const nextState = !isAuditPaused;
@@ -13688,6 +13755,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         if (filtro === "high_energy") return Number((t2 == null ? void 0 : t2.e) || (t2 == null ? void 0 : t2.energy) || 0) >= 75;
         if (filtro === "error") return Boolean(t2 == null ? void 0 : t2.es_fake) || (t2 == null ? void 0 : t2.format) === "FLAC" && String((t2 == null ? void 0 : t2.status) || "").includes("Fake");
         if (filtro === "bad_quality") return isBadQualityTrack(t2);
+        if (filtro === "grid_issues") return Boolean((t2 == null ? void 0 : t2.grid_status) && ["corrupt", "offgrid", "offbeat", "drift", "low_confidence"].includes(t2.grid_status));
         if (filterHeaderSearch) {
           const hTerm = filterHeaderSearch.toLowerCase();
           const matchHeader = ((t2 == null ? void 0 : t2.t) || (t2 == null ? void 0 : t2.title) || "").toLowerCase().includes(hTerm) || ((t2 == null ? void 0 : t2.f) || (t2 == null ? void 0 : t2.filename) || "").toLowerCase().includes(hTerm);
@@ -14167,7 +14235,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             options: [
               { id: "bad_quality", label: "Mala calidad / fakes", count: badQualityTracks.length, tone: "rose" },
               { id: "excellent_quality", label: "Calidad excelente", count: excellentQualityTracks.length, tone: "emerald" },
-              { id: "silences_trimmed", label: "Silencios recortados", count: trimmedSilenceTracks.length, tone: "cyan" }
+              { id: "silences_trimmed", label: "Silencios recortados", count: trimmedSilenceTracks.length, tone: "cyan" },
+              { id: "grid_issues", label: "Beatgrid desfasado / corrupto", count: gridIssueTracks.length, tone: "amber" }
             ]
           },
           {
@@ -14189,6 +14258,16 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           setMixOracleOpen(true);
         },
         title: "Sugerir qu\xE9 pista mezclar a continuaci\xF3n"
+      }
+    ), /* @__PURE__ */ React.createElement(
+      WsButton,
+      {
+        icon: Icons.Activity,
+        label: "Auditar Grids",
+        badge: gridIssueTracks.length > 0 ? gridIssueTracks.length : void 0,
+        disabled: tracks.length === 0 || isAuditing || isInjecting,
+        onClick: handleAuditarBeatgridsLote,
+        title: "Auditar toda la carpeta de golpe para comprobar qu\xE9 BeatGrids 1.0.0 est\xE1n clavados al bombo real y recalibrar autom\xE1ticamente los desfasados"
       }
     ), filtro === "bad_quality" && badQualityTracks.length > 0 && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(
       WsButton,
@@ -14620,7 +14699,31 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         visibleColumns.duration && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-1.5 text-center text-gray-400 font-mono" }, row.duration),
         visibleColumns.bpm && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-1.5 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "ws-bpm text-[13px]" }, row.b || "--")),
         visibleColumns.key && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-1.5 text-center", title: getHarmonicKeyDisplay(row.k) }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: row.k })),
-        visibleColumns.beatgrid_status && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-1.5 text-center" }, parseFloat(row.first_downbeat_ms || 0) > 0 ? /* @__PURE__ */ React.createElement(
+        visibleColumns.beatgrid_status && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-1.5 text-center" }, row.grid_status === "corrupt" ? /* @__PURE__ */ React.createElement(
+          "span",
+          {
+            className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950/85 text-rose-300 border border-rose-700/70 shadow-sm",
+            title: "Archivo da\xF1ado o truncado: libsndfile/FLAC no pudo decodificar la pista por completo."
+          },
+          "\u2715 Corrupto"
+        ) : row.grid_status === "drift" || row.grid_status === "offgrid" || row.grid_status === "offbeat" || row.grid_status === "low_confidence" ? /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: (e) => {
+              e.stopPropagation();
+              if (onOpenBeatgridStudio) onOpenBeatgridStudio(row.id);
+              else if (onNavigateTab) {
+                setSelectedTrack(row.id);
+                onNavigateTab("hotcues");
+              }
+            },
+            className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-950/85 hover:bg-amber-900 text-amber-300 hover:text-white border border-amber-700/70 shadow-sm cursor-pointer transition-all active:scale-95",
+            title: `Beatgrid requiere revisi\xF3n (${row.grid_status}): error fase ${Number(row.grid_phase_err_ms || 0).toFixed(1)} ms \xB7 deriva ${Number(row.grid_drift_ms || 0).toFixed(1)} ms. Clic para ajustar en Estudio.`
+          },
+          /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-amber-400" }),
+          `\u26A0 ${Number(row.first_downbeat_ms || 0).toFixed(0)}ms`
+        ) : parseFloat(row.first_downbeat_ms || 0) > 0 || row.grid_status === "ok" ? /* @__PURE__ */ React.createElement(
           "button",
           {
             type: "button",
@@ -14633,10 +14736,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
               }
             },
             className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-950/80 hover:bg-blue-900 text-cyan-400 hover:text-white border border-blue-800/60 shadow-sm cursor-pointer transition-all active:scale-95",
-            title: `Beatgrid 1.0.0 bloqueado al transitorio del primer golpe de bombo real a ${Number(row.first_downbeat_ms).toFixed(1)} ms. Clic para editar en el Estudio.`
+            title: `Beatgrid 1.0.0 bloqueado al transitorio del primer golpe de bombo real a ${Number(row.first_downbeat_ms || 0).toFixed(1)} ms${row.grid_status === "ok" ? ` (verificado: error ${Number(row.grid_phase_err_ms || 0).toFixed(1)}ms, deriva ${Number(row.grid_drift_ms || 0).toFixed(1)}ms)` : ""}. Clic para editar en el Estudio.`
           },
-          /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse" }),
-          `1.0.0 (${Number(row.first_downbeat_ms).toFixed(0)}ms)`
+          /* @__PURE__ */ React.createElement("span", { className: `w-1.5 h-1.5 rounded-full ${row.grid_status === "ok" ? "bg-emerald-400" : "bg-blue-400 animate-pulse"}` }),
+          `1.0.0 (${Number(row.first_downbeat_ms || 0).toFixed(0)}ms)`
         ) : /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -30233,7 +30336,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         this.isPaused = false;
         this.activeActionLabel = `EN CABINA \xB7 ${track.cue_in_label || "ENTRADA BEAT 1"}`;
         this._preloadNext(idx + 1, "B");
-        this._startTicker();
+        this._startTicker(50);
       } catch (err) {
         this.lastError = `Error reproduciendo audio: ${(err == null ? void 0 : err.message) || err}`;
         this.isPlaying = false;
@@ -30268,7 +30371,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         this.isPlaying = true;
         this.isPaused = false;
         this.activeActionLabel = "SESI\xD3N EN VIVO";
-        this._startTicker();
+        this._startTicker(this.transitionState ? 20 : 50);
       } catch (err) {
         this.lastError = `Error reanudando sesi\xF3n: ${(err == null ? void 0 : err.message) || err}`;
       }
@@ -30380,6 +30483,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         if (this.transitionState) {
           this.transitionState.starting = false;
           this.transitionState.startedAtMs = performance.now();
+          this._startTicker(20);
         }
       } catch (err) {
         this.lastError = `Error lanzando mezcla entrante: ${(err == null ? void 0 : err.message) || err}`;
@@ -30388,28 +30492,36 @@ Respuesta: ${qa.a}`).join("\n\n"),
     }
     _runBeatPhaseLock(outDeck, inDeck, outTrack, inTrack, ts) {
       if (!outDeck || !inDeck || !outTrack || !inTrack || inDeck.audio.paused) return;
-      const outM = getBeatMetrics(outTrack, outDeck.audio.currentTime || 0);
-      const inM = getBeatMetrics(inTrack, inDeck.audio.currentTime || 0);
+      const outTime = outDeck.audio.currentTime || 0;
+      const inTime = inDeck.audio.currentTime || 0;
+      const outM = getBeatMetrics(outTrack, outTime);
+      const inM = getBeatMetrics(inTrack, inTime);
       const diffBeats = wrapPhaseDelta(outM.beatFrac - inM.beatFrac);
-      const syncedBpm = Number(inTrack.synced_bpm || outTrack.synced_bpm || 128);
-      const errorMs = diffBeats * (6e4 / syncedBpm);
+      const outLiveRate = outDeck.audio.playbackRate || outDeck.baseRate || 1;
+      const outSrcBpm = Number(outTrack.genre_bpm || outTrack.synced_bpm || 128) || 128;
+      const outLiveBpm = outSrcBpm * outLiveRate;
+      const inSrcBpm = Number(inTrack.genre_bpm || 0);
+      const targetBaseRate = inSrcBpm > 20 ? clamp(outLiveBpm / inSrcBpm, 0.85, 1.15) : inDeck.baseRate || 1;
+      const errorMs = diffBeats * (6e4 / Math.max(50, outLiveBpm));
       this.phaseErrorMs = Math.round(errorMs);
-      this.isPhaseLocked = Math.abs(errorMs) <= 12;
+      this.isPhaseLocked = Math.abs(errorMs) <= 10;
       const elapsedSinceStart = performance.now() - (ts.startedAtMs || 0);
-      if (!ts.phaseHardSynced && elapsedSinceStart >= 70 && elapsedSinceStart <= 400 && Math.abs(errorMs) > 30) {
+      const lastHardSyncAt = ts.lastHardSyncAtMs || 0;
+      if (!ts.swapped && elapsedSinceStart >= 60 && elapsedSinceStart <= 650 && elapsedSinceStart - lastHardSyncAt >= 180 && Math.abs(errorMs) > 16) {
+        ts.lastHardSyncAtMs = elapsedSinceStart;
         ts.phaseHardSynced = true;
         try {
-          inDeck.audio.currentTime = Math.max(0, (inDeck.audio.currentTime || 0) + diffBeats * inM.srcBeatSec);
+          const dur = Number.isFinite(inDeck.audio.duration) ? inDeck.audio.duration : inTrack.duration_sec || 60;
+          inDeck.audio.currentTime = clamp(inTime + diffBeats * inM.srcBeatSec, 0, Math.max(0, dur - 0.5));
         } catch (_) {
         }
         return;
       }
-      const baseRate = inDeck.baseRate || 1;
-      if (Math.abs(errorMs) > 6) {
-        const nudge = clamp(diffBeats * 0.24, -0.025, 0.025);
-        inDeck.audio.playbackRate = baseRate * (1 + nudge);
-      } else if (Math.abs(inDeck.audio.playbackRate - baseRate) > 2e-4) {
-        inDeck.audio.playbackRate = baseRate;
+      if (Math.abs(errorMs) > 5) {
+        const nudge = clamp(diffBeats * 0.42, -0.035, 0.035);
+        inDeck.audio.playbackRate = targetBaseRate * (1 + nudge);
+      } else if (Math.abs(inDeck.audio.playbackRate - targetBaseRate) > 2e-4) {
+        inDeck.audio.playbackRate = targetBaseRate;
       }
     }
     _completeTransition() {
@@ -30438,6 +30550,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this.phaseErrorMs = 0;
       this.isPhaseLocked = false;
       this.activeActionLabel = "MEZCLA COMPLETADA \xB7 EN GROOVE";
+      this._startTicker(50);
       this._preloadNext(this.currentIndex + 1, ts.outDeckId);
       this._emit();
     }
@@ -30496,9 +30609,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       this._emit();
     }
-    _startTicker() {
+    _startTicker(intervalMs = 50) {
       this._stopTicker();
-      this.tickerId = setInterval(() => this._tick(), 50);
+      this.tickerId = setInterval(() => this._tick(), intervalMs);
     }
     _stopTicker() {
       if (this.tickerId !== null) {

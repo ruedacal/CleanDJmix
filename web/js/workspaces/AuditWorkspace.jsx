@@ -1265,6 +1265,11 @@ export const AuditWorkspace = ({
         return (tracks || []).filter(t => Number(t?.e || t?.energy || 0) >= 75);
     }, [tracks]);
 
+    const gridIssueTracks = useMemo(() => {
+        const badStates = new Set(['corrupt', 'offgrid', 'offbeat', 'drift', 'low_confidence']);
+        return (tracks || []).filter(t => Boolean(t?.grid_status && badStates.has(t.grid_status)));
+    }, [tracks]);
+
     const handleToggleSelectRow = (id, e) => {
         if (e && e.stopPropagation) e.stopPropagation();
         setSelectedAuditIds(prev => {
@@ -2108,7 +2113,7 @@ export const AuditWorkspace = ({
             alert("No hay pistas auditadas para configurar para Serato.");
             return;
         }
-        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v4).length;
+        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v5).length;
         if (unauditedCount > 0) {
             const runNow = window.confirm(
                 `Hay ${unauditedCount} de ${tracks.length} pistas sin auditoría acústica BPM / BeatGrid actualizados.\n\n` +
@@ -2549,6 +2554,70 @@ export const AuditWorkspace = ({
     };
 
     const handleInyectarSeratoLote = handleGuardarTodoEnFicheros;
+
+    const handleAuditarBeatgridsLote = async () => {
+        if (!tracks || tracks.length === 0 || isAuditing) {
+            if (!tracks || tracks.length === 0) alert("No hay pistas cargadas para verificar el BeatGrid.");
+            return;
+        }
+        isProcessCancelledRef.current = false;
+        activeLocalJobRef.current = true;
+        setIsAuditing(true);
+        setBatchProgress(0);
+        startProgressPolling();
+        setBatchStatusMsg(`Auditando BPM y BeatGrid 1.0.0 de ${tracks.length} pistas...`);
+        try {
+            const res = await apiClient.rpc('auditar_beatgrids_lote', tracks, true);
+            if (res && res.status === 'ok' && Array.isArray(res.patches)) {
+                const byPath = new Map();
+                const byId = new Map();
+                res.patches.forEach(p => {
+                    if (p.path) byPath.set(p.path, p);
+                    if (p.id !== undefined && p.id !== null) byId.set(String(p.id), p);
+                });
+                setTracks(prev => prev.map(trk => {
+                    const patch = (trk.path && byPath.get(trk.path)) || byId.get(String(trk.id));
+                    if (!patch) return trk;
+                    return {
+                        ...trk,
+                        bpm: patch.bpm > 20 ? String(patch.b || patch.bpm) : trk.bpm,
+                        b: patch.b || trk.b,
+                        trim_start_ms: patch.trim_start_ms !== undefined ? patch.trim_start_ms : trk.trim_start_ms,
+                        first_downbeat_ms: patch.first_downbeat_ms !== undefined ? patch.first_downbeat_ms : trk.first_downbeat_ms,
+                        grid_status: patch.grid_status,
+                        grid_phase_err_ms: patch.grid_phase_err_ms,
+                        grid_drift_ms: patch.grid_drift_ms,
+                        grid_contrast: patch.grid_contrast,
+                        beatgrid_v5: true,
+                        cues: patch.cues || trk.cues,
+                    };
+                }));
+                const c = res.counts || {};
+                const issuesCount = (res.problem_tracks || []).length;
+                const msg = `✓ BeatGrids verificados: ${c.ok || 0} exactos · ${c.recalibrated || 0} recalibrados · ${issuesCount} a revisar`;
+                setBatchProgress(100);
+                setBatchStatusMsg(msg);
+                setSaveFeedback(msg);
+                setTimeout(() => setSaveFeedback(''), 6000);
+                if (issuesCount > 0) {
+                    setFiltro('grid_issues');
+                }
+            } else if (res && res.status !== 'cancelled') {
+                setBatchStatusMsg(res?.msg || "Error al verificar BeatGrids.");
+            }
+        } catch (err) {
+            console.error("Error auditando BeatGrids:", err);
+            setBatchStatusMsg("Error verificando BeatGrids.");
+        } finally {
+            activeLocalJobRef.current = false;
+            stopProgressPolling();
+            setTimeout(() => {
+                setIsAuditing(false);
+                setBatchProgress(0);
+                setBatchStatusMsg('');
+            }, 1400);
+        }
+    };
 
     const [isAuditPaused, setIsAuditPaused] = useState(false);
 
@@ -3274,6 +3343,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             if (filtro === 'high_energy') return Number(t?.e || t?.energy || 0) >= 75;
             if (filtro === 'error') return Boolean(t?.es_fake) || (t?.format === 'FLAC' && String(t?.status || '').includes('Fake'));
             if (filtro === 'bad_quality') return isBadQualityTrack(t);
+            if (filtro === 'grid_issues') return Boolean(t?.grid_status && ['corrupt', 'offgrid', 'offbeat', 'drift', 'low_confidence'].includes(t.grid_status));
 
             // Filtros de Cabecera (TODAS LAS COLUMNAS)
             if (filterHeaderSearch) {
@@ -4018,6 +4088,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             { id: 'bad_quality', label: 'Mala calidad / fakes', count: badQualityTracks.length, tone: 'rose' },
                                             { id: 'excellent_quality', label: 'Calidad excelente', count: excellentQualityTracks.length, tone: 'emerald' },
                                             { id: 'silences_trimmed', label: 'Silencios recortados', count: trimmedSilenceTracks.length, tone: 'cyan' },
+                                            { id: 'grid_issues', label: 'Beatgrid desfasado / corrupto', count: gridIssueTracks.length, tone: 'amber' },
                                         ],
                                     },
                                     {
@@ -4036,6 +4107,14 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 disabled={tracks.length === 0}
                                 onClick={() => { setMixOracleTargetTrack(currentTrack || tracks[0]); setMixOracleOpen(true); }}
                                 title="Sugerir qué pista mezclar a continuación"
+                            />
+                            <WsButton
+                                icon={Icons.Activity}
+                                label="Auditar Grids"
+                                badge={gridIssueTracks.length > 0 ? gridIssueTracks.length : undefined}
+                                disabled={tracks.length === 0 || isAuditing || isInjecting}
+                                onClick={handleAuditarBeatgridsLote}
+                                title="Auditar toda la carpeta de golpe para comprobar qué BeatGrids 1.0.0 están clavados al bombo real y recalibrar automáticamente los desfasados"
                             />
 
                             {(filtro === 'bad_quality' && badQualityTracks.length > 0) && (
@@ -4859,7 +4938,28 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         )}
                                         {visibleColumns.beatgrid_status && (
                                             <td className="py-2 px-1.5 text-center">
-                                                {parseFloat(row.first_downbeat_ms || 0) > 0 ? (
+                                                {row.grid_status === 'corrupt' ? (
+                                                    <span
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950/85 text-rose-300 border border-rose-700/70 shadow-sm"
+                                                        title="Archivo dañado o truncado: libsndfile/FLAC no pudo decodificar la pista por completo."
+                                                    >
+                                                        ✕ Corrupto
+                                                    </span>
+                                                ) : (row.grid_status === 'drift' || row.grid_status === 'offgrid' || row.grid_status === 'offbeat' || row.grid_status === 'low_confidence') ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            if (onOpenBeatgridStudio) onOpenBeatgridStudio(row.id);
+                                                            else if (onNavigateTab) { setSelectedTrack(row.id); onNavigateTab('hotcues'); }
+                                                        }}
+                                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-950/85 hover:bg-amber-900 text-amber-300 hover:text-white border border-amber-700/70 shadow-sm cursor-pointer transition-all active:scale-95"
+                                                        title={`Beatgrid requiere revisión (${row.grid_status}): error fase ${Number(row.grid_phase_err_ms || 0).toFixed(1)} ms · deriva ${Number(row.grid_drift_ms || 0).toFixed(1)} ms. Clic para ajustar en Estudio.`}
+                                                    >
+                                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                                                        {`⚠ ${Number(row.first_downbeat_ms || 0).toFixed(0)}ms`}
+                                                    </button>
+                                                ) : (parseFloat(row.first_downbeat_ms || 0) > 0 || row.grid_status === 'ok') ? (
                                                     <button
                                                         type="button"
                                                         onClick={(e) => {
@@ -4868,10 +4968,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                             else if (onNavigateTab) { setSelectedTrack(row.id); onNavigateTab('hotcues'); }
                                                         }}
                                                         className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-950/80 hover:bg-blue-900 text-cyan-400 hover:text-white border border-blue-800/60 shadow-sm cursor-pointer transition-all active:scale-95"
-                                                        title={`Beatgrid 1.0.0 bloqueado al transitorio del primer golpe de bombo real a ${Number(row.first_downbeat_ms).toFixed(1)} ms. Clic para editar en el Estudio.`}
+                                                        title={`Beatgrid 1.0.0 bloqueado al transitorio del primer golpe de bombo real a ${Number(row.first_downbeat_ms || 0).toFixed(1)} ms${row.grid_status === 'ok' ? ` (verificado: error ${Number(row.grid_phase_err_ms || 0).toFixed(1)}ms, deriva ${Number(row.grid_drift_ms || 0).toFixed(1)}ms)` : ''}. Clic para editar en el Estudio.`}
                                                     >
-                                                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-pulse"></span>
-                                                        {`1.0.0 (${Number(row.first_downbeat_ms).toFixed(0)}ms)`}
+                                                        <span className={`w-1.5 h-1.5 rounded-full ${row.grid_status === 'ok' ? 'bg-emerald-400' : 'bg-blue-400 animate-pulse'}`}></span>
+                                                        {`1.0.0 (${Number(row.first_downbeat_ms || 0).toFixed(0)}ms)`}
                                                     </button>
                                                 ) : (
                                                     <button

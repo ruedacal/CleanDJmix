@@ -236,7 +236,7 @@ class AudioProcessorService:
 
     @staticmethod
     def _extraer_envolventes_bpm_grid(mono, sr: int):
-        """Extrae envolvente de ataque subgrave (40-120 Hz) y banda ancha para bloqueo de bombo.
+        """Extrae envolventes de ataque de bombo (55-260 Hz punch), banda ancha y nivel sub (40-120 Hz).
         Usa actual_fs = sr / hop exacto (sin asumir 2000 Hz) y filtrado cero-fase sosfiltfilt."""
         import numpy as np
         from scipy.signal import butter, sosfiltfilt
@@ -245,30 +245,56 @@ class AudioProcessorService:
         actual_fs = float(sr) / float(hop)
         n_hops = len(mono) // hop
         if n_hops < 24:
-            return None, None, actual_fs
+            return None, None, None, actual_fs
 
         usable = n_hops * hop
         mono_u = mono[:usable]
-        hi_cut = min(120.0, float(sr) * 0.45)
-        lo_cut = min(40.0, hi_cut * 0.5)
-        try:
-            sos = butter(2, [lo_cut, hi_cut], btype='bandpass', fs=float(sr), output='sos')
-            sub = sosfiltfilt(sos, mono_u)
-        except Exception:
-            sub = mono_u
-
-        env_sub = np.sqrt(np.mean(sub.reshape((n_hops, hop)) ** 2, axis=1))
+        # Broadband se calcula a resolución nativa completa antes de decimar subbandas graves (<260 Hz)
         env_bb = np.sqrt(np.mean(mono_u.reshape((n_hops, hop)) ** 2, axis=1))
 
-        on_sub = np.maximum(0.0, np.diff(env_sub, prepend=env_sub[0]))
+        # Decimar por un divisor exacto de `hop` manteniendo sr_sub >= 3500 Hz (>13x la frecuencia máxima 260 Hz)
+        # para acelerar ~10x sosfiltfilt sin introducir aliasing ni desalinear frames por hop.
+        dec = 1
+        for k_div in range(hop, 1, -1):
+            if hop % k_div == 0 and (float(sr) / float(k_div)) >= 3500.0:
+                dec = k_div
+                break
+        if dec > 1:
+            sr_filt = float(sr) / float(dec)
+            k_per_hop = hop // dec
+            mono_filt = np.mean(mono_u.reshape((n_hops * k_per_hop, dec)), axis=1)
+        else:
+            sr_filt = float(sr)
+            k_per_hop = hop
+            mono_filt = mono_u
+
+        hi_punch = min(260.0, sr_filt * 0.45)
+        lo_punch = min(55.0, hi_punch * 0.5)
+        hi_sub = min(120.0, sr_filt * 0.45)
+        lo_sub = min(40.0, hi_sub * 0.5)
+        try:
+            sos_p = butter(3, [lo_punch, hi_punch], btype='bandpass', fs=sr_filt, output='sos')
+            punch = sosfiltfilt(sos_p, mono_filt)
+        except Exception:
+            punch = mono_filt
+        try:
+            sos_s = butter(2, [lo_sub, hi_sub], btype='bandpass', fs=sr_filt, output='sos')
+            sub = sosfiltfilt(sos_s, mono_filt)
+        except Exception:
+            sub = punch
+
+        env_punch = np.sqrt(np.mean(punch.reshape((n_hops, k_per_hop)) ** 2, axis=1))
+        env_sub = np.sqrt(np.mean(sub.reshape((n_hops, k_per_hop)) ** 2, axis=1))
+
+        on_punch = np.maximum(0.0, np.diff(env_punch, prepend=env_punch[0]))
         on_bb = np.maximum(0.0, np.diff(env_bb, prepend=env_bb[0]))
 
-        # Núcleo impar simétrico (~3.5ms) -> retardo de grupo cero exacto
-        k_win = max(3, int(round(0.0035 * actual_fs)) | 1)
+        # Núcleo impar simétrico (~3ms) -> retardo de grupo cero exacto sin ensanchar el transiente
+        k_win = max(3, int(round(0.003 * actual_fs)) | 1)
         kernel = np.ones(k_win, dtype=np.float64) / float(k_win)
-        on_sub_s = np.convolve(on_sub, kernel, mode='same')
+        on_punch_s = np.convolve(on_punch, kernel, mode='same')
         on_bb_s = np.convolve(on_bb, kernel, mode='same')
-        return on_sub_s, on_bb_s, actual_fs
+        return on_punch_s, on_bb_s, env_sub, actual_fs
 
     @staticmethod
     def _calcular_silence_trim_cabecera_y_cola(ruta: str, sr: int, total_frames: int, mono_head, sr_head: int, incluir_cola: bool = False):
@@ -346,30 +372,37 @@ class AudioProcessorService:
                 dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
                 dur_total_ms = round(dur_total * 1000.0, 1)
 
-                head_sec = min(65.0, dur_total)
+                head_sec = min(58.0, dur_total)
                 head_frames = min(total_frames, max(1, int(round(head_sec * sr))))
                 d_head, _ = sf.read(ruta, start=0, frames=head_frames, dtype='float32')
                 mono_head = np.mean(d_head, axis=1) if d_head.ndim > 1 else d_head
 
-                mono_late = None
-                offset_late = 0.0
+                extra_windows = []
                 if dur_total > 110.0:
-                    offset_late = round(dur_total * 0.56, 3)
-                    late_sec = min(45.0, max(8.0, dur_total - offset_late - 2.0))
-                    start_late = min(total_frames - 1, int(round(offset_late * sr)))
-                    late_frames = min(total_frames - start_late, int(round(late_sec * sr)))
-                    if late_frames > sr * 8:
-                        d_late, _ = sf.read(ruta, start=start_late, frames=late_frames, dtype='float32')
-                        mono_late = np.mean(d_late, axis=1) if d_late.ndim > 1 else d_late
+                    for w_frac, w_sec in ((0.30, 32.0), (0.66, 35.0)):
+                        off_w = round(dur_total * w_frac, 3)
+                        st_w = min(total_frames - 1, int(round(off_w * sr)))
+                        fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - off_w - 1.5)) * sr)))
+                        if fr_w > sr * 8:
+                            dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
+                            mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                            extra_windows.append((off_w, mw))
+                elif dur_total > 50.0:
+                    off_w = round(dur_total * 0.55, 3)
+                    st_w = min(total_frames - 1, int(round(off_w * sr)))
+                    fr_w = min(total_frames - st_w, int(round(25.0 * sr)))
+                    if fr_w > sr * 8:
+                        dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
+                        mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                        extra_windows.append((off_w, mw))
             except Exception:
-                mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=65.0)
+                mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=58.0)
                 if mono_head is None or len(mono_head) == 0:
                     return (fallback_bpm, 0.0, 0.0, 0.0)
                 total_frames = len(mono_head)
                 dur_total = float(total_frames) / float(sr)
                 dur_total_ms = round(dur_total * 1000.0, 1)
-                mono_late = None
-                offset_late = 0.0
+                extra_windows = []
 
             if mono_head is None or len(mono_head) < max(64, int(sr * 0.25)):
                 return (fallback_bpm, 0.0, 0.0, dur_total_ms)
@@ -378,8 +411,8 @@ class AudioProcessorService:
                 ruta, sr, total_frames, mono_head, sr, incluir_cola=incluir_cola
             )
 
-            on_early_sub, on_early_bb, actual_fs = AudioProcessorService._extraer_envolventes_bpm_grid(mono_head, sr)
-            if on_early_sub is None or float(np.max(on_early_sub)) < 1e-6:
+            on_early_punch, on_early_bb, env_early_sub, actual_fs = AudioProcessorService._extraer_envolventes_bpm_grid(mono_head, sr)
+            if on_early_punch is None or (float(np.max(on_early_punch)) < 1e-6 and float(np.max(on_early_bb)) < 1e-6):
                 return (fallback_bpm, trim_start_ms, trim_start_ms, trim_end_ms)
 
             # Clips muy cortos (< 4s, p. ej. test sintético con un solo kick tras silencio)
@@ -393,36 +426,49 @@ class AudioProcessorService:
                 downbeat_ms = max(trim_start_ms, k_ms)
                 return (fallback_bpm, trim_start_ms, downbeat_ms, trim_end_ms)
 
-            on_late_sub, on_late_bb = None, None
-            if mono_late is not None:
-                on_late_sub, on_late_bb, _ = AudioProcessorService._extraer_envolventes_bpm_grid(mono_late, sr)
+            windows_data = [
+                (
+                    0.0,
+                    on_early_punch,
+                    on_early_bb,
+                    env_early_sub,
+                    float(np.percentile(on_early_punch, 95)),
+                )
+            ]
+            for off_w, mw in extra_windows:
+                pw, bw, sw, _ = AudioProcessorService._extraer_envolventes_bpm_grid(mw, sr)
+                if pw is not None and len(pw) > 100:
+                    windows_data.append((off_w, pw, bw, sw, float(np.percentile(pw, 95))))
 
-            # Segmento activo para autocorrelación (evitar intros ambientales mudas si la pista es larga)
-            skip_samp = int(min(15.0, dur_total * 0.12) * actual_fs) if dur_total > 40.0 else 0
-            groove_sig = on_early_sub[skip_samp:] if len(on_early_sub) - skip_samp > int(actual_fs * 12.0) else on_early_sub
-            if float(np.percentile(groove_sig, 99.5)) < 1e-5 and on_late_sub is not None:
-                groove_sig = on_late_sub
-
-            x = groove_sig - float(np.mean(groove_sig))
-            n_fft = 1 << (2 * len(x) - 1).bit_length()
-            fx = np.fft.rfft(x, n=n_fft)
-            ac = np.fft.irfft(fx * np.conj(fx), n=n_fft)[:len(x)]
-            norm_counts = np.arange(len(x), 0, -1, dtype=np.float64)
-            ac = ac / np.maximum(1.0, norm_counts)
-            if ac[0] > 0.0:
-                ac = ac / ac[0]
-
+            # Autocorrelación FFT por ventana para no quedar atrapado en intros largas sin bombo (Born Slippy, Viserion, Ayla...)
             lag_min = max(4, int(actual_fs * 60.0 / 185.0))
-            lag_max = min(len(ac) // 8 - 2, int(actual_fs * 60.0 / 70.0))
+            seed_bpms = []
+            best_comb_quality = -1.0
+            best_comb_data = None
             coarse_bpm = fallback_bpm
-            comb_by_lag = None
-            if lag_max > lag_min + 2:
-                lags = np.arange(lag_min, lag_max + 1)
-                comb = ac[lags] + 0.85 * ac[2 * lags] + 0.65 * ac[4 * lags] + 0.45 * ac[8 * lags]
-                comb_by_lag = (lag_min, lag_max, comb)
-                pk = int(lags[int(np.argmax(comb))])
 
-                # Desambiguar mitad / doble octava hasta 185 BPM y subarmónico 3:4
+            for w_idx_pos, (w_off, pw, bw, sw, wp95) in enumerate(windows_data):
+                skip_s = int(min(12.0, dur_total * 0.12) * actual_fs) if (w_idx_pos == 0 and dur_total > 40.0) else 0
+                g_sig = pw[skip_s:] if len(pw) - skip_s > int(actual_fs * 12.0) else pw
+                if float(np.percentile(g_sig, 99.5)) < 1e-5:
+                    continue
+                xg = g_sig - float(np.mean(g_sig))
+                n_fft = 1 << (2 * len(xg) - 1).bit_length()
+                fx = np.fft.rfft(xg, n=n_fft)
+                ac = np.fft.irfft(fx * np.conj(fx), n=n_fft)[:len(xg)]
+                ac = ac / np.maximum(1.0, np.arange(len(xg), 0, -1, dtype=np.float64))
+                if ac[0] > 0.0:
+                    ac = ac / ac[0]
+                w_lag_max = min(len(ac) // 8 - 2, int(actual_fs * 60.0 / 70.0))
+                if w_lag_max <= lag_min + 2:
+                    continue
+                lags = np.arange(lag_min, w_lag_max + 1)
+                comb = ac[lags] + 0.85 * ac[2 * lags] + 0.65 * ac[4 * lags] + 0.45 * ac[8 * lags]
+                pk_i = int(np.argmax(comb))
+                pk = int(lags[pk_i])
+                comb_peak = float(comb[pk_i])
+                qual = comb_peak * max(1e-6, wp95)
+
                 lag_half = int(round(pk / 2.0))
                 lag_3_4 = int(round(pk * 0.75))
                 if lag_half >= lag_min and ac[lag_half] >= 0.50 * ac[pk] and (60.0 * actual_fs / float(lag_half)) <= 185.0:
@@ -442,82 +488,160 @@ class AudioProcessorService:
                             den = 2.0 * (2.0 * y1 - y0 - y2)
                             delta = (y0 - y2) / den if den != 0.0 else 0.0
                             best_c = (60.0 * actual_fs * float(mult)) / float(loc + delta)
-                coarse_bpm = float(best_c)
 
-            # Barrido Phase-Fold dual (temprano + tardío) para máxima nitidez sin deriva
-            t_early = np.arange(len(on_early_sub), dtype=np.float64) / actual_fs
-            w_early = on_early_sub
-            if on_late_sub is not None and len(on_late_sub) > 100:
-                t_all = np.concatenate([t_early, offset_late + (np.arange(len(on_late_sub), dtype=np.float64) / actual_fs)])
-                w_sub_all = np.concatenate([w_early, on_late_sub])
-                w_bb_all = np.concatenate([on_early_bb, on_late_bb])
-            else:
-                t_all = t_early
-                w_sub_all = w_early
-                w_bb_all = on_early_bb
+                seed_bpms.append((qual, float(best_c)))
+                if qual > best_comb_quality:
+                    best_comb_quality = qual
+                    coarse_bpm = float(best_c)
+                    best_comb_data = (lag_min, w_lag_max, comb)
 
-            n_bins = 256
+            # Evaluar también la relación de ritmo percibido en ventanas activas
+            max_wp95 = max(wd[4] for wd in windows_data)
+            active_windows = [wd for wd in windows_data if wd[4] >= 0.28 * max_wp95] or windows_data
+
+            def _cat_windows(win_list):
+                ts = np.concatenate([w_off + np.arange(len(pw), dtype=np.float64) / actual_fs for w_off, pw, _, _, _ in win_list])
+                ps = np.concatenate([pw for _, pw, _, _, _ in win_list])
+                bs = np.concatenate([bw for _, _, bw, _, _ in win_list])
+                ss = np.concatenate([sw for _, _, _, sw, _ in win_list])
+                return ts, ps, bs, ss
+
+            t_all, w_punch_all, w_bb_all, w_sub_lvl_all = _cat_windows(active_windows)
+            w_bpm_all = w_punch_all * 0.65 + w_bb_all * 0.35
+
             smooth_k = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
 
-            def _fold_profile(cand_bpm: float, bins_count: int = n_bins, weights=None):
+            def _fold_profile(cand_bpm: float, bins_count: int = None, weights=None, mean_norm: bool = False, t_vec=None):
                 b_sec = 60.0 / float(cand_bpm)
-                ph_idx = np.floor(((t_all % b_sec) / b_sec) * bins_count).astype(np.int64) % bins_count
-                wt = w_sub_all if weights is None else weights
-                folded = np.bincount(ph_idx, weights=wt, minlength=bins_count).astype(np.float64)
+                # Resolución física constante (~3 ms/bin) salvo que se pida otro bins_count explícito
+                nb = bins_count if bins_count is not None else max(96, int(round(b_sec * 333.0)))
+                tv = t_all if t_vec is None else t_vec
+                scale = (float(cand_bpm) / 60.0) * float(nb)
+                ph_idx = (tv * scale).astype(np.int64) % nb
+                wt = w_bpm_all if weights is None else weights
+                folded = np.bincount(ph_idx, weights=wt, minlength=nb).astype(np.float64)
+                if mean_norm:
+                    counts = np.maximum(1.0, np.bincount(ph_idx, minlength=nb).astype(np.float64))
+                    folded = folded / counts
                 padded = np.concatenate([folded[-2:], folded, folded[:2]])
                 smoothed = np.convolve(padded, smooth_k, mode='valid')
-                return smoothed, b_sec
+                return smoothed, folded, b_sec, nb
+
+            def _make_coarse_trace(t_vec, w_vec):
+                c_dec = 4
+                n_c = len(w_vec) // c_dec
+                if n_c < 64:
+                    return t_vec, w_vec
+                w_c = np.max(w_vec[:n_c * c_dec].reshape((n_c, c_dec)), axis=1)
+                t_c = t_vec[:n_c * c_dec:c_dec] + (1.5 / actual_fs)
+                return t_c, w_c
+
+            t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
+            _COARSE_BINS = 160
+
+            def _fold_score_fast(cand_bpm: float) -> float:
+                if cand_bpm < 60.0 or cand_bpm > 205.0:
+                    return -1.0
+                scale = (float(cand_bpm) / 60.0) * float(_COARSE_BINS)
+                ph_idx = (t_coarse * scale).astype(np.int64) % _COARSE_BINS
+                folded = np.bincount(ph_idx, weights=w_coarse, minlength=_COARSE_BINS).astype(np.float64)
+                padded = np.concatenate([folded[-2:], folded, folded[:2]])
+                prof = np.convolve(padded, smooth_k, mode='valid')
+                med = float(np.median(prof))
+                if med <= 1e-12:
+                    return float(np.max(prof))
+                return float(np.max(prof) - med) / med
 
             def _fold_score(cand_bpm: float) -> float:
                 if cand_bpm < 60.0 or cand_bpm > 205.0:
                     return -1.0
-                prof, _ = _fold_profile(cand_bpm)
-                return float(np.max(prof))
+                prof, _, _, _ = _fold_profile(cand_bpm, mean_norm=True)
+                med = float(np.median(prof))
+                if med <= 1e-12:
+                    return float(np.max(prof))
+                return float(np.max(prof) - med) / med
+
+            # Construir candidatos de todas las ventanas rítmicas + octavas 2x / 0.75x + bpm_hint
+            raw_centers = [s_bpm for _, s_bpm in seed_bpms]
+            if bpm_hint and float(bpm_hint) > 40.0:
+                raw_centers.append(float(bpm_hint))
+            if not raw_centers:
+                raw_centers = [coarse_bpm]
+
+            unique_centers = []
+            for c_raw in raw_centers:
+                cands_c = [c_raw]
+                if c_raw < 96.0 and c_raw * 2.0 <= 185.0:
+                    cands_c.append(c_raw * 2.0)
+                if c_raw > 145.0:
+                    cands_c.append(c_raw * 0.75)
+                for cv in cands_c:
+                    if 68.0 <= cv <= 190.0 and not any(abs(cv - u) < 0.35 for u in unique_centers):
+                        unique_centers.append(cv)
 
             best_bpm = coarse_bpm
-            best_score = _fold_score(coarse_bpm)
+            best_fast = _fold_score_fast(coarse_bpm)
+            top_peaks = [(best_fast, coarse_bpm)]
+            for center in unique_centers:
+                c_best_b = center
+                c_best_s = -1.0
+                for cb in np.arange(center - 0.72, center + 0.74, 0.04):
+                    sc = _fold_score_fast(float(cb))
+                    if sc > c_best_s:
+                        c_best_s = sc
+                        c_best_b = float(cb)
+                top_peaks.append((c_best_s, c_best_b))
+                if c_best_s > best_fast:
+                    best_fast = c_best_s
+                    best_bpm = c_best_b
 
-            # Explorar vecindad ±0.60 BPM y también la pista de bpm_hint (solo si no choca >1.5%)
-            grid_cands = list(np.arange(coarse_bpm - 0.60, coarse_bpm + 0.61, 0.02))
-            if bpm_hint and float(bpm_hint) > 40.0:
-                hf = float(bpm_hint)
-                grid_cands.extend(list(np.arange(hf - 0.20, hf + 0.21, 0.02)))
+            # Evaluar a resolución completa los 2 centros más fuertes de la búsqueda gruesa
+            top_peaks.sort(key=lambda x: x[0], reverse=True)
+            cand_fine_centers = []
+            for _, pk_b in top_peaks:
+                if not any(abs(pk_b - u) < 0.25 for u in cand_fine_centers):
+                    cand_fine_centers.append(pk_b)
+                if len(cand_fine_centers) >= 2:
+                    break
 
-            for cb in grid_cands:
+            best_score = -1.0
+            for c_f in cand_fine_centers:
+                for cb in np.arange(c_f - 0.08, c_f + 0.082, 0.01):
+                    sc = _fold_score(float(cb))
+                    if sc > best_score:
+                        best_score = sc
+                        best_bpm = float(cb)
+
+            for cb in np.arange(best_bpm - 0.025, best_bpm + 0.026, 0.005):
                 sc = _fold_score(float(cb))
                 if sc > best_score:
                     best_score = sc
                     best_bpm = float(cb)
 
-            for cb in np.arange(best_bpm - 0.06, best_bpm + 0.062, 0.005):
-                sc = _fold_score(float(cb))
-                if sc > best_score:
-                    best_score = sc
-                    best_bpm = float(cb)
-
-            # Desambiguar octava residual: si <96 BPM tiene bombos fuertes en el semigolpe y comb sólido al doble, doblar
+            # Desambiguar octava residual usando comb de la ventana de mayor energía rítmica
             if best_bpm < 96.0 and best_bpm * 2.0 <= 185.0:
-                fold_oct, _ = _fold_profile(best_bpm, bins_count=64, weights=w_sub_all)
+                fold_oct, _, _, _ = _fold_profile(best_bpm, bins_count=64, weights=w_punch_all)
                 pk_oct = int(np.argmax(fold_oct))
                 half_oct = (pk_oct + 32) % 64
                 pv_oct = max(float(fold_oct[(pk_oct + d) % 64]) for d in range(-3, 4))
                 hv_oct = max(float(fold_oct[(half_oct + d) % 64]) for d in range(-3, 4))
                 comb_ok = True
-                if comb_by_lag is not None:
-                    c_lo, c_hi, c_arr = comb_by_lag
+                if best_comb_data is not None:
+                    c_lo, c_hi, c_arr = best_comb_data
                     l1 = int(round(60.0 * actual_fs / best_bpm))
                     l2 = int(round(60.0 * actual_fs / (best_bpm * 2.0)))
                     if c_lo <= l1 <= c_hi and c_lo <= l2 <= c_hi:
-                        comb_ok = float(c_arr[l2 - c_lo]) >= 0.55 * max(1e-6, float(c_arr[l1 - c_lo]))
+                        comb_ok = float(c_arr[l2 - c_lo]) >= 0.48 * max(1e-6, float(c_arr[l1 - c_lo]))
                 if comb_ok and pv_oct > 0.0 and hv_oct >= 0.45 * pv_oct:
                     c2 = best_bpm * 2.0
                     best_b2 = c2
-                    best_s2 = _fold_score(c2)
-                    for cb in np.arange(c2 - 0.60, c2 + 0.61, 0.02):
-                        sc = _fold_score(float(cb))
-                        if sc > best_s2:
-                            best_s2 = sc
+                    best_s2_f = _fold_score_fast(c2)
+                    for cb in np.arange(c2 - 0.72, c2 + 0.74, 0.04):
+                        sc = _fold_score_fast(float(cb))
+                        if sc > best_s2_f:
+                            best_s2_f = sc
                             best_b2 = float(cb)
+                    best_s2 = _fold_score(best_b2)
                     for cb in np.arange(best_b2 - 0.06, best_b2 + 0.062, 0.005):
                         sc = _fold_score(float(cb))
                         if sc > best_s2:
@@ -526,55 +650,84 @@ class AudioProcessorService:
                     best_bpm = best_b2
                     best_score = best_s2
 
-            # Cuantización inteligente solo verificada físicamente contra el plegado de fase
-            final_bpm = round(best_bpm, 2)
+            # Auto-verificación y selección estricta de ventanas con bombo real (descarta intros beatless / breakdowns)
+            beat_sec_chk = 60.0 / float(best_bpm)
+            drum_windows = []
+            for w_off, pw, bw, sw, wp95 in active_windows:
+                tw = w_off + np.arange(len(pw), dtype=np.float64) / actual_fs
+                nb_w = max(96, int(round(beat_sec_chk * 333.0)))
+                phi_w = (tw * ((float(best_bpm) / 60.0) * float(nb_w))).astype(np.int64) % nb_w
+                cnt_w = np.maximum(1.0, np.bincount(phi_w, minlength=nb_w).astype(np.float64))
+                w_fold = np.bincount(phi_w, weights=pw, minlength=nb_w) / cnt_w
+                w_med = float(np.median(w_fold)) + 1e-9
+                w_contrast = float(np.max(w_fold)) / w_med
+                drum_windows.append((w_contrast, (w_off, pw, bw, sw, wp95)))
+
+            strong_drums = [wd for c_val, wd in drum_windows if c_val >= 1.45]
+            if not strong_drums:
+                # Si todas son suaves, usar al menos la(s) de mayor contraste
+                drum_windows.sort(key=lambda item: item[0], reverse=True)
+                strong_drums = [drum_windows[0][1]]
+
+            if len(strong_drums) != len(active_windows):
+                t_all, w_punch_all, w_bb_all, w_sub_lvl_all = _cat_windows(strong_drums)
+                w_bpm_all = w_punch_all * 0.65 + w_bb_all * 0.35
+                t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
+                # Re-afinar BPM ±0.35 BPM en modo rápido y luego fine exacto sobre ventanas limpias
+                best_f_clean = _fold_score_fast(best_bpm)
+                for cb in np.arange(best_bpm - 0.36, best_bpm + 0.38, 0.02):
+                    sc = _fold_score_fast(float(cb))
+                    if sc > best_f_clean:
+                        best_f_clean = sc
+                        best_bpm = float(cb)
+                best_s_clean = _fold_score(best_bpm)
+                for cb in np.arange(best_bpm - 0.04, best_bpm + 0.042, 0.004):
+                    sc = _fold_score(float(cb))
+                    if sc > best_s_clean:
+                        best_s_clean = sc
+                        best_bpm = float(cb)
+                best_score = best_s_clean
+
+            # Elegir el BPM cuantizado a 2 decimales más coherente y snapping entero estricto (±0.025 BPM)
+            r0 = round(best_bpm, 2)
+            r_cands = [r0, round(r0 - 0.01, 2), round(r0 + 0.01, 2)]
+            final_bpm = max(r_cands, key=lambda c: _fold_score(c) if 60.0 <= c <= 205.0 else -1.0)
+            best_r_score = _fold_score(final_bpm)
             nearest_int = float(round(best_bpm))
-            if abs(best_bpm - nearest_int) <= 0.06 and _fold_score(nearest_int) >= 0.96 * best_score:
+            if abs(best_bpm - nearest_int) <= 0.025 and _fold_score(nearest_int) >= 0.985 * best_r_score:
                 final_bpm = nearest_int
             else:
                 half_step = float(int(best_bpm)) + 0.5
-                if abs(best_bpm - half_step) <= 0.04 and _fold_score(half_step) >= 0.96 * best_score:
+                if abs(best_bpm - half_step) <= 0.020 and _fold_score(half_step) >= 0.985 * best_r_score:
                     final_bpm = half_step
 
-            if bpm_hint and float(bpm_hint) > 40.0 and abs(float(bpm_hint) - final_bpm) <= 0.06:
+            if bpm_hint and float(bpm_hint) > 40.0 and abs(float(bpm_hint) - final_bpm) <= 0.025:
                 hint_clean = round(float(bpm_hint), 2)
-                if _fold_score(hint_clean) >= 0.96 * best_score:
+                if _fold_score(hint_clean) >= 0.985 * best_r_score:
                     final_bpm = hint_clean
 
-            # FASE 2: Anclaje de Beatgrid 1.0.0 al borde frontal del ataque del bombo
+            # FASE 2: Anclaje de Beatgrid 1.0.0 en DOS ETAPAS al frente de ataque real del bombo
             beat_sec = 60.0 / float(final_bpm)
             fine_bins = max(256, int(round(beat_sec * 1000.0)))  # ~1 ms por bin exacto
-            sub_fold, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_sub_all)
-            bb_fold, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_bb_all)
+            _, p_raw, _, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_punch_all, mean_norm=True)
+            _, b_raw, _, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_bb_all, mean_norm=True)
+            _, s_lvl, _, _ = _fold_profile(final_bpm, bins_count=fine_bins, weights=w_sub_lvl_all, mean_norm=True)
 
-            sub_peak_bin = int(np.argmax(sub_fold))
-            # Afinar dentro de [-5 ms .. +3 ms] sobre el frente del ataque del bombo (sin retroceder al silencio previo)
-            lookback_bins = max(1, int(round(0.005 * fine_bins / beat_sec)))
-            lookfwd_bins = max(1, int(round(0.003 * fine_bins / beat_sec)))
-            win_offsets = np.arange(-lookback_bins, lookfwd_bins + 1)
-            win_idx = (sub_peak_bin + win_offsets) % fine_bins
-            bb_win = bb_fold[win_idx]
-
-            anchor_bin = sub_peak_bin
-            bb_min = float(np.min(bb_win))
-            bb_max = float(np.max(bb_win))
-            if bb_max > bb_min * 1.12 and bb_max > 0.0:
-                anchor_bin = int(win_idx[int(np.argmax(bb_win))])
-
-            phi_beat_sec = (float(anchor_bin) / float(fine_bins)) * beat_sec
+            phi_beat_sec, _, _ = AudioProcessorService._anclar_frente_ataque_bombo(b_raw, p_raw, s_lvl, beat_sec)
 
             trim_start_sec = float(trim_start_ms) / 1000.0
-            k_first = math.ceil(((trim_start_sec - 0.008) - phi_beat_sec) / beat_sec)
+            k_first = math.ceil(((trim_start_sec - 0.012) - phi_beat_sec) / beat_sec)
             t_first = phi_beat_sec + float(k_first) * beat_sec
+            if -0.012 <= (t_first - trim_start_sec) < 0.0:
+                t_first = max(0.0, trim_start_sec)
             while t_first < -1e-6:
                 t_first += beat_sec
-            if t_first < trim_start_sec - 0.008:
+            if t_first < trim_start_sec - 0.012:
                 t_first += beat_sec
 
             downbeat_ms = round(t_first * 1000.0, 1)
-            # Preservar el invariante downbeat_ms >= trim_start_ms sin desplazar el grid fuera del bombo
             if downbeat_ms < trim_start_ms:
-                if (trim_start_ms - downbeat_ms) <= 8.0:
+                if (trim_start_ms - downbeat_ms) <= 12.0:
                     trim_start_ms = downbeat_ms
                 else:
                     downbeat_ms = round((t_first + beat_sec) * 1000.0, 1)
@@ -582,6 +735,278 @@ class AudioProcessorService:
             return (final_bpm, trim_start_ms, downbeat_ms, trim_end_ms)
         except Exception:
             return (fallback_bpm, 0.0, 0.0, 0.0)
+
+    @staticmethod
+    def _anclar_frente_ataque_bombo(b_raw, p_raw, s_lvl, beat_sec: float) -> tuple:
+        """Ubica el frente de ataque real del bombo combinando compuerta sub (0..+90 ms),
+        verificación de contratiempo (+0.5 beat) y retroceso continuo en banda ancha + pegada
+        hasta el primer valle real de silencio previo al impacto ([-72 ms .. +12 ms]).
+        Retorna (phi_beat_sec, half_beat_ratio, k_peak_ratio)."""
+        import numpy as np
+
+        fine_bins = len(b_raw)
+        if fine_bins <= 0 or beat_sec <= 0.0:
+            return (0.0, 1.0, 1.0)
+
+        w90_bins = max(3, int(round(0.090 * fine_bins / beat_sec)))
+        s_ext = np.concatenate([s_lvl, s_lvl[:w90_bins]])
+        sub_fwd = np.convolve(s_ext, np.ones(w90_bins, dtype=np.float64) / float(w90_bins), mode='valid')[:fine_bins]
+        sub_gate = np.sqrt(np.maximum(0.05, sub_fwd / max(1e-9, float(np.max(sub_fwd)))))
+        p_smooth = np.convolve(np.concatenate([p_raw[-3:], p_raw, p_raw[:3]]), np.ones(7, dtype=np.float64) / 7.0, mode='valid')
+        k_score_vec = p_smooth * sub_gate
+        kick_phase_bin = int(np.argmax(k_score_vec))
+
+        half_bin = (kick_phase_bin + fine_bins // 2) % fine_bins
+        rad_h = max(2, int(round(0.025 * fine_bins / beat_sec)))
+        on_v = max(float(k_score_vec[(kick_phase_bin + d) % fine_bins]) for d in range(-rad_h, rad_h + 1))
+        half_v = max(float(k_score_vec[(half_bin + d) % fine_bins]) for d in range(-rad_h, rad_h + 1))
+        half_beat_ratio = half_v / max(1e-9, on_v)
+        if half_v >= 1.15 * max(1e-9, on_v):
+            kick_phase_bin = half_bin
+            half_beat_ratio = on_v / max(1e-9, half_v)
+
+        # Etapa C: Retroceso conectado al complejo del bombo (detecta clics frontales como 0 ms con cuerpo a +60 ms
+        # sin saltar sobre valles reales de silencio hacia percuciones previas aisladas).
+        att_raw = b_raw * 0.60 + p_raw * 0.40
+        k3 = np.array([0.25, 0.50, 0.25], dtype=np.float64)
+        att_s = np.convolve(np.concatenate([att_raw[-1:], att_raw, att_raw[:1]]), k3, mode='valid')
+        att_conn = np.convolve(np.concatenate([att_s[-2:], att_s, att_s[:2]]), np.ones(5, dtype=np.float64) / 5.0, mode='valid')
+
+        lo_off = -max(1, int(round(0.072 * fine_bins / beat_sec)))
+        hi_off = max(1, int(round(0.012 * fine_bins / beat_sec)))
+        win_idx = (kick_phase_bin + np.arange(lo_off, hi_off + 1)) % fine_bins
+        win_vals = att_s[win_idx]
+        win_conn = att_conn[win_idx]
+
+        base_val = float(np.percentile(att_s, 25))
+        c_pos = -lo_off
+        near_lo = max(0, c_pos - max(2, int(round(0.025 * fine_bins / beat_sec))))
+        kick_local_pk = float(np.max(win_vals[near_lo:]))
+        valley_thr = base_val + 0.14 * max(0.0, kick_local_pk - base_val)
+        gap_max = max(3, int(round(0.006 * fine_bins / beat_sec)))
+
+        complex_start = 0
+        low_run = 0
+        for pos in range(c_pos, -1, -1):
+            if float(win_conn[pos]) <= valley_thr and float(win_vals[pos]) <= valley_thr:
+                low_run += 1
+                if low_run >= gap_max:
+                    complex_start = pos + low_run
+                    break
+            else:
+                low_run = 0
+
+        sub_vals = win_vals[complex_start:]
+        anchor_bin = kick_phase_bin
+        local_pk_val = float(np.max(sub_vals)) if len(sub_vals) > 0 else 0.0
+        if local_pk_val > base_val * 1.15 and local_pk_val > 0.0:
+            thr = base_val + 0.30 * (local_pk_val - base_val)
+            above = np.where(sub_vals >= thr)[0]
+            if len(above) > 0:
+                anchor_bin = int(win_idx[complex_start + int(above[0])])
+
+        phi_beat_sec = (float(anchor_bin) / float(fine_bins)) * beat_sec
+        return (phi_beat_sec, float(half_beat_ratio), float(on_v / max(1e-9, float(np.median(k_score_vec)))))
+
+    @staticmethod
+    def validar_beatgrid_acustico(ruta: str, bpm: float, first_downbeat_ms: float) -> dict:
+        """Audita objetivamente si un (bpm, first_downbeat_ms) dado sigue clavado al ataque real
+        del bombo a lo largo de múltiples ventanas de la pista o si sufre deriva / desfase / contratiempo."""
+        res_base = {
+            "grid_status": "corrupt",
+            "is_ok": False,
+            "phase_err_ms": 0.0,
+            "drift_ms": 0.0,
+            "contrast": 0.0,
+            "offbeat_ratio": 0.0,
+            "windows_checked": 0,
+            "expected_downbeat_ms": float(first_downbeat_ms or 0.0),
+        }
+        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
+            res_base["error"] = "Archivo no encontrado"
+            return res_base
+
+        try:
+            bpm_f = float(bpm or 0.0)
+        except Exception:
+            bpm_f = 0.0
+        if bpm_f <= 20.0:
+            res_base["grid_status"] = "missing"
+            res_base["error"] = "Sin BPM válido"
+            return res_base
+
+        try:
+            import soundfile as sf
+            import numpy as np
+
+            try:
+                info = sf.info(ruta)
+                sr = int(info.samplerate)
+                total_frames = int(info.frames)
+                dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
+            except Exception as exc_sf:
+                # Intentar decodificación resiliente si libFLAC/libsndfile falla en seek/cabecera
+                mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=58.0)
+                if mono_head is None or len(mono_head) < max(64, int(sr * 0.5)):
+                    res_base["grid_status"] = "corrupt"
+                    res_base["error"] = str(exc_sf)
+                    return res_base
+                total_frames = len(mono_head)
+                dur_total = float(total_frames) / float(sr)
+
+            if sr <= 0 or total_frames <= 0:
+                res_base["grid_status"] = "corrupt"
+                res_base["error"] = "Stream de audio vacío"
+                return res_base
+
+            win_specs = []
+            if dur_total > 110.0:
+                for w_off, w_sec in ((0.0, 40.0), (round(dur_total * 0.30, 3), 24.0), (round(dur_total * 0.66, 3), 24.0)):
+                    st_w = min(total_frames - 1, int(round(w_off * sr)))
+                    fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - w_off - 1.0)) * sr)))
+                    if fr_w > sr * 6:
+                        win_specs.append((w_off, st_w, fr_w))
+            elif dur_total > 45.0:
+                for w_off, w_sec in ((0.0, min(42.0, dur_total)), (round(dur_total * 0.52, 3), 25.0)):
+                    st_w = min(total_frames - 1, int(round(w_off * sr)))
+                    fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - w_off - 1.0)) * sr)))
+                    if fr_w > sr * 6:
+                        win_specs.append((w_off, st_w, fr_w))
+            else:
+                win_specs.append((0.0, 0, min(total_frames, int(round(dur_total * sr)))))
+
+            beat_sec = 60.0 / bpm_f
+            beat_ms = beat_sec * 1000.0
+            fine_bins = max(256, int(round(beat_sec * 1000.0)))
+            nb_c = max(96, int(round(beat_sec * 333.0)))
+            db_f = float(first_downbeat_ms or 0.0)
+            grid_phase_ms = db_f % beat_ms
+
+            window_results = []
+            for w_off, st_w, fr_w in win_specs:
+                dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
+                mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                pw, bw, sw, fs = AudioProcessorService._extraer_envolventes_bpm_grid(mw, sr)
+                if pw is None or len(pw) < int(fs * 2.0):
+                    continue
+                tw = w_off + np.arange(len(pw), dtype=np.float64) / fs
+                phi_c = np.floor(((tw % beat_sec) / beat_sec) * nb_c).astype(np.int64) % nb_c
+                cnt_c = np.maximum(1.0, np.bincount(phi_c, minlength=nb_c).astype(np.float64))
+                prof_c = np.bincount(phi_c, weights=pw, minlength=nb_c) / cnt_c
+                w_contrast = float(np.max(prof_c)) / max(1e-9, float(np.median(prof_c)))
+                if w_contrast < 1.38:
+                    continue
+
+                phi_f = np.floor(((tw % beat_sec) / beat_sec) * fine_bins).astype(np.int64) % fine_bins
+                cnt_f = np.maximum(1.0, np.bincount(phi_f, minlength=fine_bins).astype(np.float64))
+                p_w = np.bincount(phi_f, weights=pw, minlength=fine_bins) / cnt_f
+                b_w = np.bincount(phi_f, weights=bw, minlength=fine_bins) / cnt_f
+                s_w = np.bincount(phi_f, weights=sw, minlength=fine_bins) / cnt_f
+
+                anchor_s, hb_ratio, k_ratio = AudioProcessorService._anclar_frente_ataque_bombo(b_w, p_w, s_w, beat_sec)
+                anchor_ms = (anchor_s * 1000.0) % beat_ms
+                signed_err = ((grid_phase_ms - anchor_ms + 0.5 * beat_ms) % beat_ms) - 0.5 * beat_ms
+                window_results.append({
+                    "contrast": w_contrast,
+                    "wp95": float(np.percentile(pw, 95)),
+                    "smax": float(np.max(sw)) if len(sw) > 0 else 0.0,
+                    "k_ratio": float(k_ratio),
+                    "anchor_ms": anchor_ms,
+                    "abs_err_ms": abs(signed_err),
+                    "signed_err_ms": signed_err,
+                    "half_beat_ratio": hb_ratio,
+                    "w_off": w_off,
+                    "tw": tw,
+                    "pw": pw,
+                    "bw": bw,
+                    "sw": sw,
+                })
+
+            if not window_results:
+                res_base["grid_status"] = "low_confidence"
+                res_base["is_ok"] = False
+                return res_base
+
+            # Filtrar ventanas de intro sin bombo o breakdowns suaves usando energía de pegada, sub y nitidez de bombo
+            max_wp95 = max(w["wp95"] for w in window_results)
+            max_smax = max(w["smax"] for w in window_results)
+            max_kr = max(w["k_ratio"] for w in window_results)
+            kr_floor = max(1.6, 0.45 * max_kr) if max_kr >= 3.0 else 0.0
+            active_results = [
+                w for w in window_results
+                if w["wp95"] >= 0.30 * max_wp95
+                and w["smax"] >= 0.30 * max_smax
+                and w["k_ratio"] >= kr_floor
+            ] or [max(window_results, key=lambda w: w["k_ratio"] * w["wp95"])]
+
+            t_all = np.concatenate([w["tw"] for w in active_results])
+            p_all = np.concatenate([w["pw"] for w in active_results])
+            b_all = np.concatenate([w["bw"] for w in active_results])
+            s_all = np.concatenate([w["sw"] for w in active_results])
+            phi_f = np.floor(((t_all % beat_sec) / beat_sec) * fine_bins).astype(np.int64) % fine_bins
+            cnt_f = np.maximum(1.0, np.bincount(phi_f, minlength=fine_bins).astype(np.float64))
+            p_g = np.bincount(phi_f, weights=p_all, minlength=fine_bins) / cnt_f
+            b_g = np.bincount(phi_f, weights=b_all, minlength=fine_bins) / cnt_f
+            s_g = np.bincount(phi_f, weights=s_all, minlength=fine_bins) / cnt_f
+
+            phi_cg = np.floor(((t_all % beat_sec) / beat_sec) * nb_c).astype(np.int64) % nb_c
+            cnt_cg = np.maximum(1.0, np.bincount(phi_cg, minlength=nb_c).astype(np.float64))
+            prof_g = np.bincount(phi_cg, weights=p_all * 0.65 + b_all * 0.35, minlength=nb_c) / cnt_cg
+            global_contrast = float(np.max(prof_g)) / max(1e-9, float(np.median(prof_g)))
+
+            anchor_g_s, _, _ = AudioProcessorService._anclar_frente_ataque_bombo(b_g, p_g, s_g, beat_sec)
+            anchor_g_ms = (anchor_g_s * 1000.0) % beat_ms
+            global_err_ms = ((grid_phase_ms - anchor_g_ms + 0.5 * beat_ms) % beat_ms) - 0.5 * beat_ms
+
+            # Comprobar si grid_phase_ms cayó en contratiempo respecto a la energía sub+punch real
+            w90_bins = max(3, int(round(0.090 * fine_bins / beat_sec)))
+            s_ext = np.concatenate([s_g, s_g[:w90_bins]])
+            sub_fwd = np.convolve(s_ext, np.ones(w90_bins, dtype=np.float64) / float(w90_bins), mode='valid')[:fine_bins]
+            sub_gate = np.sqrt(np.maximum(0.05, sub_fwd / max(1e-9, float(np.max(sub_fwd)))))
+            p_smooth = np.convolve(np.concatenate([p_g[-3:], p_g, p_g[:3]]), np.ones(7, dtype=np.float64) / 7.0, mode='valid')
+            k_vec = p_smooth * sub_gate
+            rad_g = max(2, int(round(0.025 * fine_bins / beat_sec)))
+            grid_bin = int(round((grid_phase_ms / beat_ms) * fine_bins)) % fine_bins
+            half_grid_bin = (grid_bin + fine_bins // 2) % fine_bins
+            k_at_grid = max(float(k_vec[(grid_bin + d) % fine_bins]) for d in range(-rad_g, rad_g + 1))
+            k_at_half = max(float(k_vec[(half_grid_bin + d) % fine_bins]) for d in range(-rad_g, rad_g + 1))
+            offbeat_ratio = float(k_at_half / max(1e-9, k_at_grid))
+
+            # Medir deriva acústica entre ventanas reales con bombo activo respecto al ancla más nítida
+            ref_win = max(active_results, key=lambda w: w["k_ratio"] * w["contrast"])
+            ref_a = ref_win["anchor_ms"]
+            rel_shifts = [(((w["anchor_ms"] - ref_a + 0.5 * beat_ms) % beat_ms) - 0.5 * beat_ms) for w in active_results]
+            drift_ms = round(max(rel_shifts) - min(rel_shifts), 1) if len(rel_shifts) >= 2 else 0.0
+
+            phase_err_ms = round(abs(global_err_ms), 1)
+            k_first = math.ceil((max(0.0, db_f - 12.0) / 1000.0 - anchor_g_s) / beat_sec)
+            expected_db_ms = round(max(0.0, (anchor_g_s + float(k_first) * beat_sec) * 1000.0), 1)
+
+            if global_contrast < 1.38:
+                status = "low_confidence"
+            elif offbeat_ratio >= 1.25 and abs(abs(global_err_ms) - (0.5 * beat_ms)) <= 40.0:
+                status = "offbeat"
+            elif drift_ms >= 22.0:
+                status = "drift"
+            elif phase_err_ms >= 20.0:
+                status = "offgrid"
+            else:
+                status = "ok"
+
+            return {
+                "grid_status": status,
+                "is_ok": status == "ok",
+                "phase_err_ms": phase_err_ms,
+                "drift_ms": drift_ms,
+                "contrast": round(global_contrast, 2),
+                "offbeat_ratio": round(offbeat_ratio, 2),
+                "windows_checked": len(active_results),
+                "expected_downbeat_ms": expected_db_ms,
+            }
+        except Exception as exc:
+            res_base["grid_status"] = "corrupt"
+            res_base["error"] = str(exc)
+            return res_base
 
     @staticmethod
     def calcular_bpm_acustico_exacto(ruta: str, bpm_hint: float = 0.0) -> float:
@@ -1839,15 +2264,37 @@ class AudioProcessorService:
             except Exception:
                 pass
 
-        downbeat_ms = float(meta_track.get("first_downbeat_ms") or meta_track.get("downbeat_ms") or existing_tags.get("FIRST_DOWNBEAT_MS") or 0.0)
-        trim_ms = float(meta_track.get("trim_start_ms") or existing_tags.get("TRIM_START_MS") or 0.0)
-        trim_end_ms = float(meta_track.get("trim_end_ms") or existing_tags.get("TRIM_END_MS") or 0.0)
+        def _first_present_float(*vals):
+            for v in vals:
+                if v is not None and str(v).strip() != "":
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        pass
+            return None
 
-        # Recalcular grid/downbeat solo si se solicita explícitamente y no estamos en modo rápido
-        bpm_previo = float(meta_track.get("bpm_previo") or meta_track.get("old_bpm") or 0.0)
+        downbeat_raw = _first_present_float(
+            meta_track.get("first_downbeat_ms"),
+            meta_track.get("downbeat_ms"),
+            existing_tags.get("FIRST_DOWNBEAT_MS"),
+        )
+        trim_raw = _first_present_float(
+            meta_track.get("trim_start_ms"),
+            existing_tags.get("TRIM_START_MS"),
+        )
+        trim_end_raw = _first_present_float(
+            meta_track.get("trim_end_ms"),
+            existing_tags.get("TRIM_END_MS"),
+        )
+        downbeat_ms = downbeat_raw if downbeat_raw is not None else 0.0
+        trim_ms = trim_raw if trim_raw is not None else 0.0
+        trim_end_ms = trim_end_raw if trim_end_raw is not None else 0.0
+
+        # Recalcular grid/downbeat si falta downbeat real o si se solicita recalibración
+        bpm_previo = _first_present_float(meta_track.get("bpm_previo"), meta_track.get("old_bpm")) or 0.0
         bpm_cambio = (bpm_previo > 20.0 and abs(bpm_previo - bpm_float) > 0.05)
         recalcular = (meta_track.get("recalcular_grid") or meta_track.get("verificar_beatgrid") or bpm_cambio) and not es_rapido
-        if not es_rapido and (downbeat_ms <= 0.0 or recalcular):
+        if not es_rapido and (downbeat_raw is None or downbeat_ms < 0.0 or recalcular):
             try:
                 t_start, d_down, t_end = AudioProcessorService.detectar_trim_y_downbeat(ruta, bpm=bpm_float, incluir_cola=True)
                 trim_ms = t_start
@@ -2073,11 +2520,11 @@ class AudioProcessorService:
                 audio["ENERGY"] = [str(energy_val)]
                 audio["MOOD"] = [mood_val]
                 audio["SERATO_PLAYLIST"] = [mood_val]
-                if trim_ms > 0:
+                if trim_ms >= 0.0:
                     audio["TRIM_START_MS"] = [f"{trim_ms:.1f}"]
                 if trim_end_ms > 0:
                     audio["TRIM_END_MS"] = [f"{trim_end_ms:.1f}"]
-                if downbeat_ms > 0:
+                if downbeat_ms >= 0.0:
                     audio["FIRST_DOWNBEAT_MS"] = [f"{downbeat_ms:.1f}"]
 
                 # Metadatos nativos Serato DJ en VORBIS_COMMENT canónico (especificación oficial Serato DJ Pro)
@@ -2155,11 +2602,11 @@ class AudioProcessorService:
                 id3.add(TXXX(encoding=1, desc="MOOD", text=[mood_val]))
                 id3.add(TXXX(encoding=1, desc="SERATO_PLAYLIST", text=[mood_val]))
 
-                if trim_ms > 0:
+                if trim_ms >= 0.0:
                     id3.add(TXXX(encoding=1, desc="TRIM_START_MS", text=[f"{trim_ms:.1f}"]))
                 if trim_end_ms > 0:
                     id3.add(TXXX(encoding=1, desc="TRIM_END_MS", text=[f"{trim_end_ms:.1f}"]))
-                if downbeat_ms > 0:
+                if downbeat_ms >= 0.0:
                     id3.add(TXXX(encoding=1, desc="FIRST_DOWNBEAT_MS", text=[f"{downbeat_ms:.1f}"]))
 
                 # Inyección GEOB Serato Markers2 (Moderna con cabecera binaria oficial \x01\x01 y padding)
@@ -2253,9 +2700,9 @@ class AudioProcessorService:
                 tags.add(TXXX(encoding=1, desc="ENERGY", text=[str(energy_val)]))
                 tags.add(TXXX(encoding=1, desc="MOOD", text=[mood_val]))
                 tags.add(TXXX(encoding=1, desc="SERATO_PLAYLIST", text=[mood_val]))
-                if trim_ms > 0:
+                if trim_ms >= 0.0:
                     tags.add(TXXX(encoding=1, desc="TRIM_START_MS", text=[f"{trim_ms:.1f}"]))
-                if downbeat_ms > 0:
+                if downbeat_ms >= 0.0:
                     tags.add(TXXX(encoding=1, desc="FIRST_DOWNBEAT_MS", text=[f"{downbeat_ms:.1f}"]))
                 tags.add(GEOB(encoding=0, mime="application/octet-stream", desc="Serato Markers2", data=serato_markers2_geob))
                 tags.add(GEOB(encoding=0, mime="application/octet-stream", desc="Serato Markers_", data=serato_markers_v1_bin))
@@ -2307,11 +2754,11 @@ class AudioProcessorService:
                 audio["----:com.apple.iTunes:DANCEABILITY"] = [str(dance_val).encode("utf-8")]
                 audio["----:com.apple.iTunes:ENERGY"] = [str(energy_val).encode("utf-8")]
                 audio["----:com.apple.iTunes:MOOD"] = [mood_val.encode("utf-8")]
-                if trim_ms > 0:
+                if trim_ms >= 0.0:
                     audio["----:com.apple.iTunes:TRIM_START_MS"] = [f"{trim_ms:.1f}".encode("utf-8")]
                 if trim_end_ms > 0:
                     audio["----:com.apple.iTunes:TRIM_END_MS"] = [f"{trim_end_ms:.1f}".encode("utf-8")]
-                if downbeat_ms > 0:
+                if downbeat_ms >= 0.0:
                     audio["----:com.apple.iTunes:FIRST_DOWNBEAT_MS"] = [f"{downbeat_ms:.1f}".encode("utf-8")]
 
                 # Inyección oficial de átomos Serato DJ en MP4/M4A
