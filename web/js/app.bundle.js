@@ -11655,11 +11655,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           if (onPlayTrack) onPlayTrack(null);
         }
       }
-      setSelectedAuditIds((prev) => {
-        const next = new Set(prev);
-        toDelete.forEach((t2) => next.delete(t2.id));
-        return next;
-      });
+      setSelectedAuditIds(/* @__PURE__ */ new Set());
       setDeleteModalState({ open: false, tracks: [], mode: "trash" });
       const feedbackMsg = modo === "list_only" ? lang === "en" ? `\u2713 ${count} track(s) removed from list.` : `\u2713 ${count} pista(s) quitada(s) de la lista.` : modo === "permanent" ? lang === "en" ? `\u2713 ${count} file(s) permanently deleted from disk.` : `\u2713 ${count} archivo(s) eliminados definitivamente del disco.` : lang === "en" ? `\u2713 ${count} file(s) moved to Trash.` : `\u2713 ${count} archivo(s) trasladados a la Papelera de reciclaje.`;
       setSaveFeedback(feedbackMsg);
@@ -11734,32 +11730,33 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       if (!t2) return false;
       const fmt = String(t2.format || "").toUpperCase();
       if (fmt !== "FLAC") return false;
-      if (Boolean(t2.es_fake) || String(t2.status || "").toLowerCase().includes("fake")) return true;
+      const statusLower = String(t2.status || "").toLowerCase();
       const cal = String(t2.calidad || "").toLowerCase();
-      if (cal.includes("baja") || cal.includes("media") || cal.includes("regular") || cal.includes("poor") || cal.includes("bad") || cal.includes("transcode")) {
+      if (Boolean(t2.es_fake) || statusLower.includes("fake") || statusLower.includes("corrupt") || cal.includes("corrupt") || cal.includes("transcode") || cal.includes("origen mp3") || cal.includes("baja")) {
         return true;
       }
       const cutoff = Number(t2.cutoff_khz) || 0;
       if (cutoff > 0 && cutoff < 20) return true;
-      const bitrate = Number(t2.bitrate_kbps) || 0;
-      if (bitrate > 0 && bitrate < 650) return true;
       const perdida = Number(t2.perdida_pct) || 0;
       if (perdida >= 15) return true;
       return false;
     };
     const isBadQualityTrack = (t2) => {
       if (!t2) return false;
+      const fmt = String(t2.format || "").toUpperCase();
       if (isFlacUpgradeCandidate(t2)) return true;
       const cal = String(t2.calidad || "").toLowerCase();
-      if (cal.includes("baja") || cal.includes("poor") || cal.includes("bad") || cal.includes("transcode")) {
+      const statusLower = String(t2.status || "").toLowerCase();
+      if (cal.includes("baja") || cal.includes("corrupt") || cal.includes("poor") || cal.includes("bad") || cal.includes("transcode") || cal.includes("error") || Boolean(t2.es_fake) || statusLower.includes("fake") || statusLower.includes("corrupt")) {
         return true;
       }
       const bitrate = Number(t2.bitrate_kbps) || 0;
-      if (t2.format === "MP3" && bitrate > 0 && bitrate < 310) {
+      if (fmt === "MP3" && bitrate > 0 && bitrate < 310) {
         return true;
       }
       const cutoff = Number(t2.cutoff_khz) || 0;
-      if (cutoff > 0 && cutoff < 18) {
+      const minCutoff = fmt === "FLAC" || fmt === "WAV" || fmt === "AIFF" || fmt === "AIF" || fmt === "ALAC" ? 20 : 18;
+      if (cutoff > 0 && cutoff < minCutoff) {
         return true;
       }
       const perdida = Number(t2.perdida_pct) || 0;
@@ -12421,10 +12418,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
             if (res.tracks.length > 0) {
               setSelectedTrack(res.tracks[0].id);
             }
-            const badDetected = res.tracks.filter((t2) => isBadQualityTrack(t2));
-            if (badDetected.length > 0) {
-              setSelectedAuditIds(new Set(badDetected.map((t2) => t2.id)));
-            }
+            setSelectedAuditIds(/* @__PURE__ */ new Set());
             setMetrics({
               total: res.total || 0,
               missing: res.sin_meta || 0,
@@ -12494,10 +12488,7 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
           const res = await apiClient.rpc("ejecutar_auditoria_lote", target, opts);
           if (res && res.tracks) {
             setTracks(res.tracks);
-            const badDetected = res.tracks.filter((t2) => isBadQualityTrack(t2));
-            if (badDetected.length > 0) {
-              setSelectedAuditIds(new Set(badDetected.map((t2) => t2.id)));
-            }
+            setSelectedAuditIds(/* @__PURE__ */ new Set());
             setMetrics({
               total: res.total || res.tracks.length,
               missing: res.sin_meta || 0,
@@ -12786,10 +12777,28 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
           const res = await apiClient.rpc("analizar_espectro_fft", targetPath, trk.id);
           setFftAnalysisData(res);
           if (res && res.cutoff_khz !== void 0) {
-            updateCurrentTrackField("cutoff_khz", res.cutoff_khz);
-            if (res.estado) {
-              updateCurrentTrackField("status", res.estado);
-            }
+            setTracks((prev) => prev.map((t2) => {
+              const sameTrack = t2.id !== void 0 && t2.id === trk.id || t2.path && t2.path === targetPath;
+              if (!sameTrack) return t2;
+              return {
+                ...t2,
+                cutoff_khz: res.cutoff_khz,
+                status: res.status || res.estado || t2.status,
+                calidad: res.calidad !== void 0 ? res.calidad : t2.calidad,
+                es_fake: res.es_fake !== void 0 ? Boolean(res.es_fake) : t2.es_fake,
+                perdida: res.perdida !== void 0 ? res.perdida : t2.perdida,
+                perdida_pct: res.perdida_pct !== void 0 ? res.perdida_pct : t2.perdida_pct,
+                compresion: res.compresion !== void 0 ? res.compresion : t2.compresion,
+                bitrate_kbps: res.bitrate_kbps !== void 0 ? res.bitrate_kbps : t2.bitrate_kbps,
+                sample_rate_khz: res.sample_rate_khz !== void 0 ? res.sample_rate_khz : t2.sample_rate_khz,
+                badge_color: res.badge_color || t2.badge_color,
+                lufs: res.lufs !== void 0 ? res.lufs : t2.lufs,
+                true_peak: res.true_peak !== void 0 ? res.true_peak : t2.true_peak,
+                acoustic_role: res.acoustic_role || t2.acoustic_role,
+                spectrum: Array.isArray(res.spectrum) && res.spectrum.length > 0 ? res.spectrum : t2.spectrum,
+                is_audited: true
+              };
+            }));
           }
         } catch (err) {
           console.error("Error al ejecutar an\xE1lisis FFT:", err);

@@ -1084,11 +1084,8 @@ export const AuditWorkspace = ({
             }
         }
 
-        setSelectedAuditIds(prev => {
-            const next = new Set(prev);
-            toDelete.forEach(t => next.delete(t.id));
-            return next;
-        });
+        // Reiniciar selección tras borrado: los índices/IDs pueden cambiar en el próximo escaneo
+        setSelectedAuditIds(new Set());
 
         setDeleteModalState({ open: false, tracks: [], mode: 'trash' });
         const feedbackMsg = modo === 'list_only'
@@ -1179,54 +1176,70 @@ export const AuditWorkspace = ({
         }));
     };
 
-    // Detección de FLAC que no cumple con estándares Lossless o es de calidad media/baja (SuperFLAC)
+    // Detección de FLAC corrupto, falso lossless (transcode) o con corte espectral prematuro
     const isFlacUpgradeCandidate = (t) => {
         if (!t) return false;
         const fmt = String(t.format || '').toUpperCase();
         if (fmt !== 'FLAC') return false;
 
-        // 1. FLAC marcado como Fake / Transcode
-        if (Boolean(t.es_fake) || String(t.status || '').toLowerCase().includes('fake')) return true;
-
-        // 2. Calidad declarada como Baja, Media, Regular, Pobre o Transcode
+        const statusLower = String(t.status || '').toLowerCase();
         const cal = String(t.calidad || '').toLowerCase();
-        if (cal.includes('baja') || cal.includes('media') || cal.includes('regular') || cal.includes('poor') || cal.includes('bad') || cal.includes('transcode')) {
+
+        // 1. FLAC marcado como Fake / Transcode / Corrupto
+        if (
+            Boolean(t.es_fake) ||
+            statusLower.includes('fake') ||
+            statusLower.includes('corrupt') ||
+            cal.includes('corrupt') ||
+            cal.includes('transcode') ||
+            cal.includes('origen mp3') ||
+            cal.includes('baja')
+        ) {
             return true;
         }
 
-        // 3. Corte espectral prematuro en FLAC (< 20.0 kHz, típico transcode desde MP3/AAC)
+        // 2. Corte espectral prematuro en FLAC auditado (< 20.0 kHz, típico transcode desde MP3/AAC)
         const cutoff = Number(t.cutoff_khz) || 0;
         if (cutoff > 0 && cutoff < 20.0) return true;
 
-        // 4. Bitrate bajo para FLAC sin pérdidas (< 650 kbps)
-        const bitrate = Number(t.bitrate_kbps) || 0;
-        if (bitrate > 0 && bitrate < 650) return true;
-
-        // 5. Pérdida espectral porcentual detectable (>= 15%)
+        // 3. Pérdida espectral porcentual detectable (>= 15%)
         const perdida = Number(t.perdida_pct) || 0;
         if (perdida >= 15.0) return true;
 
         return false;
     };
 
-    // Detección Acústica General de Pistas de Mala Calidad (Fakes, bitrates bajos, corte espectral prematuro)
+    // Detección Acústica General de Pistas de Mala Calidad (Fakes, corruptos, bitrates lossy bajos, corte espectral prematuro)
     const isBadQualityTrack = (t) => {
         if (!t) return false;
-        // 1. Pistas FLAC que no cumplen estándar lossless (SuperFLAC)
+        const fmt = String(t.format || '').toUpperCase();
+        // 1. Pistas FLAC que no cumplen estándar lossless
         if (isFlacUpgradeCandidate(t)) return true;
-        // 2. Calidad declarada como Baja, Pobre o Transcode
+        // 2. Calidad declarada como Baja, Corrupta, Pobre, Transcode o Error Análisis
         const cal = String(t.calidad || '').toLowerCase();
-        if (cal.includes('baja') || cal.includes('poor') || cal.includes('bad') || cal.includes('transcode')) {
+        const statusLower = String(t.status || '').toLowerCase();
+        if (
+            cal.includes('baja') ||
+            cal.includes('corrupt') ||
+            cal.includes('poor') ||
+            cal.includes('bad') ||
+            cal.includes('transcode') ||
+            cal.includes('error') ||
+            Boolean(t.es_fake) ||
+            statusLower.includes('fake') ||
+            statusLower.includes('corrupt')
+        ) {
             return true;
         }
         // 3. MP3 con bitrate bajo (< 310 kbps)
         const bitrate = Number(t.bitrate_kbps) || 0;
-        if (t.format === 'MP3' && bitrate > 0 && bitrate < 310) {
+        if (fmt === 'MP3' && bitrate > 0 && bitrate < 310) {
             return true;
         }
-        // 4. Corte espectral bajo (< 18.0 kHz) en pistas auditadas
+        // 4. Corte espectral bajo en pistas auditadas
         const cutoff = Number(t.cutoff_khz) || 0;
-        if (cutoff > 0 && cutoff < 18.0) {
+        const minCutoff = (fmt === 'FLAC' || fmt === 'WAV' || fmt === 'AIFF' || fmt === 'AIF' || fmt === 'ALAC') ? 20.0 : 18.0;
+        if (cutoff > 0 && cutoff < minCutoff) {
             return true;
         }
         // 5. Pérdida porcentual alta (>= 20%)
@@ -1943,10 +1956,9 @@ export const AuditWorkspace = ({
                     if (res.tracks.length > 0) {
                         setSelectedTrack(res.tracks[0].id);
                     }
-                    const badDetected = res.tracks.filter(t => isBadQualityTrack(t));
-                    if (badDetected.length > 0) {
-                        setSelectedAuditIds(new Set(badDetected.map(t => t.id)));
-                    }
+                    // No auto-marcar filas en selectedAuditIds: evitar que la próxima auditoría
+                    // quede restringida solo a IDs cacheados de la pasada anterior.
+                    setSelectedAuditIds(new Set());
                     setMetrics({
                         total: res.total || 0,
                         missing: res.sin_meta || 0,
@@ -2008,10 +2020,7 @@ export const AuditWorkspace = ({
                 const res = await apiClient.rpc('ejecutar_auditoria_lote', target, opts);
                 if (res && res.tracks) {
                     setTracks(res.tracks);
-                    const badDetected = res.tracks.filter(t => isBadQualityTrack(t));
-                    if (badDetected.length > 0) {
-                        setSelectedAuditIds(new Set(badDetected.map(t => t.id)));
-                    }
+                    setSelectedAuditIds(new Set());
                     setMetrics({
                         total: res.total || res.tracks.length,
                         missing: res.sin_meta || 0,
@@ -2302,10 +2311,28 @@ export const AuditWorkspace = ({
                 const res = await apiClient.rpc('analizar_espectro_fft', targetPath, trk.id);
                 setFftAnalysisData(res);
                 if (res && res.cutoff_khz !== undefined) {
-                    updateCurrentTrackField('cutoff_khz', res.cutoff_khz);
-                    if (res.estado) {
-                        updateCurrentTrackField('status', res.estado);
-                    }
+                    setTracks(prev => prev.map(t => {
+                        const sameTrack = (t.id !== undefined && t.id === trk.id) || (t.path && t.path === targetPath);
+                        if (!sameTrack) return t;
+                        return {
+                            ...t,
+                            cutoff_khz: res.cutoff_khz,
+                            status: res.status || res.estado || t.status,
+                            calidad: res.calidad !== undefined ? res.calidad : t.calidad,
+                            es_fake: res.es_fake !== undefined ? Boolean(res.es_fake) : t.es_fake,
+                            perdida: res.perdida !== undefined ? res.perdida : t.perdida,
+                            perdida_pct: res.perdida_pct !== undefined ? res.perdida_pct : t.perdida_pct,
+                            compresion: res.compresion !== undefined ? res.compresion : t.compresion,
+                            bitrate_kbps: res.bitrate_kbps !== undefined ? res.bitrate_kbps : t.bitrate_kbps,
+                            sample_rate_khz: res.sample_rate_khz !== undefined ? res.sample_rate_khz : t.sample_rate_khz,
+                            badge_color: res.badge_color || t.badge_color,
+                            lufs: res.lufs !== undefined ? res.lufs : t.lufs,
+                            true_peak: res.true_peak !== undefined ? res.true_peak : t.true_peak,
+                            acoustic_role: res.acoustic_role || t.acoustic_role,
+                            spectrum: Array.isArray(res.spectrum) && res.spectrum.length > 0 ? res.spectrum : t.spectrum,
+                            is_audited: true
+                        };
+                    }));
                 }
             } catch (err) {
                 console.error("Error al ejecutar análisis FFT:", err);

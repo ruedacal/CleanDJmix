@@ -53,30 +53,43 @@ def _signature_distance(a: dict, b: dict):
     return total ** 0.5
 
 
+AUDIT_CACHE_VERSION = 2
+
+
 class AuditCacheDB:
     """Motor de persistencia y caché SQLite para perfiles espectrales, LUFS y huellas acústicas."""
+    AUDIT_CACHE_VERSION = AUDIT_CACHE_VERSION
+
     def __init__(self, db_path="data/audit_cache.db"):
         self.db_path = db_path
         os.makedirs(os.path.dirname(self.db_path) or ".", exist_ok=True)
         self._lock = threading.Lock()
         self._ram_cache = {}
+        self._ram_meta_entries = {}
         self._ram_warm_ready = False
         self._init_db()
 
     def warm_up_ram_cache(self) -> int:
         """
         Precarga en memoria RAM toda la base de datos de metadatos SQLite al arrancar BeatWave PRO.
-        Permite respuestas instantáneas a <0.05ms en búsquedas y exploraciones de catálogo masivas.
+        Permite respuestas instantáneas validando mtime y tamaño para evitar caché obsoleta.
         """
         count = 0
         with self._lock:
             try:
                 with self._get_conn() as conn:
                     cur = conn.cursor()
-                    cur.execute("SELECT filepath, track_json FROM metadata_cache")
+                    cur.execute("SELECT filepath, mtime, filesize, track_json FROM metadata_cache")
                     for row in cur.fetchall():
                         try:
-                            self._ram_cache[row["filepath"]] = json.loads(row["track_json"])
+                            fp = row["filepath"]
+                            parsed = json.loads(row["track_json"])
+                            if isinstance(parsed, dict) and parsed.get("is_audited") and int(parsed.get("audit_version") or 1) < self.AUDIT_CACHE_VERSION:
+                                continue
+                            mtime_val = float(row["mtime"] or 0.0)
+                            size_val = int(row["filesize"] or 0)
+                            self._ram_meta_entries[fp] = (mtime_val, size_val, parsed)
+                            self._ram_cache[fp] = parsed
                             count += 1
                         except Exception:
                             pass
@@ -178,9 +191,23 @@ class AuditCacheDB:
                         es_fake INTEGER,
                         acoustic_fp TEXT,
                         spectrum_json TEXT,
+                        perdida TEXT DEFAULT '',
+                        perdida_pct REAL DEFAULT 0.0,
+                        compresion TEXT DEFAULT '',
+                        audit_version INTEGER DEFAULT 1,
                         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                     )
                 """)
+                for ddl_col in (
+                    "ALTER TABLE audit_cache ADD COLUMN perdida TEXT DEFAULT ''",
+                    "ALTER TABLE audit_cache ADD COLUMN perdida_pct REAL DEFAULT 0.0",
+                    "ALTER TABLE audit_cache ADD COLUMN compresion TEXT DEFAULT ''",
+                    "ALTER TABLE audit_cache ADD COLUMN audit_version INTEGER DEFAULT 1",
+                ):
+                    try:
+                        conn.execute(ddl_col)
+                    except Exception:
+                        pass
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_fp ON audit_cache(acoustic_fp)")
                 conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_hash ON audit_cache(file_hash)")
 
@@ -215,15 +242,23 @@ class AuditCacheDB:
             return {}
         hits = {}
 
-        # ⚡ Consulta directa ultra veloz en memoria RAM (0.01ms) si el Warm-up está listo
-        if self._ram_warm_ready and self._ram_cache:
+        # Consulta en memoria RAM validando siempre mtime y filesize (y descartando auditorías v1 obsoletas)
+        if self._ram_meta_entries:
             missing_tuples = []
             for item in file_tuples:
                 fpath = item[0]
-                if fpath in self._ram_cache:
-                    hits[fpath] = self._ram_cache[fpath]
-                else:
-                    missing_tuples.append(item)
+                exp_mtime = item[1] if len(item) > 1 else None
+                exp_size = item[2] if len(item) > 2 else None
+                entry = self._ram_meta_entries.get(fpath)
+                if entry is not None:
+                    c_mtime, c_size, c_track = entry
+                    mtime_ok = exp_mtime is None or abs(float(c_mtime) - float(exp_mtime)) <= 1.0
+                    size_ok = exp_size is None or int(c_size) == int(exp_size)
+                    ver_ok = not (isinstance(c_track, dict) and c_track.get("is_audited") and int(c_track.get("audit_version") or 1) < self.AUDIT_CACHE_VERSION)
+                    if mtime_ok and size_ok and ver_ok:
+                        hits[fpath] = c_track
+                        continue
+                missing_tuples.append(item)
             if not missing_tuples:
                 return hits
             file_tuples = missing_tuples
@@ -250,7 +285,12 @@ class AuditCacheDB:
                             exp_mtime, exp_size = expected
                             if abs(float(row["mtime"]) - float(exp_mtime)) <= 1.0 and int(row["filesize"]) == int(exp_size):
                                 try:
-                                    hits[fpath] = json.loads(row["track_json"])
+                                    parsed = json.loads(row["track_json"])
+                                    if isinstance(parsed, dict) and parsed.get("is_audited") and int(parsed.get("audit_version") or 1) < self.AUDIT_CACHE_VERSION:
+                                        continue
+                                    hits[fpath] = parsed
+                                    self._ram_meta_entries[fpath] = (float(row["mtime"] or 0.0), int(row["filesize"] or 0), parsed)
+                                    self._ram_cache[fpath] = parsed
                                 except Exception:
                                     pass
             except Exception as e:
@@ -270,13 +310,55 @@ class AuditCacheDB:
                         INSERT OR REPLACE INTO metadata_cache (filepath, mtime, filesize, track_json, updated_at)
                         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
                     """, items)
+                for fpath, mtime_val, size_val, track_json_str in items:
+                    try:
+                        parsed = json.loads(track_json_str) if isinstance(track_json_str, str) else track_json_str
+                        self._ram_meta_entries[fpath] = (float(mtime_val or 0.0), int(size_val or 0), parsed)
+                        self._ram_cache[fpath] = parsed
+                    except Exception:
+                        pass
             except Exception as e:
                 print(f"[CACHE DB BATCH SET ERROR] {e}")
+
+    def delete_paths(self, paths: list) -> int:
+        """Elimina entradas obsoletas de memoria RAM y SQLite cuando las pistas son borradas o movidas."""
+        if not paths:
+            return 0
+        candidates = []
+        seen = set()
+        for raw_p in paths:
+            if not raw_p or not isinstance(raw_p, str):
+                continue
+            for variant in (raw_p, os.path.normpath(raw_p), os.path.realpath(raw_p)):
+                if variant and variant not in seen:
+                    seen.add(variant)
+                    candidates.append(variant)
+        if not candidates:
+            return 0
+
+        removed = 0
+        chunk_size = 500
+        with self._lock:
+            for variant in candidates:
+                self._ram_meta_entries.pop(variant, None)
+                self._ram_cache.pop(variant, None)
+            try:
+                with self._get_conn() as conn:
+                    cur = conn.cursor()
+                    for i in range(0, len(candidates), chunk_size):
+                        chunk = candidates[i : i + chunk_size]
+                        placeholders = ",".join("?" for _ in chunk)
+                        cur.execute(f"DELETE FROM audit_cache WHERE filepath IN ({placeholders})", chunk)
+                        removed += cur.rowcount or 0
+                        cur.execute(f"DELETE FROM metadata_cache WHERE filepath IN ({placeholders})", chunk)
+            except Exception as e:
+                print(f"[CACHE DB DELETE ERROR] {e}")
+        return removed
 
     def get_audit_batch(self, file_tuples: list) -> dict:
         """
         file_tuples: lista de tuplas (filepath, mtime, filesize)
-        Retorna: dict con {filepath: dict(row)} para todas las coincidencias válidas en audit_cache.
+        Retorna: dict con {filepath: dict(row)} para todas las coincidencias válidas en audit_cache (versión vigente).
         """
         if not file_tuples:
             return {}
@@ -301,21 +383,30 @@ class AuditCacheDB:
                             if not expected:
                                 continue
                             exp_mtime, exp_size = expected
-                            if exp_mtime is not None and abs(float(row["mtime"]) - float(exp_mtime)) > 1.0:
+                            row_dict = dict(row)
+                            if int(row_dict.get("audit_version") or 1) < self.AUDIT_CACHE_VERSION:
                                 continue
-                            if exp_size is not None and int(row["filesize"]) != int(exp_size):
+                            if exp_mtime is not None and abs(float(row_dict["mtime"]) - float(exp_mtime)) > 1.0:
                                 continue
-                            hits[fpath] = dict(row)
+                            if exp_size is not None and int(row_dict["filesize"]) != int(exp_size):
+                                continue
+                            hits[fpath] = row_dict
             except Exception as e:
                 print(f"[CACHE DB BATCH GET AUDIT ERROR] {e}")
         return hits
 
     def set_audit_batch(self, items: list):
         """
-        items: lista de tuplas con los 19 campos de audit_cache
+        items: lista de tuplas con 19 campos base o 23 campos (incluyendo perdida, perdida_pct, compresion y audit_version)
         """
         if not items:
             return
+        normalized_items = []
+        for it in items:
+            if len(it) >= 23:
+                normalized_items.append(it[:23])
+            else:
+                normalized_items.append(tuple(it[:19]) + ("", 0.0, "", self.AUDIT_CACHE_VERSION))
         with self._lock:
             try:
                 with self._get_conn() as conn:
@@ -324,14 +415,14 @@ class AuditCacheDB:
                             filepath, file_hash, mtime, filesize, cutoff_khz, lufs, true_peak,
                             low_ratio, mid_ratio, high_ratio, acoustic_role, format,
                             bitrate_kbps, sample_rate_khz, calidad, status, es_fake,
-                            acoustic_fp, spectrum_json, updated_at
+                            acoustic_fp, spectrum_json, perdida, perdida_pct, compresion, audit_version, updated_at
                         ) VALUES (
                             ?, ?, ?, ?, ?, ?, ?,
                             ?, ?, ?, ?, ?,
                             ?, ?, ?, ?, ?,
-                            ?, ?, CURRENT_TIMESTAMP
+                            ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
                         )
-                    """, items)
+                    """, normalized_items)
             except Exception as e:
                 print(f"[CACHE DB BATCH SET AUDIT ERROR] {e}")
 
@@ -346,11 +437,14 @@ class AuditCacheDB:
                     row = cur.fetchone()
                     if not row:
                         return None
-                    if mtime is not None and abs(float(row["mtime"]) - float(mtime)) > 1.0:
+                    row_dict = dict(row)
+                    if int(row_dict.get("audit_version") or 1) < self.AUDIT_CACHE_VERSION:
                         return None
-                    if filesize is not None and int(row["filesize"]) != int(filesize):
+                    if mtime is not None and abs(float(row_dict["mtime"]) - float(mtime)) > 1.0:
                         return None
-                    return dict(row)
+                    if filesize is not None and int(row_dict["filesize"]) != int(filesize):
+                        return None
+                    return row_dict
             except Exception as e:
                 print(f"[CACHE DB GET ERROR] {e}")
                 return None
@@ -366,19 +460,19 @@ class AuditCacheDB:
                             filepath, file_hash, mtime, filesize, cutoff_khz, lufs, true_peak,
                             low_ratio, mid_ratio, high_ratio, acoustic_role, format,
                             bitrate_kbps, sample_rate_khz, calidad, status, es_fake,
-                            acoustic_fp, spectrum_json, updated_at
+                            acoustic_fp, spectrum_json, perdida, perdida_pct, compresion, audit_version, updated_at
                         ) VALUES (
                             ?, ?, ?, ?, ?, ?, ?,
                             ?, ?, ?, ?, ?,
                             ?, ?, ?, ?, ?,
-                            ?, ?, CURRENT_TIMESTAMP
+                            ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP
                         )
                     """, (
                         data.get("filepath"),
                         data.get("file_hash", ""),
                         float(data.get("mtime", 0.0)),
                         int(data.get("filesize", 0)),
-                        float(data.get("cutoff_khz", 22.0)),
+                        float(data.get("cutoff_khz", 0.0)),
                         float(data.get("lufs", -14.0)),
                         float(data.get("true_peak", -0.1)),
                         float(data.get("low_ratio", 33.3)),
@@ -392,7 +486,11 @@ class AuditCacheDB:
                         data.get("status", "Lossless OK"),
                         1 if data.get("es_fake") else 0,
                         data.get("acoustic_fp", ""),
-                        data.get("spectrum_json", "")
+                        data.get("spectrum_json", ""),
+                        str(data.get("perdida", "")),
+                        float(data.get("perdida_pct", 0.0)),
+                        str(data.get("compresion", "")),
+                        int(data.get("audit_version") or self.AUDIT_CACHE_VERSION),
                     ))
             except Exception as e:
                 print(f"[CACHE DB SET ERROR] {e}")
@@ -559,7 +657,11 @@ class AuditService:
                             "status": status_str,
                             "es_fake": int(bool(diag.get("es_fake", False))),
                             "acoustic_fp": str(fft_res.get("acoustic_fp", "")),
-                            "spectrum_json": json.dumps(spectrum_points) if spectrum_points else ""
+                            "spectrum_json": json.dumps(spectrum_points) if spectrum_points else "",
+                            "perdida": str(diag.get("perdida", "")),
+                            "perdida_pct": float(diag.get("perdida_pct", 0.0)),
+                            "compresion": str(diag.get("compresion", "")),
+                            "audit_version": AUDIT_CACHE_VERSION,
                         })
                 except Exception:
                     pass
@@ -1032,16 +1134,161 @@ return folderPath'''
         except Exception as e_int:
             return False, f"Stream truncado/corrupto ({type(e_int).__name__})"
 
+    _FFT_WINDOW_RATIOS = (0.15, 0.30, 0.48, 0.65, 0.82)
+
+    @staticmethod
+    def _evaluar_ventana_welch(samples, samplerate: int, require_active: bool = True):
+        """Evalúa una ventana de audio usando PSD de Welch con ventana Hann (sin leakage rectangular)."""
+        if samples is None or len(samples) < 1024 or not samplerate or samplerate <= 0:
+            return None
+        mono = np.asarray(samples, dtype=np.float64)
+        if mono.ndim > 1:
+            mono = mono.mean(axis=1)
+        peak = float(np.max(np.abs(mono)))
+        rms = float(np.sqrt(np.mean(mono * mono)))
+        if peak <= 0.0 or rms <= 0.0:
+            return None
+        if require_active and (peak < 1e-3 or rms < 1e-4):
+            return None
+
+        import scipy.signal
+        nperseg = min(4096, len(mono))
+        freqs, psd = scipy.signal.welch(
+            mono,
+            fs=float(samplerate),
+            window="hann",
+            nperseg=nperseg,
+            noverlap=nperseg // 2,
+            scaling="spectrum",
+            detrend="constant",
+        )
+        psd_db = 10.0 * np.log10(np.maximum(psd, 1e-20))
+        hi_ref = psd_db[freqs >= 80.0]
+        ref_db = float(np.max(hi_ref)) if len(hi_ref) > 0 else float(np.max(psd_db))
+        valid_freqs = freqs[psd_db > (ref_db - 80.0)]
+        cutoff_khz = float(np.max(valid_freqs)) / 1000.0 if len(valid_freqs) > 0 else 0.0
+        hi_mask = (freqs >= 14000.0) & (freqs <= min(20000.0, samplerate * 0.49))
+        hi_mean_db = float(np.mean(psd_db[hi_mask])) if np.any(hi_mask) else (ref_db - 80.0)
+        return {
+            "cutoff_khz": cutoff_khz,
+            "hi_mean_db": hi_mean_db,
+            "freqs": freqs,
+            "psd": psd,
+            "psd_db": psd_db,
+            "ref_db": ref_db,
+            "data": mono,
+            "samplerate": int(samplerate),
+        }
+
+    @classmethod
+    def _medir_espectro_welch(cls, filepath: str, tech: dict = None) -> dict:
+        """Mide extensión espectral determinista en 5 puntos de la pista con PSD Welch (Hann)."""
+        candidates = []
+        fallback_candidates = []
+        sf_err = None
+
+        try:
+            info_sf = sf.info(filepath)
+            sr = int(info_sf.samplerate or 0)
+            total_frames = int(info_sf.frames or 0)
+            if sr <= 0 or total_frames <= 0:
+                raise ValueError("Cabecera de audio inválida")
+
+            win_len = int(sr * 3.0)
+            if total_frames <= sr * 6:
+                chunk, sr_read = sf.read(filepath, start=0, frames=min(total_frames, sr * 6), dtype="float64")
+                res = cls._evaluar_ventana_welch(chunk, int(sr_read or sr), require_active=False)
+                if res:
+                    candidates.append(res)
+            else:
+                for ratio in cls._FFT_WINDOW_RATIOS:
+                    start_frame = min(max(0, total_frames - 4096), int(total_frames * ratio))
+                    frames_to_read = min(win_len, max(4096, total_frames - start_frame))
+                    chunk, sr_read = sf.read(filepath, start=start_frame, frames=frames_to_read, dtype="float64")
+                    sr_cur = int(sr_read or sr)
+                    res_active = cls._evaluar_ventana_welch(chunk, sr_cur, require_active=True)
+                    if res_active:
+                        candidates.append(res_active)
+                    elif not candidates:
+                        res_quiet = cls._evaluar_ventana_welch(chunk, sr_cur, require_active=False)
+                        if res_quiet:
+                            fallback_candidates.append(res_quiet)
+        except Exception as err:
+            sf_err = err
+
+        if not candidates and not fallback_candidates:
+            target_sr = int((tech or {}).get("samplerate") or 44100)
+            dur_sec = float((tech or {}).get("duration_sec") or 0.0)
+            offsets = (
+                [round(max(0.0, dur_sec * r), 2) for r in (0.20, 0.48, 0.75)]
+                if dur_sec > 10.0
+                else [0.0, 25.0]
+            )
+            ffmpeg_bin = shutil.which("ffmpeg") or ("/usr/local/bin/ffmpeg" if os.path.exists("/usr/local/bin/ffmpeg") else "ffmpeg")
+            for off in offsets:
+                try:
+                    cmd = [
+                        ffmpeg_bin, "-nostats", "-loglevel", "error",
+                        "-ss", f"{off:.2f}", "-t", "3", "-i", filepath,
+                        "-f", "f32le", "-ac", "1", "-ar", str(target_sr), "pipe:1"
+                    ]
+                    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=10**6)
+                    raw_pcm, _ = proc.communicate(timeout=5)
+                    if raw_pcm and len(raw_pcm) >= 4096:
+                        chunk = np.frombuffer(raw_pcm, dtype=np.float32)
+                        res = cls._evaluar_ventana_welch(chunk, target_sr, require_active=True)
+                        if res:
+                            candidates.append(res)
+                        elif not candidates:
+                            res_q = cls._evaluar_ventana_welch(chunk, target_sr, require_active=False)
+                            if res_q:
+                                fallback_candidates.append(res_q)
+                except Exception:
+                    continue
+
+        if not candidates and not fallback_candidates:
+            try:
+                from pydub import AudioSegment
+                seg = AudioSegment.from_file(filepath)
+                dur_ms = len(seg)
+                sr_seg = int(seg.frame_rate or 44100)
+                for ratio in (0.20, 0.48, 0.75):
+                    start_ms = max(0, min(max(0, dur_ms - 3000), int(dur_ms * ratio)))
+                    end_ms = min(dur_ms, start_ms + 3000)
+                    sub_seg = seg[start_ms:end_ms]
+                    samples = np.array(sub_seg.get_array_of_samples(), dtype=np.float64)
+                    if sub_seg.channels > 1:
+                        samples = samples.reshape((-1, sub_seg.channels)).mean(axis=1)
+                    samples = samples / float(2 ** (sub_seg.sample_width * 8 - 1))
+                    res = cls._evaluar_ventana_welch(samples, sr_seg, require_active=True)
+                    if res:
+                        candidates.append(res)
+                    elif not candidates:
+                        res_q = cls._evaluar_ventana_welch(samples, sr_seg, require_active=False)
+                        if res_q:
+                            fallback_candidates.append(res_q)
+            except Exception as pydub_err:
+                if sf_err is not None:
+                    raise sf_err
+                raise pydub_err
+
+        pool = candidates or fallback_candidates
+        if not pool:
+            if sf_err is not None:
+                raise sf_err
+            raise ValueError("Buffer de audio vacío tras decodificación")
+        return max(pool, key=lambda c: (round(c["cutoff_khz"], 3), c["hi_mean_db"]))
+
     def analizar_espectro_fft(self, filepath, spotify_id=None):
         if not filepath:
-            return {"id": spotify_id, "estado": "Error I/O", "corte": "N/A", "cutoff_khz": 22.0, "perdida": 0, "spectrum": [], "low_ratio": 33.3, "mid_ratio": 33.3, "high_ratio": 33.4, "acoustic_role": "Balanced Full-Range", "acoustic_fp": ""}
+            return {"id": spotify_id, "estado": "Error I/O", "status": "Error I/O", "corte": "N/A", "cutoff_khz": 0.0, "perdida": 0, "spectrum": [], "low_ratio": 33.3, "mid_ratio": 33.3, "high_ratio": 33.4, "acoustic_role": "Balanced Full-Range", "acoustic_fp": ""}
         if not os.path.exists(filepath):
             if self.directorio_actual and os.path.basename(filepath):
                 cand = os.path.join(self.directorio_actual, os.path.basename(filepath))
                 if os.path.exists(cand):
                     filepath = cand
 
-        # Verificación en Caché SQLite previa a procesamiento intensivo
+        # Verificación en Caché SQLite previa a procesamiento intensivo (versión vigente)
         mtime = None
         fsize = None
         if os.path.exists(filepath):
@@ -1064,18 +1311,25 @@ return folderPath'''
                         spec = json.loads(cached["spectrum_json"])
                     except Exception:
                         pass
+                is_fake_c = bool(cached.get("es_fake"))
+                cutoff_c = round(float(cached.get("cutoff_khz", 0.0)), 1)
+                perdida_c = cached.get("perdida") or ("Compresión" if is_fake_c else "Sin Pérdida")
+                perdida_pct_c = cached.get("perdida_pct")
+                if perdida_pct_c is None:
+                    perdida_pct_c = 35.0 if is_fake_c else 0.0
+                compresion_c = cached.get("compresion") or ("Lossy Transcode" if is_fake_c else "Ninguna")
                 res = {
                     "id": spotify_id,
                     "status": cached.get("status", "Lossless OK"),
                     "estado": cached.get("status", "Lossless OK"),
                     "calidad": cached.get("calidad", "Alta"),
-                    "perdida": "Sin Pérdida" if not cached.get("es_fake") else "Compresión",
-                    "perdida_pct": 0.0 if not cached.get("es_fake") else 35.0,
-                    "compresion": "Ninguna" if not cached.get("es_fake") else "Lossy Transcode",
-                    "es_fake": bool(cached.get("es_fake")),
-                    "badge_color": "red" if cached.get("es_fake") else "green",
-                    "corte": f"{cached.get('cutoff_khz', 22.0):.1f} kHz",
-                    "cutoff_khz": round(float(cached.get("cutoff_khz", 22.0)), 1),
+                    "perdida": perdida_c,
+                    "perdida_pct": float(perdida_pct_c),
+                    "compresion": compresion_c,
+                    "es_fake": is_fake_c,
+                    "badge_color": "red" if is_fake_c else "green",
+                    "corte": f"{cutoff_c:.1f} kHz" if cutoff_c > 0 else "N/A",
+                    "cutoff_khz": cutoff_c,
                     "spectrum": spec,
                     "samplerate": int(float(cached.get("sample_rate_khz", 44.1)) * 1000),
                     "sample_rate_khz": float(cached.get("sample_rate_khz", 44.1)),
@@ -1101,64 +1355,19 @@ return folderPath'''
                         pass
                 return res
 
-        print(f"[AUDITORIA FFT] Analizando espectro de: {os.path.basename(filepath)}")
+        print(f"[AUDITORIA FFT] Analizando espectro (Welch) de: {os.path.basename(filepath)}")
         try:
-            fs = 44100
-            data = None
-            samplerate = 44100
-            try:
-                info_sf = sf.info(filepath)
-                start_frame = min(fs * 30, max(0, int(info_sf.frames * 0.25)))
-                frames_to_read = min(fs * 4, max(4096, info_sf.frames - start_frame))
-                data, samplerate = sf.read(filepath, start=start_frame, frames=frames_to_read)
-            except Exception as sf_err:
-                # Fallback de ultra-alta velocidad (Patrón AudioAuditor multi-plataforma)
-                # Decodificación directa en memoria RAM vía pipe sin escribir archivos temporales en disco
-                try:
-                    ffmpeg_bin = shutil.which("ffmpeg") or ("/usr/local/bin/ffmpeg" if os.path.exists("/usr/local/bin/ffmpeg") else "ffmpeg")
-                    cmd = [
-                        ffmpeg_bin, "-nostats", "-loglevel", "error",
-                        "-ss", "30", "-t", "5", "-i", filepath,
-                        "-f", "f32le", "-ac", "1", "-ar", "44100", "pipe:1"
-                    ]
-                    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=10**6)
-                    raw_pcm, _ = proc.communicate(timeout=5)
-                    if raw_pcm and len(raw_pcm) >= 4096:
-                        data = np.frombuffer(raw_pcm, dtype=np.float32)
-                        samplerate = 44100
-                    else:
-                        raise ValueError("Buffer PCM de audio vacío tras decodificación directa")
-                except Exception as ff_pipe_err:
-                    print(f"[AUDITORIA FFT] Fallo en decodificación rápida ({ff_pipe_err}). Usando fallback secundario.")
-                    try:
-                        from pydub import AudioSegment
-                        seg = AudioSegment.from_file(filepath)
-                        dur_ms = len(seg)
-                        start_ms = max(0, int(dur_ms * 0.25))
-                        end_ms = min(dur_ms, start_ms + 10000)
-                        sub_seg = seg[start_ms:end_ms]
-                        samplerate = sub_seg.frame_rate
-                        samples = np.array(sub_seg.get_array_of_samples(), dtype=np.float32)
-                        if sub_seg.channels > 1:
-                            samples = samples.reshape((-1, sub_seg.channels)).mean(axis=1)
-                        data = samples / (2.0 ** (sub_seg.sample_width * 8 - 1))
-                    except Exception as pydub_err:
-                        print(f"[AUDITORIA FFT] Error crítico decodificando audio: {pydub_err}")
-                        raise sf_err
-
-            if data is None or len(data) == 0:
-                raise ValueError("Buffer de audio vacío tras decodificación")
-
-            if len(data.shape) > 1:
-                data = data.mean(axis=1)
-            yf, xf = np.fft.rfft(data), np.fft.rfftfreq(len(data), 1 / samplerate)
-            mag = np.where(np.abs(yf) > 0, np.abs(yf), 1e-10)
-            mag_db = 20 * np.log10(mag)
-            frecuencias_validas = xf[mag_db > (np.max(mag_db) - 80)]
-            cutoff_khz = (np.max(frecuencias_validas) if len(frecuencias_validas) > 0 else 0) / 1000.0
+            tech = self.extraer_info_tecnica_audio(filepath)
+            welch_best = self._medir_espectro_welch(filepath, tech=tech)
+            cutoff_khz = float(welch_best["cutoff_khz"])
+            samplerate = int(welch_best["samplerate"])
+            data = welch_best["data"]
+            xf = welch_best["freqs"]
+            psd = welch_best["psd"]
+            mag_db = welch_best["psd_db"]
+            ref_db_val = float(welch_best["ref_db"])
 
             # Extracción técnica y diagnóstico físico de pureza, pérdida e integridad completa
-            tech = self.extraer_info_tecnica_audio(filepath)
             diag = self.diagnosticar_calidad_audio(
                 filepath=filepath,
                 cutoff_khz=cutoff_khz,
@@ -1177,17 +1386,16 @@ return folderPath'''
                 diag["compresion"] = "Truncado / Error FLAC"
                 diag["badge_color"] = "red"
 
-            # Reducir magnitudes a un submuestreo de 64 bandas para visualizador UI
+            # Reducir magnitudes Welch a un submuestreo de 64 bandas para visualizador UI
             bins_count = 64
             max_idx = min(len(mag_db), int(len(mag_db) * (24000.0 / (samplerate / 2.0)))) if samplerate > 0 else len(mag_db)
             chunk_size = max(1, max_idx // bins_count)
             spectrum_points = []
-            max_db_val = float(np.max(mag_db))
             for i in range(bins_count):
                 chunk = mag_db[i * chunk_size : (i + 1) * chunk_size]
                 if len(chunk) > 0:
                     val = float(np.mean(chunk))
-                    norm = max(0.0, min(1.0, (val - (max_db_val - 80)) / 80.0))
+                    norm = max(0.0, min(1.0, (val - (ref_db_val - 80.0)) / 80.0))
                     spectrum_points.append(round(norm, 3))
                 else:
                     spectrum_points.append(0.0)
@@ -1250,7 +1458,7 @@ return folderPath'''
             mid_mask = (xf >= 250) & (xf < 4000)
             high_mask = (xf >= 4000) & (xf <= 20000)
 
-            power = (np.abs(yf) ** 2)
+            power = psd
             low_energy = float(np.sum(power[low_mask])) if np.any(low_mask) else 0.0
             mid_energy = float(np.sum(power[mid_mask])) if np.any(mid_mask) else 0.0
             high_energy = float(np.sum(power[high_mask])) if np.any(high_mask) else 0.0
@@ -1299,7 +1507,11 @@ return folderPath'''
                         "status": diag["status"],
                         "es_fake": diag["es_fake"],
                         "acoustic_fp": acoustic_fp,
-                        "spectrum_json": json.dumps(spectrum_points)
+                        "spectrum_json": json.dumps(spectrum_points),
+                        "perdida": diag["perdida"],
+                        "perdida_pct": float(diag.get("perdida_pct", 0.0)),
+                        "compresion": str(diag.get("compresion", "")),
+                        "audit_version": AUDIT_CACHE_VERSION,
                     })
                 except Exception as e_cache:
                     print(f"[CACHE DB SAVE ERROR] {e_cache}")
@@ -1343,18 +1555,19 @@ return folderPath'''
             return resultado
         except Exception as e:
             print(f"[ERROR DSP] {e}")
+            integro_err, motivo_err = self._verificar_integridad_audio(filepath) if filepath else (False, "Error I/O")
             err_res = {
-                "id": spotify_id, 
-                "status": "Error I/O",
-                "estado": "Error I/O", 
-                "calidad": "Desconocida",
-                "perdida": "Error",
-                "perdida_pct": 0,
-                "compresion": "--",
-                "es_fake": False,
+                "id": spotify_id,
+                "status": "Archivo Corrupto / Truncado" if not integro_err else "Error I/O",
+                "estado": "Archivo Corrupto / Truncado" if not integro_err else "Error I/O",
+                "calidad": "Corrupto" if not integro_err else "Error Análisis",
+                "perdida": motivo_err or "Error de lectura",
+                "perdida_pct": 100.0,
+                "compresion": "Truncado / Error FLAC" if not integro_err else "--",
+                "es_fake": True,
                 "badge_color": "red",
-                "corte": "N/A", 
-                "cutoff_khz": 22.0, 
+                "corte": "N/A",
+                "cutoff_khz": 0.0,
                 "sample_rate_khz": 44.1,
                 "bitrate_kbps": 0,
                 "bit_depth": 16,
@@ -1764,6 +1977,11 @@ return folderPath'''
                 c_met = cached_meta.get(full_p)
                 needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v5")))
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
+                    if not c_aud.get("es_fake"):
+                        integro_c, _ = self._verificar_integridad_audio(full_p)
+                        if not integro_c:
+                            pending_items.append((idx, item))
+                            continue
                     track = dict(c_met)
                     spec_pts = []
                     if c_aud.get("spectrum_json"):
@@ -1771,20 +1989,36 @@ return folderPath'''
                             spec_pts = json.loads(c_aud["spectrum_json"])
                         except Exception:
                             pass
+                    is_fake_c = bool(c_aud.get("es_fake", 0))
+                    cutoff_c = round(float(c_aud.get("cutoff_khz") or 0.0), 1)
+                    calidad_c = str(c_aud.get("calidad") or track.get("calidad") or ("Baja" if is_fake_c else "Alta"))
+                    perdida_c = str(c_aud.get("perdida") or track.get("perdida") or ("Compresión" if is_fake_c else "Sin Pérdida"))
+                    perdida_pct_c = float(c_aud.get("perdida_pct") if c_aud.get("perdida_pct") is not None else (track.get("perdida_pct") if is_fake_c else 0.0))
+                    compresion_c = str(c_aud.get("compresion") or track.get("compresion") or ("Lossy Transcode" if is_fake_c else ""))
                     track.update({
                         "id": idx + 1,
                         "status": str(c_aud.get("status") or track.get("status") or "Lossless OK"),
-                        "cutoff_khz": float(c_aud.get("cutoff_khz", 22.0)),
+                        "cutoff_khz": cutoff_c,
                         "lufs": float(c_aud.get("lufs", -10.0)),
                         "true_peak": float(c_aud.get("true_peak", -0.1)),
-                        "es_fake": bool(c_aud.get("es_fake", 0)),
-                        "calidad": str(c_aud.get("calidad") or track.get("calidad") or "Alta"),
+                        "low_ratio": float(c_aud.get("low_ratio", track.get("low_ratio", 33.3))),
+                        "mid_ratio": float(c_aud.get("mid_ratio", track.get("mid_ratio", 33.3))),
+                        "high_ratio": float(c_aud.get("high_ratio", track.get("high_ratio", 33.4))),
+                        "format": str(c_aud.get("format") or track.get("format") or ""),
+                        "bitrate_kbps": int(c_aud.get("bitrate_kbps") or track.get("bitrate_kbps") or 0),
+                        "sample_rate_khz": float(c_aud.get("sample_rate_khz") or track.get("sample_rate_khz") or 44.1),
+                        "es_fake": is_fake_c,
+                        "calidad": calidad_c,
+                        "perdida": perdida_c,
+                        "perdida_pct": perdida_pct_c,
+                        "compresion": compresion_c,
                         "acoustic_role": str(c_aud.get("acoustic_role") or track.get("acoustic_role") or "Balanced Full-Range"),
                         "acoustic_fp": str(c_aud.get("acoustic_fp") or ""),
                         "spectrum": spec_pts if spec_pts else track.get("spectrum", []),
-                        "badge_color": "red" if c_aud.get("es_fake") else "green",
+                        "badge_color": "red" if is_fake_c else "green",
                         "is_audited": True,
-                        "audit_cached": True
+                        "audit_cached": True,
+                        "audit_version": int(c_aud.get("audit_version") or AUDIT_CACHE_VERSION),
                     })
                     if track.get("es_fake"):
                         fake_count += 1
@@ -1836,11 +2070,19 @@ return folderPath'''
                 key_val = info.get("key") or info.get("k")
                 is_missing = bool(info.get("missing_meta", False) or not bpm_val or not key_val or str(bpm_val) == "--" or str(key_val) == "--")
 
-                cutoff_khz = float(info.get("cutoff_khz") or 22.0)
-                perdida = 0
+                cutoff_khz = 0.0
+                perdida = "Sin auditar"
+                perdida_pct = 0.0
+                compresion_str = ""
+                calidad_str = str(info.get("calidad") or "Alta")
                 spectrum_points = []
                 status_str = "Lossless OK"
                 is_fake = False
+                badge_color_str = "green"
+                tech_format = str(info.get("format") or os.path.splitext(file)[1].replace(".", "").upper())
+                tech_sr_khz = float(info.get("sample_rate_khz", 44.1))
+                tech_kbps = int(info.get("bitrate_kbps", 0))
+                tech_bit_depth = int(info.get("bit_depth", 16))
                 lufs_val = -10.0
                 lra_val = 0.0
                 tp_val = -0.1
@@ -1856,11 +2098,19 @@ return folderPath'''
                 if ejecutar_fft:
                     try:
                         fft_res = self.analizar_espectro_fft(full_path)
-                        cutoff_khz = float(fft_res.get("cutoff_khz", 22.0))
-                        perdida = fft_res.get("perdida", 0)
+                        cutoff_khz = float(fft_res.get("cutoff_khz", 0.0))
+                        perdida = str(fft_res.get("perdida") or ("Compresión" if fft_res.get("es_fake") else "Sin Pérdida"))
+                        perdida_pct = float(fft_res.get("perdida_pct", 0.0))
+                        compresion_str = str(fft_res.get("compresion") or "")
+                        calidad_str = str(fft_res.get("calidad") or "Alta")
                         spectrum_points = fft_res.get("spectrum", [])
-                        status_str = fft_res.get("status", "Lossless OK")
+                        status_str = str(fft_res.get("status", "Lossless OK"))
                         is_fake = bool(fft_res.get("es_fake", False))
+                        badge_color_str = str(fft_res.get("badge_color") or ("red" if is_fake else "green"))
+                        tech_format = str(fft_res.get("format") or tech_format)
+                        tech_sr_khz = float(fft_res.get("sample_rate_khz") or tech_sr_khz)
+                        tech_kbps = int(fft_res.get("bitrate_kbps") or tech_kbps)
+                        tech_bit_depth = int(fft_res.get("bit_depth") or tech_bit_depth)
                         lufs_val = float(fft_res.get("lufs", -10.0))
                         tp_val = float(fft_res.get("true_peak", -0.1))
                         is_clipping = bool(tp_val > 0.0)
@@ -1872,17 +2122,15 @@ return folderPath'''
                         acoustic_role = str(fft_res.get("acoustic_role", "Balanced Full-Range"))
                         acoustic_fp = str(fft_res.get("acoustic_fp", ""))
                     except Exception:
-                        tech = self.extraer_info_tecnica_audio(full_path)
-                        diag = self.diagnosticar_calidad_audio(
-                            filepath=full_path,
-                            cutoff_khz=cutoff_khz,
-                            samplerate=tech.get("samplerate", 44100),
-                            bit_depth=tech.get("bit_depth", 16),
-                            bitrate_kbps=tech.get("bitrate_kbps", 0),
-                            fmt=tech.get("format", "")
-                        )
-                        status_str = diag.get("status", "Lossless OK")
-                        is_fake = bool(diag.get("es_fake", False))
+                        cutoff_khz = 0.0
+                        integro_err, motivo_err = self._verificar_integridad_audio(full_path)
+                        is_fake = True
+                        calidad_str = "Corrupto" if not integro_err else "Error Análisis"
+                        status_str = "Archivo Corrupto / Truncado" if not integro_err else "Error I/O"
+                        perdida = motivo_err or "Error de lectura"
+                        perdida_pct = 100.0
+                        compresion_str = "Truncado / Error FLAC" if not integro_err else "--"
+                        badge_color_str = "red"
                 else:
                     tech = self.extraer_info_tecnica_audio(full_path)
                     diag = self.diagnosticar_calidad_audio(
@@ -1893,8 +2141,17 @@ return folderPath'''
                         bitrate_kbps=tech.get("bitrate_kbps", 0),
                         fmt=tech.get("format", "")
                     )
-                    status_str = diag.get("status", "Lossless OK")
+                    calidad_str = str(diag.get("calidad", calidad_str))
+                    perdida = str(diag.get("perdida", "Sin auditar"))
+                    perdida_pct = float(diag.get("perdida_pct", 0.0))
+                    compresion_str = str(diag.get("compresion", ""))
+                    status_str = str(diag.get("status", "Lossless OK"))
                     is_fake = bool(diag.get("es_fake", False))
+                    badge_color_str = str(diag.get("badge_color") or ("red" if is_fake else "green"))
+                    tech_format = str(diag.get("format") or tech_format)
+                    tech_sr_khz = float(diag.get("sample_rate_khz") or tech_sr_khz)
+                    tech_kbps = int(diag.get("bitrate_kbps") or tech_kbps)
+                    tech_bit_depth = int(diag.get("bit_depth") or tech_bit_depth)
 
                 # Detección ultrarrápida y/o inyección de carátulas durante la auditoría
                 has_cover = bool(info.get("has_cover") or info.get("cover"))
@@ -2000,18 +2257,18 @@ return folderPath'''
                     "duration": str(info.get("duration") or "05:30"),
                     "duration_sec": info.get("duration_sec"),
                     "cover": track_cover,
-                    "format": str(info.get("format") or os.path.splitext(file)[1].replace(".", "").upper()),
-                    "sample_rate_khz": float(info.get("sample_rate_khz", 44.1)),
-                    "bitrate_kbps": int(info.get("bitrate_kbps", 0)),
-                    "bit_depth": int(info.get("bit_depth", 16)),
-                    "calidad": "Baja" if is_fake else str(info.get("calidad") or "Alta"),
-                    "perdida": "Compresión" if is_fake else "Sin Pérdida",
-                    "perdida_pct": 35.0 if is_fake else 0.0,
-                    "compresion": "Lossy Transcode" if is_fake else "",
+                    "format": tech_format,
+                    "sample_rate_khz": tech_sr_khz,
+                    "bitrate_kbps": tech_kbps,
+                    "bit_depth": tech_bit_depth,
+                    "calidad": calidad_str,
+                    "perdida": perdida,
+                    "perdida_pct": perdida_pct,
+                    "compresion": compresion_str,
                     "es_fake": is_fake,
-                    "badge_color": "red" if is_fake else "green",
+                    "badge_color": badge_color_str,
                     "status": status_str,
-                    "cutoff_khz": cutoff_khz,
+                    "cutoff_khz": round(float(cutoff_khz), 1),
                     "lufs": lufs_val,
                     "lra": lra_val,
                     "true_peak": tp_val,
@@ -2039,15 +2296,17 @@ return folderPath'''
                     "grid_contrast": float(grid_val.get("contrast") or 0.0),
                     "comment": tactical_comment,
                     "is_audited": True,
-                    "audit_cached": False
+                    "audit_cached": False,
+                    "audit_version": AUDIT_CACHE_VERSION,
                 }
 
                 audit_tuple = (
-                    full_path, "", mtime_val, fsize_val, cutoff_khz, lufs_val, tp_val,
+                    full_path, "", mtime_val, fsize_val, round(float(cutoff_khz), 1), lufs_val, tp_val,
                     low_ratio, mid_ratio, high_ratio, acoustic_role, track_obj["format"],
                     track_obj["bitrate_kbps"], track_obj["sample_rate_khz"], track_obj["calidad"],
                     track_obj["status"], int(is_fake), acoustic_fp,
-                    json.dumps(spectrum_points) if spectrum_points else ""
+                    json.dumps(spectrum_points) if spectrum_points else "",
+                    perdida, perdida_pct, compresion_str, AUDIT_CACHE_VERSION,
                 )
                 meta_tuple = (full_path, mtime_val, fsize_val, json.dumps(track_obj))
                 return idx, track_obj, audit_tuple, meta_tuple, is_fake, is_missing
@@ -2695,11 +2954,8 @@ return folderPath'''
         if progreso_cb:
             progreso_cb(100, f"Carga completada: {total} pistas listas en {t_load_elapsed:.1f}s.")
 
-        # Iniciar auditoría acústica proactiva en segundo plano silencioso (Stealth Daemon)
-        try:
-            self.lanzar_auditoria_silenciosa_segundo_plano(ruta_directorio)
-        except Exception as e_stealth_launch:
-            print(f"[STEALTH LAUNCH WARN] {e_stealth_launch}")
+        # No lanzar auditorías silenciosas en segundo plano al cargar directorio:
+        # mutan audit_cache de forma asíncrona y vuelven inconsistentes los escaneos consecutivos.
 
         return {
             "total": total,
@@ -3424,6 +3680,12 @@ return folderPath'''
 
             except Exception as e:
                 errores.append(f"No se pudo eliminar {os.path.basename(real_abs)}: {e}")
+
+        if paths_eliminados and getattr(self, "db_cache", None):
+            try:
+                self.db_cache.delete_paths(paths_eliminados)
+            except Exception as e_cache_del:
+                print(f"[CACHE DELETE WARN] {e_cache_del}")
 
         return {
             "status": "ok" if eliminados > 0 or len(errores) == 0 else "error",
