@@ -32,11 +32,13 @@ export const SideRail = ({
     onOpenCopilot,
     onOpenRecommender,
     isDjing = false,
+    recommenderMode = 'closed',
     onOpenLibrary,
     libraryCount = 0,
     isLibraryOpen = false
 }) => {
     const copilotActive = activeTab === 'copilot';
+    const recommenderCanOpen = isDjing || recommenderMode !== 'closed';
 
     return (
         <nav
@@ -76,32 +78,34 @@ export const SideRail = ({
                 {/* Opción Recomendador: solo se activa cuando se detecta mezcla o reproducción en vivo */}
                 <button
                     type="button"
-                    disabled={!isDjing}
-                    aria-disabled={!isDjing ? 'true' : undefined}
+                    disabled={!recommenderCanOpen}
+                    aria-disabled={!recommenderCanOpen ? 'true' : undefined}
                     onClick={() => {
-                        if (isDjing && onOpenRecommender) onOpenRecommender();
+                        if (recommenderCanOpen && onOpenRecommender) onOpenRecommender();
                     }}
-                    title={isDjing
-                        ? 'Recomendador en vivo — Top 10 temas compatibles para la sesión actual'
+                    title={recommenderCanOpen
+                        ? (recommenderMode === 'minimized'
+                            ? 'Recomendador minimizado en el dock — Haz clic para levantarlo siempre encima'
+                            : 'Recomendador en vivo — Top 10 temas compatibles para la sesión actual')
                         : 'Recomendador (Inactivo) — Se activa automáticamente al detectar reproducción o sesión en vivo'}
                     className={`bw-rail-item group ${expanded ? 'is-expanded' : ''} ${
-                        isDjing
+                        recommenderCanOpen
                             ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20'
                             : 'opacity-40 cursor-not-allowed pointer-events-auto'
                     }`}
-                    style={isDjing ? { boxShadow: '0 0 16px rgba(16,185,129,0.2)' } : undefined}
+                    style={recommenderCanOpen ? { boxShadow: '0 0 16px rgba(16,185,129,0.2)' } : undefined}
                 >
                     <span
                         className="bw-led"
-                        style={isDjing ? { backgroundColor: '#34d399', boxShadow: '0 0 8px #34d399' } : undefined}
+                        style={recommenderCanOpen ? { backgroundColor: recommenderMode === 'minimized' ? '#fbbf24' : '#34d399', boxShadow: recommenderMode === 'minimized' ? '0 0 8px #fbbf24' : '0 0 8px #34d399' } : undefined}
                         aria-hidden="true"
                     />
-                    <ShellIcons.Compass size={18} className={isDjing ? 'text-emerald-300' : 'text-zinc-500'} />
+                    <ShellIcons.Compass size={18} className={recommenderCanOpen ? 'text-emerald-300' : 'text-zinc-500'} />
                     <span className="bw-rail-label">{RECOMMENDER_ITEM.fallback}</span>
                     <span className="bw-rail-caption">{RECOMMENDER_ITEM.fallback}</span>
                     {expanded && (
-                        <span className={`bw-rail-badge ${isDjing ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : ''}`}>
-                            {isDjing ? 'LIVE' : 'Standby'}
+                        <span className={`bw-rail-badge ${recommenderCanOpen ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : ''}`}>
+                            {!recommenderCanOpen ? 'Standby' : (recommenderMode === 'minimized' ? 'MIN' : 'LIVE')}
                         </span>
                     )}
                 </button>

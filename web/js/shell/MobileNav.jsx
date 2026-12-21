@@ -44,7 +44,7 @@ export const MobileTabBar = ({ activeTab, onSelect, onOpenMore, moreOpen, t }) =
     );
 };
 
-export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, onOpenRecommender, isDjing = false, helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
+export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, onOpenRecommender, isDjing = false, recommenderMode = 'closed', helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
     const panelRef = useRef(null);
 
     useEffect(() => {
@@ -118,31 +118,33 @@ export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, o
 
                         <button
                             type="button"
-                            disabled={!isDjing}
-                            aria-disabled={!isDjing ? 'true' : undefined}
+                            disabled={!(isDjing || recommenderMode !== 'closed')}
+                            aria-disabled={!(isDjing || recommenderMode !== 'closed') ? 'true' : undefined}
                             onClick={() => {
-                                if (!isDjing || !onOpenRecommender) return;
+                                if (!(isDjing || recommenderMode !== 'closed') || !onOpenRecommender) return;
                                 onClose();
                                 onOpenRecommender();
                             }}
                             className={`bw-sheet-tile ${
-                                isDjing
+                                (isDjing || recommenderMode !== 'closed')
                                     ? 'border-emerald-500/50 bg-emerald-500/15'
                                     : 'opacity-40 cursor-not-allowed'
                             }`}
                         >
-                            <ShellIcons.Compass size={20} className={isDjing ? 'text-emerald-400' : 'text-zinc-500'} />
+                            <ShellIcons.Compass size={20} className={(isDjing || recommenderMode !== 'closed') ? 'text-emerald-400' : 'text-zinc-500'} />
                             <span className="flex flex-col items-start min-w-0 flex-1">
                                 <span className="flex items-center gap-2 text-sm font-medium text-white truncate">
                                     <span>Recomendador</span>
                                     <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
-                                        isDjing ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-zinc-800 text-zinc-400'
+                                        (isDjing || recommenderMode !== 'closed') ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-zinc-800 text-zinc-400'
                                     }`}>
-                                        {isDjing ? 'LIVE' : 'STANDBY'}
+                                        {!(isDjing || recommenderMode !== 'closed') ? 'STANDBY' : (recommenderMode === 'minimized' ? 'DOCK / MIN' : 'LIVE')}
                                     </span>
                                 </span>
                                 <span className="text-xs text-zinc-500 leading-snug text-left">
-                                    {isDjing ? 'Top 10 temas en vivo según pista sonando' : 'Pincha o reproduce para activarlo'}
+                                    {(isDjing || recommenderMode !== 'closed')
+                                        ? (recommenderMode === 'minimized' ? 'Minimizado: pulsa para volver a levantarlo' : 'Top 10 temas siempre encima mientras pinchas')
+                                        : 'Pincha o reproduce para activarlo'}
                                 </span>
                             </span>
                         </button>

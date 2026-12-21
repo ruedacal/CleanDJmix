@@ -2,6 +2,42 @@ const { useState, useEffect, useMemo, useCallback, useRef } = React;
 import { Icons } from '../shell/icons.jsx';
 import { DEFAULT_VINYL_SVG, getValidCover } from '../data/constants.js';
 
+const PREFS_STORAGE_KEY = 'bw_recommender_window_prefs';
+
+const DEFAULT_PREFS = {
+    x: null,
+    y: null,
+    width: 560,
+    height: 660,
+    isCollapsed: false,
+    isExpanded: false,
+};
+
+export const loadRecommenderPrefs = () => {
+    try {
+        const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+        if (!raw) return { ...DEFAULT_PREFS };
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_PREFS };
+        return {
+            x: typeof parsed.x === 'number' && Number.isFinite(parsed.x) ? parsed.x : null,
+            y: typeof parsed.y === 'number' && Number.isFinite(parsed.y) ? parsed.y : null,
+            width: Math.max(320, Math.min(1200, Number(parsed.width) || DEFAULT_PREFS.width)),
+            height: Math.max(160, Math.min(1000, Number(parsed.height) || DEFAULT_PREFS.height)),
+            isCollapsed: Boolean(parsed.isCollapsed),
+            isExpanded: Boolean(parsed.isExpanded),
+        };
+    } catch (_) {
+        return { ...DEFAULT_PREFS };
+    }
+};
+
+const saveRecommenderPrefs = (prefs) => {
+    try {
+        localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    } catch (_) {}
+};
+
 const formatTimeSec = (sec) => {
     const val = Number(sec);
     if (!Number.isFinite(val) || val < 0) return '0:00';
@@ -22,9 +58,472 @@ const SOURCE_BADGES = {
     APP_DECK: { label: 'CABINA APP', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
 };
 
+const copyDocumentStylesToWindow = (targetDoc) => {
+    try {
+        targetDoc.documentElement.style.backgroundColor = '#06060b';
+        targetDoc.body.style.cssText = 'margin:0;padding:0;background:#06060b;color:#e4e4e7;height:100vh;width:100vw;overflow:hidden;font-family:Inter,system-ui,sans-serif;';
+        if (typeof window !== 'undefined' && window.location?.origin && !targetDoc.head.querySelector('base')) {
+            const baseEl = targetDoc.createElement('base');
+            baseEl.href = `${window.location.origin}/`;
+            targetDoc.head.appendChild(baseEl);
+        }
+        Array.from(document.styleSheets).forEach((sheet) => {
+            try {
+                if (sheet.href) {
+                    const link = targetDoc.createElement('link');
+                    link.rel = 'stylesheet';
+                    link.href = sheet.href;
+                    targetDoc.head.appendChild(link);
+                } else if (sheet.cssRules) {
+                    const style = targetDoc.createElement('style');
+                    style.textContent = Array.from(sheet.cssRules).map((r) => r.cssText).join('\n');
+                    targetDoc.head.appendChild(style);
+                }
+            } catch (_) {
+                if (sheet.ownerNode) {
+                    try {
+                        targetDoc.head.appendChild(sheet.ownerNode.cloneNode(true));
+                    } catch (__) {}
+                }
+            }
+        });
+    } catch (_) {}
+};
+
+const RecommenderSurface = ({
+    isPipWindow = false,
+    isPipSupported = false,
+    isCollapsed = false,
+    isExpanded = false,
+    activeSource = 'APP_DECK',
+    currentInfo = null,
+    timing = { durationSec: 0, elapsedSec: 0, remainingSec: 0, progressPct: 0 },
+    recommendations = [],
+    totalCandidates = 0,
+    loading = false,
+    error = '',
+    onRefresh,
+    onToggleCollapse,
+    onToggleExpand,
+    onPromoteToPip,
+    onDockInApp,
+    onMinimize,
+    onClose,
+    onPlayTrack,
+    onHeaderPointerDown,
+}) => {
+    const sourceMeta = SOURCE_BADGES[activeSource] || SOURCE_BADGES.APP_DECK;
+    const urgentRemaining = timing.durationSec > 0 && timing.remainingSec <= 45;
+    const currentCover = getValidCover(
+        currentInfo?.cover || (currentInfo?.path ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : '')
+    );
+    const firstRec = recommendations[0] || null;
+
+    return (
+        <div
+            className="w-full h-full flex flex-col overflow-hidden select-none"
+            style={{ backgroundColor: '#0a0a11', color: '#e4e4e7' }}
+        >
+            {/* Cabecera / Barra de arrastre y controles de ventana Always-On-Top */}
+            <div
+                onPointerDown={!isPipWindow ? onHeaderPointerDown : undefined}
+                className="px-3 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0"
+                style={{
+                    backgroundColor: '#10101a',
+                    cursor: isPipWindow ? 'default' : 'grab',
+                    touchAction: isPipWindow ? 'auto' : 'none',
+                }}
+                title={!isPipWindow ? 'Arrastra para mover · Bordes o esquina inferior derecha para redimensionar' : 'Siempre encima de todas las aplicaciones'}
+            >
+                <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                        <Icons.Compass size={15} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <h2 className="font-syne font-bold text-white text-xs sm:text-sm tracking-wide truncate">
+                                Recomendador
+                            </h2>
+                            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border font-mono text-[9px] font-bold ${sourceMeta.cls}`}>
+                                <span className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ backgroundColor: 'currentColor' }} />
+                                {sourceMeta.label}
+                            </span>
+                            {isPipWindow ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 font-mono text-[9px] font-bold text-emerald-300">
+                                    SIEMPRE ENCIMA
+                                </span>
+                            ) : (
+                                <span className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 font-mono text-[9px] font-bold text-cyan-300">
+                                    FLOTANTE
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Controles de ventana: Promover a PiP OS, Refrescar, Contraer/Desplegar, Expandir, Minimizar al Dock, Cerrar */}
+                <div data-no-drag="true" className="flex items-center gap-1 shrink-0" onPointerDown={(e) => e.stopPropagation()}>
+                    {!isPipWindow && isPipSupported && onPromoteToPip && (
+                        <button
+                            type="button"
+                            onClick={onPromoteToPip}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold cursor-pointer"
+                            title="Fijar ventana siempre por encima de todas las aplicaciones (Serato, Chrome, etc.)"
+                        >
+                            <Icons.Pin size={12} />
+                            <span className="hidden sm:inline">Sobre Apps</span>
+                        </button>
+                    )}
+
+                    {isPipWindow && onDockInApp && (
+                        <button
+                            type="button"
+                            onClick={onDockInApp}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 font-mono text-[10px] cursor-pointer"
+                            title="Volver a acoplar dentro de la pestaña de BeatWave PRO"
+                        >
+                            <Icons.External size={12} />
+                            <span className="hidden sm:inline">En App</span>
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={onRefresh}
+                        disabled={loading}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-cyan-300 cursor-pointer disabled:opacity-50"
+                        title="Recalcular Top 10 recomendaciones"
+                        aria-label="Refrescar recomendaciones"
+                    >
+                        <Icons.Refresh size={13} className={loading ? 'animate-spin' : ''} />
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={onToggleCollapse}
+                        className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 font-mono text-[10px] font-bold cursor-pointer"
+                        title={isCollapsed ? 'Desplegar lista de 10 temas' : 'Contraer a vista compacta'}
+                        aria-label={isCollapsed ? 'Desplegar recomendador' : 'Contraer recomendador'}
+                    >
+                        {isCollapsed ? <Icons.ChevronDown size={14} /> : <Icons.ChevronUp size={14} />}
+                        <span className="hidden sm:inline">{isCollapsed ? 'Desplegar' : 'Contraer'}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={onToggleExpand}
+                        className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-md border font-mono text-[10px] font-bold cursor-pointer ${
+                            isExpanded
+                                ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-200'
+                                : 'bg-zinc-900 hover:bg-zinc-800 border-white/10 text-zinc-200'
+                        }`}
+                        title={isExpanded ? 'Restaurar tamaño normal' : 'Expandir ventana (más ancha y alta)'}
+                        aria-label={isExpanded ? 'Restaurar tamaño' : 'Expandir ventana'}
+                    >
+                        {isExpanded ? <Icons.ZoomOut size={13} /> : <Icons.ZoomIn size={13} />}
+                        <span className="hidden md:inline">{isExpanded ? 'Normal' : 'Expandir'}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={onMinimize}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-amber-300 hover:text-amber-200 cursor-pointer"
+                        title="Minimizar al dock de la aplicación (puedes volver a levantarlo cuando quieras)"
+                        aria-label="Minimizar recomendador"
+                    >
+                        <Icons.Minus size={14} />
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="p-1.5 rounded-md bg-zinc-900 hover:bg-red-950/60 border border-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                        title="Cerrar recomendador (ESC)"
+                        aria-label="Cerrar recomendador"
+                    >
+                        <Icons.Close size={14} />
+                    </button>
+                </div>
+            </div>
+
+            {/* Bloque Pista Sonando Ahora + Tiempo Restante */}
+            {currentInfo ? (
+                <div className="px-3 py-2.5 border-b border-white/10 shrink-0" style={{ backgroundColor: '#0d0d16' }}>
+                    <div className="flex items-center justify-between gap-2.5 flex-wrap">
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                            <div className="relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow">
+                                <img
+                                    src={currentCover}
+                                    alt={currentInfo.title || 'Carátula actual'}
+                                    className="h-full w-full object-cover"
+                                    onError={(e) => {
+                                        e.target.onerror = null;
+                                        e.target.src = DEFAULT_VINYL_SVG;
+                                    }}
+                                />
+                                <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-black animate-pulse" />
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
+                                        Sonando ahora
+                                    </span>
+                                    {currentInfo.genre && !isCollapsed && (
+                                        <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]">
+                                            {currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre
+                                                ? `${currentInfo.genre} · ${currentInfo.subgenre}`
+                                                : currentInfo.genre}
+                                        </span>
+                                    )}
+                                </div>
+                                <div className="font-bold text-white text-xs sm:text-sm truncate">
+                                    {currentInfo.title || 'Pista en reproducción'}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400">
+                                    <span className="truncate max-w-[140px] text-zinc-300">{currentInfo.artist || 'Desconocido'}</span>
+                                    <span className="text-white font-bold">
+                                        {currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)}` : '--'} BPM
+                                    </span>
+                                    <span
+                                        className="px-1.5 py-0.5 rounded font-bold text-[10px] bg-black/60 border"
+                                        style={{
+                                            color: currentInfo.camelot_color || '#22d3ee',
+                                            borderColor: `${currentInfo.camelot_color || '#22d3ee'}55`,
+                                        }}
+                                    >
+                                        {currentInfo.camelot || '--'}
+                                    </span>
+                                    {!isCollapsed && currentInfo.mood && (
+                                        <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[9px]">
+                                            {currentInfo.mood}
+                                        </span>
+                                    )}
+                                    {!isCollapsed && (
+                                        <>
+                                            <span className="text-[10px] text-amber-300">E {currentInfo.energy ?? '--'}%</span>
+                                            <span className="text-[10px] text-cyan-300">D {currentInfo.danceability ?? '--'}%</span>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Tiempo restante */}
+                        <div
+                            className="flex flex-col items-end justify-center shrink-0 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10"
+                            style={{ minWidth: '108px' }}
+                        >
+                            <div className="flex items-center gap-1 font-mono text-[9px] uppercase text-zinc-400">
+                                <Icons.Clock size={11} className={urgentRemaining ? 'text-amber-400' : 'text-cyan-400'} />
+                                <span>Restante</span>
+                            </div>
+                            <div className={`font-mono font-black text-lg tabular-nums leading-tight ${urgentRemaining ? 'text-amber-400' : 'text-emerald-300'}`}>
+                                -{formatTimeSec(timing.remainingSec)}
+                            </div>
+                            <div className="text-[9px] font-mono text-zinc-500 tabular-nums">
+                                {formatTimeSec(timing.elapsedSec)} / {timing.durationSec > 0 ? formatTimeSec(timing.durationSec) : '--:--'}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="mt-2 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+                        <div
+                            className={`h-full transition-all duration-500 ${urgentRemaining ? 'bg-amber-400' : 'bg-gradient-to-r from-cyan-400 to-emerald-400'}`}
+                            style={{ width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }}
+                        />
+                    </div>
+                </div>
+            ) : (
+                <div className="px-3 py-3 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0" style={{ backgroundColor: '#0d0d16' }}>
+                    Esperando detección de pista activa en reproducción...
+                </div>
+            )}
+
+            {/* Modo CONTRAÍDO: Vista ultracompacta con #1 siguiente tema + botón desplegar */}
+            {isCollapsed ? (
+                <div className="p-2.5 bg-[#05050a] flex items-center justify-between gap-2 min-w-0">
+                    {firstRec ? (
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                            <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 font-mono text-[10px] font-black text-cyan-300 shrink-0">
+                                #1
+                            </span>
+                            <img
+                                src={getValidCover(firstRec.cover || (firstRec.path ? `/cover?path=${encodeURIComponent(firstRec.path)}&thumb=96` : ''))}
+                                alt={firstRec.title}
+                                className="h-8 w-8 rounded object-cover border border-white/15 shrink-0"
+                                onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = DEFAULT_VINYL_SVG;
+                                }}
+                            />
+                            <div className="min-w-0 flex-1 font-mono">
+                                <div className="text-xs font-bold text-white truncate">
+                                    {firstRec.title} · <span className="text-zinc-400 font-normal">{firstRec.artist}</span>
+                                </div>
+                                <div className="text-[10px] text-emerald-300 truncate">
+                                    {firstRec.camelot || '--'} · {firstRec.bpm ? `${Number(firstRec.bpm).toFixed(1)} BPM` : '--'} · {firstRec.dj_placement}
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <span className="text-xs font-mono text-zinc-500">Sin sugerencias todavía</span>
+                    )}
+                    <button
+                        type="button"
+                        onClick={onToggleCollapse}
+                        className="shrink-0 px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
+                    >
+                        Ver 10 temas
+                    </button>
+                </div>
+            ) : (
+                /* Modo NORMAL / EXPANDIDO: Listado completo de los 10 temas */
+                <>
+                    <div className="flex-1 overflow-y-auto p-2.5 sm:p-3 space-y-2 bg-[#05050a]">
+                        <div className="flex items-center justify-between gap-2 px-1">
+                            <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-400 font-bold">
+                                Listado en vivo ({recommendations.length} / 10 temas)
+                            </span>
+                            <span className="text-[10px] font-mono text-zinc-500 hidden sm:inline">
+                                Ajusta bordes/esquina o pulsa Expandir
+                            </span>
+                        </div>
+
+                        {error && (
+                            <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300">
+                                {error}
+                            </div>
+                        )}
+
+                        {loading && recommendations.length === 0 ? (
+                            <div className="py-10 text-center font-mono text-xs text-cyan-300">
+                                Analizando sesión en vivo y calculando Top 10 recomendaciones...
+                            </div>
+                        ) : recommendations.length === 0 ? (
+                            <div className="py-10 text-center font-mono text-xs text-zinc-500">
+                                No hay suficientes pistas locales en tu colección o carpeta cargada para recomendar.
+                            </div>
+                        ) : (
+                            recommendations.map((rec, idx) => {
+                                const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ''));
+                                const camColor = rec.camelot_color || '#22d3ee';
+                                const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${rec.pitch_pct ?? 0}%`;
+
+                                return (
+                                    <div
+                                        key={rec.id || rec.path || `${rec.title}-${idx}`}
+                                        className="rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-1.5"
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                <span className="w-5 text-center font-mono text-xs font-black text-cyan-300 shrink-0">
+                                                    #{idx + 1}
+                                                </span>
+                                                <img
+                                                    src={recCover}
+                                                    alt={rec.title || 'Carátula'}
+                                                    loading="lazy"
+                                                    decoding="async"
+                                                    className="h-10 w-10 rounded-lg object-cover border border-white/15 bg-black shrink-0"
+                                                    onError={(e) => {
+                                                        e.target.onerror = null;
+                                                        e.target.src = DEFAULT_VINYL_SVG;
+                                                    }}
+                                                />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                        <span className="font-bold text-white text-xs sm:text-sm truncate">
+                                                            {rec.title}
+                                                        </span>
+                                                        <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300">
+                                                            {rec.match_score}%
+                                                        </span>
+                                                    </div>
+                                                    <div className="text-[11px] font-mono text-zinc-400 truncate">
+                                                        {rec.artist}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {onPlayTrack && rec.path && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onPlayTrack(rec, 0, true)}
+                                                    className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
+                                                    title="Preescuchar pista en deck de cabina"
+                                                >
+                                                    <Icons.Play size={11} />
+                                                    <span className="hidden sm:inline">Escuchar</span>
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                                            <span
+                                                className="px-1.5 py-0.5 rounded bg-black/70 border font-bold"
+                                                style={{ color: camColor, borderColor: `${camColor}66` }}
+                                                title={rec.harmonic_badge || 'Compatibilidad armónica'}
+                                            >
+                                                {rec.camelot || '--'}
+                                                {rec.harmonic_badge ? ` · ${rec.harmonic_badge}` : ''}
+                                            </span>
+
+                                            <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white font-bold tabular-nums">
+                                                {rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : '-- BPM'}
+                                                {rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? (
+                                                    <span className="ml-1 text-[9px] text-zinc-400">({pitchSign})</span>
+                                                ) : null}
+                                            </span>
+
+                                            <span className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums">
+                                                Energy {rec.energy ?? '--'}%
+                                            </span>
+
+                                            <span className="px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums">
+                                                Danzability {rec.danceability ?? '--'}%
+                                            </span>
+
+                                            <span className="px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold">
+                                                Mood: {rec.mood || 'Groove'}
+                                            </span>
+                                        </div>
+
+                                        <div className="px-2 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[10px] font-mono text-zinc-200 flex items-start gap-1.5">
+                                            <span className="shrink-0 text-emerald-400 font-bold uppercase text-[9px] mt-0.5">
+                                                Dónde ponerla:
+                                            </span>
+                                            <span className="text-zinc-200 leading-snug">
+                                                {rec.dj_placement}
+                                            </span>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </div>
+
+                    <div className="px-3 py-2 border-t border-white/10 flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400 shrink-0" style={{ backgroundColor: '#10101a' }}>
+                        <span className="truncate">
+                            {totalCandidates ? `${totalCandidates} pistas evaluadas` : 'Cabina en vivo'}
+                        </span>
+                        <span className="text-zinc-500 hidden sm:inline">
+                            Arrastra bordes o esquina ◢ para ajustar tamaño
+                        </span>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+};
+
 export const RecommenderModal = ({
     isOpen,
     onClose,
+    onMinimize,
+    activePipWindow = null,
+    onClearPipWindow = null,
+    onRequestPipWindow = null,
     liveSession = null,
     getLiveTiming = null,
     candidateTracks = [],
@@ -34,7 +533,23 @@ export const RecommenderModal = ({
     const [error, setError] = useState('');
     const [payload, setPayload] = useState(null);
     const [tickNow, setTickNow] = useState(() => Date.now());
+    const [prefs, setPrefs] = useState(() => loadRecommenderPrefs());
+    const [viewport, setViewport] = useState(() => ({
+        w: typeof window !== 'undefined' ? window.innerWidth : 1280,
+        h: typeof window !== 'undefined' ? window.innerHeight : 800,
+    }));
+
     const lastFetchedKeyRef = useRef('');
+    const preExpandRef = useRef({ width: prefs.width, height: prefs.height });
+    const pipRootRef = useRef(null);
+    const pipMountRef = useRef(null);
+    const pipActionRef = useRef('');
+
+    const isPipSupported = useMemo(
+        () => typeof window !== 'undefined' && Boolean(window.documentPictureInPicture?.requestWindow),
+        []
+    );
+    const isPipActive = Boolean(activePipWindow && !activePipWindow.closed);
 
     const activeTrack = liveSession?.currentTrack || payload?.current_track || null;
     const activeSource = (liveSession?.source || payload?.source || 'APP_DECK').toUpperCase();
@@ -65,7 +580,6 @@ export const RecommenderModal = ({
                 }
                 : null;
 
-            // Enviar como máximo un lote compacto de pistas locales abiertas en UI
             const compactCandidates = Array.isArray(candidateTracks)
                 ? candidateTracks.slice(0, 1200).map((t) => ({
                     id: t.id,
@@ -97,9 +611,7 @@ export const RecommenderModal = ({
                     limit: 10,
                 }),
             });
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
             setPayload({ ...data, fetchedAt: Date.now() });
             lastFetchedKeyRef.current = activeSignature;
@@ -120,25 +632,177 @@ export const RecommenderModal = ({
         }
     }, [isOpen, activeSignature]);
 
-    // Reloj local cada 1s para actualizar tiempo transcurrido y restante suavemente
     useEffect(() => {
         if (!isOpen) return undefined;
         setTickNow(Date.now());
-        const timer = setInterval(() => {
-            setTickNow(Date.now());
-        }, 1000);
+        const timer = setInterval(() => setTickNow(Date.now()), 1000);
         return () => clearInterval(timer);
     }, [isOpen]);
 
-    // Cerrar con ESC
+    useEffect(() => {
+        const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
+
+    // Persistir geometría del popup
+    useEffect(() => {
+        saveRecommenderPrefs(prefs);
+    }, [prefs]);
+
+    const handleCloseFromUi = useCallback(() => {
+        if (activePipWindow && !activePipWindow.closed) {
+            pipActionRef.current = 'close';
+            try { activePipWindow.close(); } catch (_) {}
+        }
+        onClose();
+    }, [activePipWindow, onClose]);
+
+    const handleMinimizeFromUi = useCallback(() => {
+        if (activePipWindow && !activePipWindow.closed) {
+            pipActionRef.current = 'minimize';
+            try { activePipWindow.close(); } catch (_) {}
+        }
+        if (onMinimize) onMinimize();
+    }, [activePipWindow, onMinimize]);
+
+    const handleDockInApp = useCallback(() => {
+        if (activePipWindow && !activePipWindow.closed) {
+            pipActionRef.current = 'dock_in_app';
+            try { activePipWindow.close(); } catch (_) {}
+        }
+        if (onClearPipWindow) onClearPipWindow();
+    }, [activePipWindow, onClearPipWindow]);
+
+    const handleToggleCollapse = useCallback(() => {
+        setPrefs((prev) => {
+            const nextCollapsed = !prev.isCollapsed;
+            if (isPipActive && activePipWindow) {
+                try {
+                    const targetH = nextCollapsed ? 200 : Math.max(420, prev.height || 660);
+                    activePipWindow.resizeTo(Math.max(360, prev.width || 560), targetH);
+                } catch (_) {}
+            }
+            return { ...prev, isCollapsed: nextCollapsed };
+        });
+    }, [isPipActive, activePipWindow]);
+
+    const handleToggleExpand = useCallback(() => {
+        setPrefs((prev) => {
+            const nextExpanded = !prev.isExpanded;
+            let nextW = prev.width;
+            let nextH = prev.height;
+            if (nextExpanded) {
+                preExpandRef.current = { width: prev.width, height: prev.height };
+                const maxW = isPipActive ? (window.screen?.availWidth || 1280) - 80 : viewport.w - 24;
+                const maxH = isPipActive ? (window.screen?.availHeight || 860) - 80 : viewport.h - 24;
+                nextW = Math.min(920, maxW);
+                nextH = Math.min(820, maxH);
+            } else {
+                nextW = Math.max(340, preExpandRef.current?.width || DEFAULT_PREFS.width);
+                nextH = Math.max(260, preExpandRef.current?.height || DEFAULT_PREFS.height);
+            }
+            if (isPipActive && activePipWindow) {
+                try {
+                    activePipWindow.resizeTo(nextW, nextH);
+                } catch (_) {}
+            }
+            return {
+                ...prev,
+                width: nextW,
+                height: nextH,
+                isExpanded: nextExpanded,
+                isCollapsed: false,
+            };
+        });
+    }, [isPipActive, activePipWindow, viewport]);
+
+    // Escuchar teclado ESC en ventana principal cuando el flotante está abierto
     useEffect(() => {
         if (!isOpen) return undefined;
         const onKey = (e) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key === 'Escape') handleCloseFromUi();
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [isOpen, onClose]);
+    }, [isOpen, handleCloseFromUi]);
+
+    // Montar raíz React independiente dentro de Document Picture-in-Picture (siempre encima de todas las apps)
+    useEffect(() => {
+        if (!activePipWindow || activePipWindow.closed) {
+            if (pipRootRef.current) {
+                try { pipRootRef.current.unmount(); } catch (_) {}
+                pipRootRef.current = null;
+                pipMountRef.current = null;
+            }
+            return undefined;
+        }
+
+        const pipDoc = activePipWindow.document;
+        pipDoc.title = 'Recomendador en Vivo — BeatWave PRO';
+        copyDocumentStylesToWindow(pipDoc);
+
+        let mountEl = pipDoc.getElementById('bw-recommender-pip-root');
+        if (!mountEl) {
+            mountEl = pipDoc.createElement('div');
+            mountEl.id = 'bw-recommender-pip-root';
+            mountEl.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;';
+            pipDoc.body.appendChild(mountEl);
+        }
+        pipMountRef.current = mountEl;
+        if (!pipRootRef.current && ReactDOM?.createRoot) {
+            pipRootRef.current = ReactDOM.createRoot(mountEl);
+        }
+
+        const handlePipResize = () => {
+            if (!activePipWindow || activePipWindow.closed) return;
+            const rawW = activePipWindow.innerWidth || 0;
+            const rawH = activePipWindow.innerHeight || 0;
+            if (rawW < 240 || rawH < 180) return;
+            setPrefs((prev) => {
+                if (prev.isCollapsed) return prev;
+                const w = Math.max(320, rawW);
+                const h = Math.max(220, rawH);
+                if (w === prev.width && h === prev.height) return prev;
+                return { ...prev, width: w, height: h };
+            });
+        };
+
+        const handlePipPageHide = () => {
+            const reason = pipActionRef.current;
+            pipActionRef.current = '';
+            if (pipRootRef.current) {
+                try { pipRootRef.current.unmount(); } catch (_) {}
+                pipRootRef.current = null;
+                pipMountRef.current = null;
+            }
+            if (onClearPipWindow) onClearPipWindow();
+            if (reason === 'minimize') {
+                if (onMinimize) onMinimize();
+            } else if (reason !== 'dock_in_app') {
+                onClose();
+            }
+        };
+
+        const handlePipKey = (e) => {
+            if (e.key === 'Escape') handleCloseFromUi();
+        };
+
+        activePipWindow.addEventListener('resize', handlePipResize);
+        activePipWindow.addEventListener('pagehide', handlePipPageHide);
+        pipDoc.addEventListener('keydown', handlePipKey);
+
+        return () => {
+            activePipWindow.removeEventListener('resize', handlePipResize);
+            activePipWindow.removeEventListener('pagehide', handlePipPageHide);
+            pipDoc.removeEventListener('keydown', handlePipKey);
+            if (pipRootRef.current) {
+                try { pipRootRef.current.unmount(); } catch (_) {}
+                pipRootRef.current = null;
+                pipMountRef.current = null;
+            }
+        };
+    }, [activePipWindow, onClearPipWindow, onClose, onMinimize, handleCloseFromUi]);
 
     const timing = useMemo(() => {
         const direct = (isOpen && typeof getLiveTiming === 'function') ? getLiveTiming() : null;
@@ -159,307 +823,329 @@ export const RecommenderModal = ({
         return { durationSec: dur, elapsedSec: elapsed, remainingSec: rem, progressPct: pct };
     }, [isOpen, getLiveTiming, payload, liveSession, tickNow]);
 
-    if (!isOpen) return null;
-
     const currentInfo = payload?.current_track || liveSession?.currentTrack || null;
     const recommendations = Array.isArray(payload?.recommendations) ? payload.recommendations.slice(0, 10) : [];
-    const sourceMeta = SOURCE_BADGES[activeSource] || SOURCE_BADGES.APP_DECK;
-    const urgentRemaining = timing.durationSec > 0 && timing.remainingSec <= 45;
-    const currentCover = getValidCover(currentInfo?.cover || (currentInfo?.path ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : ''));
+
+    // Actualizar render dentro de Document Picture-in-Picture cuando cambie estado/reloj
+    useEffect(() => {
+        if (!isOpen || !isPipActive || !pipRootRef.current) return;
+        pipRootRef.current.render(
+            <RecommenderSurface
+                isPipWindow={true}
+                isPipSupported={isPipSupported}
+                isCollapsed={prefs.isCollapsed}
+                isExpanded={prefs.isExpanded}
+                activeSource={activeSource}
+                currentInfo={currentInfo}
+                timing={timing}
+                recommendations={recommendations}
+                totalCandidates={payload?.total_candidates || 0}
+                loading={loading}
+                error={error}
+                onRefresh={() => fetchRecommendations(true)}
+                onToggleCollapse={handleToggleCollapse}
+                onToggleExpand={handleToggleExpand}
+                onDockInApp={handleDockInApp}
+                onMinimize={handleMinimizeFromUi}
+                onClose={handleCloseFromUi}
+                onPlayTrack={onPlayTrack}
+            />
+        );
+    }, [
+        isOpen,
+        isPipActive,
+        isPipSupported,
+        prefs.isCollapsed,
+        prefs.isExpanded,
+        activeSource,
+        currentInfo,
+        timing,
+        recommendations,
+        payload,
+        loading,
+        error,
+        fetchRecommendations,
+        handleToggleCollapse,
+        handleToggleExpand,
+        handleDockInApp,
+        handleMinimizeFromUi,
+        handleCloseFromUi,
+        onPlayTrack,
+    ]);
+
+    // Cálculo geométrico de ventana flotante in-app (siempre dentro de viewport en desktop y móvil)
+    const boxGeometry = useMemo(() => {
+        const margin = 8;
+        const maxW = Math.max(260, viewport.w - margin * 2);
+        const maxH = Math.max(180, viewport.h - margin * 2);
+        const w = Math.min(maxW, Math.max(300, prefs.width || DEFAULT_PREFS.width));
+        const h = prefs.isCollapsed
+            ? Math.min(maxH, 196)
+            : Math.min(maxH, Math.max(240, prefs.height || DEFAULT_PREFS.height));
+        const maxX = Math.max(margin, viewport.w - w - margin);
+        const maxY = Math.max(margin, viewport.h - h - margin);
+        const defaultX = Math.max(margin, Math.min(maxX, viewport.w - w - 20));
+        const defaultY = Math.max(margin, Math.min(maxY, 72));
+        const x = prefs.x === null ? defaultX : Math.max(margin, Math.min(maxX, prefs.x));
+        const y = prefs.y === null ? defaultY : Math.max(margin, Math.min(maxY, prefs.y));
+        return { x, y, width: w, height: h };
+    }, [viewport, prefs]);
+
+    const startDragMove = useCallback((e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.target?.closest && e.target.closest('[data-no-drag="true"], button')) return;
+        e.preventDefault();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const initX = boxGeometry.x;
+        const initY = boxGeometry.y;
+        const boxW = boxGeometry.width;
+        const boxH = boxGeometry.height;
+
+        const onMove = (ev) => {
+            const maxDragX = Math.max(8, window.innerWidth - boxW - 8);
+            const maxDragY = Math.max(8, window.innerHeight - Math.min(boxH, 120) - 8);
+            const nx = Math.max(8, Math.min(maxDragX, initX + (ev.clientX - startX)));
+            const ny = Math.max(8, Math.min(maxDragY, initY + (ev.clientY - startY)));
+            setPrefs((prev) => ({ ...prev, x: Math.round(nx), y: Math.round(ny) }));
+        };
+        const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+    }, [boxGeometry]);
+
+    const startDragResize = useCallback((axis) => (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const initW = boxGeometry.width;
+        const initH = boxGeometry.height;
+        const originX = boxGeometry.x;
+        const originY = boxGeometry.y;
+
+        const onMove = (ev) => {
+            setPrefs((prev) => {
+                const maxAvailW = Math.max(320, window.innerWidth - originX - 8);
+                const maxAvailH = Math.max(170, window.innerHeight - originY - 8);
+                const nextW = (axis === 'e' || axis === 'se')
+                    ? Math.round(Math.max(320, Math.min(maxAvailW, initW + (ev.clientX - startX))))
+                    : prev.width;
+                const nextH = (axis === 's' || axis === 'se')
+                    ? Math.round(Math.max(180, Math.min(maxAvailH, initH + (ev.clientY - startY))))
+                    : prev.height;
+                return {
+                    ...prev,
+                    width: nextW,
+                    height: nextH,
+                    isExpanded: false,
+                    isCollapsed: (axis === 's' || axis === 'se') ? false : prev.isCollapsed,
+                };
+            });
+        };
+        const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+    }, [boxGeometry]);
+
+    if (!isOpen) return null;
+
+    // Cuando está activo en Document Picture-in-Picture (OS Always-On-Top), el portal DOM del PiP lo renderiza;
+    // opcionalmente no bloqueamos nada dentro de la pestaña principal.
+    if (isPipActive) return null;
 
     return (
         <div
-            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4"
-            style={{ zIndex: 9999 }}
             role="dialog"
-            aria-modal="true"
-            aria-label="Recomendador en vivo"
-            onClick={(e) => {
-                if (e.target === e.currentTarget) onClose();
+            aria-modal="false"
+            aria-label="Recomendador en vivo flotante"
+            style={{
+                position: 'fixed',
+                left: `${boxGeometry.x}px`,
+                top: `${boxGeometry.y}px`,
+                width: `${boxGeometry.width}px`,
+                height: prefs.isCollapsed ? 'auto' : `${boxGeometry.height}px`,
+                maxHeight: `${Math.max(190, viewport.h - 16)}px`,
+                zIndex: 99999,
+                boxShadow: '0 24px 70px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(34, 211, 238, 0.45)',
+                borderRadius: '16px',
+                overflow: 'hidden',
+                backgroundColor: '#0a0a11',
             }}
         >
+            <RecommenderSurface
+                isPipWindow={false}
+                isPipSupported={isPipSupported}
+                isCollapsed={prefs.isCollapsed}
+                isExpanded={prefs.isExpanded}
+                activeSource={activeSource}
+                currentInfo={currentInfo}
+                timing={timing}
+                recommendations={recommendations}
+                totalCandidates={payload?.total_candidates || 0}
+                loading={loading}
+                error={error}
+                onRefresh={() => fetchRecommendations(true)}
+                onToggleCollapse={handleToggleCollapse}
+                onToggleExpand={handleToggleExpand}
+                onPromoteToPip={onRequestPipWindow}
+                onMinimize={handleMinimizeFromUi}
+                onClose={handleCloseFromUi}
+                onPlayTrack={onPlayTrack}
+                onHeaderPointerDown={startDragMove}
+            />
+
+            {/* Asidero borde derecho (ajustar ancho libremente) */}
             <div
-                className="border border-cyan-500/40 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col"
-                style={{ backgroundColor: '#0a0a11', maxHeight: '92vh' }}
+                onPointerDown={startDragResize('e')}
+                title="Arrastra para hacer más ancho o más estrecho"
+                style={{
+                    position: 'absolute',
+                    top: '40px',
+                    right: 0,
+                    bottom: '16px',
+                    width: '8px',
+                    cursor: 'ew-resize',
+                    touchAction: 'none',
+                    zIndex: 20,
+                }}
+            />
+
+            {/* Asidero borde inferior (ajustar alto libremente) */}
+            {!prefs.isCollapsed && (
+                <div
+                    onPointerDown={startDragResize('s')}
+                    title="Arrastra para hacer más alto o más bajo"
+                    style={{
+                        position: 'absolute',
+                        left: '16px',
+                        right: '16px',
+                        bottom: 0,
+                        height: '8px',
+                        cursor: 'ns-resize',
+                        touchAction: 'none',
+                        zIndex: 20,
+                    }}
+                />
+            )}
+
+            {/* Asidero esquina inferior derecha (ajustar ancho y alto simultáneamente) */}
+            <div
+                onPointerDown={startDragResize('se')}
+                title="Arrastra esquina para ajustar ancho y alto libremente"
+                aria-label="Redimensionar recomendador"
+                style={{
+                    position: 'absolute',
+                    right: 0,
+                    bottom: 0,
+                    width: '18px',
+                    height: '18px',
+                    cursor: 'nwse-resize',
+                    touchAction: 'none',
+                    zIndex: 30,
+                    display: 'flex',
+                    alignItems: 'flex-end',
+                    justifyContent: 'flex-end',
+                    padding: '3px',
+                }}
             >
-                {/* Cabecera del Modal */}
-                <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3 shrink-0" style={{ backgroundColor: '#10101a' }}>
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
-                            <Icons.Compass size={17} />
-                        </span>
-                        <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                                <h2 className="font-syne font-bold text-white text-sm sm:text-base tracking-wide truncate">
-                                    Recomendador en Vivo
-                                </h2>
-                                <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold ${sourceMeta.cls}`}>
-                                    <span className="h-1.5 w-1.5 rounded-full animate-pulse" style={{ backgroundColor: 'currentColor' }} />
-                                    {sourceMeta.label}
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-zinc-400 truncate">
-                                Top 10 temas compatibles con la mezcla actual y punto exacto donde ubicarlos
-                            </p>
-                        </div>
-                    </div>
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                    <path d="M9 1L1 9M9 5L5 9" stroke="#22d3ee" strokeWidth="1.5" strokeLinecap="round" opacity="0.85" />
+                </svg>
+            </div>
+        </div>
+    );
+};
 
-                    <div className="flex items-center gap-2 shrink-0">
-                        <button
-                            type="button"
-                            onClick={() => fetchRecommendations(true)}
-                            disabled={loading}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-mono text-cyan-300 cursor-pointer disabled:opacity-50"
-                            title="Recalcular top 10 recomendaciones"
-                        >
-                            <Icons.Refresh size={13} className={loading ? 'animate-spin' : ''} />
-                            <span className="hidden sm:inline">Refrescar</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={onClose}
-                            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white cursor-pointer"
-                            aria-label="Cerrar recomendador"
-                        >
-                            <Icons.Close size={16} />
-                        </button>
-                    </div>
+export const RecommenderDock = ({
+    visible = false,
+    liveSession = null,
+    getLiveTiming = null,
+    onRestore,
+    onClose,
+}) => {
+    const [tickNow, setTickNow] = useState(() => Date.now());
+    const [isNarrow, setIsNarrow] = useState(() => (typeof window !== 'undefined' ? window.innerWidth < 768 : false));
+
+    useEffect(() => {
+        if (!visible) return undefined;
+        const timer = setInterval(() => setTickNow(Date.now()), 1000);
+        const onResize = () => setIsNarrow(window.innerWidth < 768);
+        window.addEventListener('resize', onResize);
+        return () => {
+            clearInterval(timer);
+            window.removeEventListener('resize', onResize);
+        };
+    }, [visible]);
+
+    const remainingSec = useMemo(() => {
+        const direct = typeof getLiveTiming === 'function' ? getLiveTiming() : null;
+        if (direct && Number.isFinite(direct.remainingSec)) return Math.max(0, direct.remainingSec);
+        return Math.max(0, Number(liveSession?.currentTrack?.remaining_sec) || 0);
+    }, [getLiveTiming, liveSession, tickNow]);
+
+    if (!visible) return null;
+
+    const title = liveSession?.currentTrack?.title || liveSession?.currentTrack?.t || 'Sesión en espera';
+
+    return (
+        <div
+            data-testid="recommender-dock"
+            style={{
+                position: 'fixed',
+                right: isNarrow ? '10px' : '16px',
+                bottom: isNarrow ? '124px' : '82px',
+                zIndex: 99998,
+                backgroundColor: '#0e0e18',
+                border: '1px solid rgba(16, 185, 129, 0.55)',
+                boxShadow: '0 12px 32px rgba(0,0,0,0.8), 0 0 18px rgba(16,185,129,0.22)',
+                borderRadius: '14px',
+                maxWidth: isNarrow ? 'calc(100vw - 20px)' : '360px',
+            }}
+            className="px-3 py-2 flex items-center gap-2.5"
+        >
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+            <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold text-emerald-300 uppercase">
+                    <span>Recomendador</span>
+                    <span className="text-zinc-400">·</span>
+                    <span className="tabular-nums text-white">-{formatTimeSec(remainingSec)}</span>
                 </div>
-
-                {/* Panel de Pista Activa + Cuenta Atrás de Tiempo Restante */}
-                {currentInfo ? (
-                    <div className="px-4 py-3 border-b border-white/10 shrink-0" style={{ backgroundColor: '#0d0d16' }}>
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 min-w-0 flex-1">
-                                <div className="relative h-14 w-14 rounded-xl overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow-lg">
-                                    <img
-                                        src={currentCover}
-                                        alt={currentInfo.title || 'Carátula actual'}
-                                        className="h-full w-full object-cover"
-                                        onError={(e) => {
-                                            e.target.onerror = null;
-                                            e.target.src = DEFAULT_VINYL_SVG;
-                                        }}
-                                    />
-                                    <span className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 border border-black animate-pulse" />
-                                </div>
-
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                        <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
-                                            Sonando ahora
-                                        </span>
-                                        {currentInfo.genre && (
-                                            <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[10px] border border-white/5">
-                                                {currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre
-                                                    ? `${currentInfo.genre} · ${currentInfo.subgenre}`
-                                                    : currentInfo.genre}
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="font-bold text-white text-sm sm:text-base truncate">
-                                        {currentInfo.title || 'Pista en reproducción'}
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400 mt-0.5">
-                                        <span className="truncate max-w-[200px] text-zinc-300">{currentInfo.artist || 'Desconocido'}</span>
-                                        <span className="text-zinc-600">•</span>
-                                        <span className="text-white font-bold">
-                                            {currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)} BPM` : '-- BPM'}
-                                        </span>
-                                        <span
-                                            className="px-1.5 py-0.5 rounded font-bold text-[11px] bg-black/60 border"
-                                            style={{
-                                                color: currentInfo.camelot_color || '#22d3ee',
-                                                borderColor: `${currentInfo.camelot_color || '#22d3ee'}55`,
-                                            }}
-                                        >
-                                            {currentInfo.camelot || '--'}
-                                        </span>
-                                        {currentInfo.mood && (
-                                            <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[10px]">
-                                                {currentInfo.mood}
-                                            </span>
-                                        )}
-                                        <span className="text-[11px] text-amber-300">E {currentInfo.energy ?? '--'}%</span>
-                                        <span className="text-[11px] text-cyan-300">D {currentInfo.danceability ?? '--'}%</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Contador de tiempo restante */}
-                            <div
-                                className="flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 px-3 py-2 rounded-xl bg-black/50 border border-white/10"
-                                style={{ minWidth: '165px' }}
-                            >
-                                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400">
-                                    <Icons.Clock size={12} className={urgentRemaining ? 'text-amber-400' : 'text-cyan-400'} />
-                                    <span>Tiempo restante</span>
-                                </div>
-                                <div className={`font-mono font-black text-xl tabular-nums leading-none ${urgentRemaining ? 'text-amber-400' : 'text-emerald-300'}`}>
-                                    -{formatTimeSec(timing.remainingSec)}
-                                </div>
-                                <div className="hidden sm:block text-[10px] font-mono text-zinc-500 tabular-nums">
-                                    {formatTimeSec(timing.elapsedSec)} / {timing.durationSec > 0 ? formatTimeSec(timing.durationSec) : '--:--'}
-                                </div>
-                            </div>
-                        </div>
-
-                        {/* Barra de progreso visual de la pista sonando */}
-                        <div className="mt-2.5 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
-                            <div
-                                className={`h-full transition-all duration-500 ${urgentRemaining ? 'bg-amber-400' : 'bg-gradient-to-r from-cyan-400 to-emerald-400'}`}
-                                style={{ width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }}
-                            />
-                        </div>
-                    </div>
-                ) : (
-                    <div className="px-4 py-4 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0" style={{ backgroundColor: '#0d0d16' }}>
-                        Esperando detección de pista activa en reproducción...
-                    </div>
-                )}
-
-                {/* Listado Resumido de 10 Pistas Recomendadas */}
-                <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 bg-[#05050a]">
-                    <div className="flex items-center justify-between gap-2 px-1 pb-1">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 font-bold">
-                            Listado en vivo ({recommendations.length} / 10 temas)
-                        </span>
-                        <span className="text-[11px] font-mono text-zinc-500 hidden sm:inline">
-                            Ordenados por compatibilidad armónica, BPM, energía y comentario DJ
-                        </span>
-                    </div>
-
-                    {error && (
-                        <div className="p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300">
-                            {error}
-                        </div>
-                    )}
-
-                    {loading && recommendations.length === 0 ? (
-                        <div className="py-12 text-center font-mono text-xs text-cyan-300">
-                            Analizando sesión en vivo y calculando Top 10 recomendaciones...
-                        </div>
-                    ) : recommendations.length === 0 ? (
-                        <div className="py-12 text-center font-mono text-xs text-zinc-500">
-                            No hay suficientes pistas locales en tu colección o carpeta cargada para recomendar. Carga una colección o carpeta para ver sugerencias.
-                        </div>
-                    ) : (
-                        recommendations.map((rec, idx) => {
-                            const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ''));
-                            const camColor = rec.camelot_color || '#22d3ee';
-                            const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${rec.pitch_pct ?? 0}%`;
-
-                            return (
-                                <div
-                                    key={rec.id || rec.path || `${rec.title}-${idx}`}
-                                    className="rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-2"
-                                >
-                                    <div className="flex items-center justify-between gap-2.5">
-                                        {/* Bloque izquierdo: Ranking + Carátula + Canción/Artista */}
-                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                            <span className="w-6 text-center font-mono text-xs font-black text-cyan-300 shrink-0">
-                                                #{idx + 1}
-                                            </span>
-                                            <img
-                                                src={recCover}
-                                                alt={rec.title || 'Carátula'}
-                                                loading="lazy"
-                                                decoding="async"
-                                                className="h-11 w-11 rounded-lg object-cover border border-white/15 bg-black shrink-0"
-                                                onError={(e) => {
-                                                    e.target.onerror = null;
-                                                    e.target.src = DEFAULT_VINYL_SVG;
-                                                }}
-                                            />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2 min-w-0">
-                                                    <span className="font-bold text-white text-xs sm:text-sm truncate">
-                                                        {rec.title}
-                                                    </span>
-                                                    <span className="shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300">
-                                                        {rec.match_score}%
-                                                    </span>
-                                                </div>
-                                                <div className="text-[11px] font-mono text-zinc-400 truncate">
-                                                    {rec.artist}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Bloque derecho: Botón de preescucha rápida */}
-                                        {onPlayTrack && rec.path && (
-                                            <button
-                                                type="button"
-                                                onClick={() => onPlayTrack(rec, 0, true)}
-                                                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[11px] font-bold cursor-pointer"
-                                                title="Preescuchar pista en deck de cabina"
-                                            >
-                                                <Icons.Play size={12} />
-                                                <span className="hidden sm:inline">Escuchar</span>
-                                            </button>
-                                        )}
-                                    </div>
-
-                                    {/* Fila compacta de métricas solicitadas: Camelot, BPM, Energy, Danceability, Mood */}
-                                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                                        <span
-                                            className="px-2 py-0.5 rounded-md bg-black/70 border font-bold"
-                                            style={{ color: camColor, borderColor: `${camColor}66` }}
-                                            title={rec.harmonic_badge || 'Compatibilidad armónica'}
-                                        >
-                                            {rec.camelot || '--'}
-                                            {rec.harmonic_badge ? ` · ${rec.harmonic_badge}` : ''}
-                                        </span>
-
-                                        <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-white/10 text-white font-bold tabular-nums">
-                                            {rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : '-- BPM'}
-                                            {rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? (
-                                                <span className="ml-1 text-[10px] text-zinc-400">({pitchSign})</span>
-                                            ) : null}
-                                        </span>
-
-                                        <span className="px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums">
-                                            Energy {rec.energy ?? '--'}%
-                                        </span>
-
-                                        <span className="px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums">
-                                            Danzability {rec.danceability ?? '--'}%
-                                        </span>
-
-                                        <span className="px-2 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold">
-                                            Mood: {rec.mood || 'Groove'}
-                                        </span>
-                                    </div>
-
-                                    {/* Parte del comentario DJ indicando dónde ubicarla en la sesión */}
-                                    <div className="px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[11px] font-mono text-zinc-200 flex items-start gap-2">
-                                        <span className="shrink-0 text-emerald-400 font-bold uppercase text-[10px] mt-0.5">
-                                            Dónde ponerla:
-                                        </span>
-                                        <span className="text-zinc-200 leading-snug">
-                                            {rec.dj_placement}
-                                        </span>
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-                </div>
-
-                {/* Pie de modal */}
-                <div className="px-4 py-2.5 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400 shrink-0" style={{ backgroundColor: '#10101a' }}>
-                    <span className="truncate">
-                        {payload?.total_candidates ? `${payload.total_candidates} pistas locales evaluadas` : 'Listo para mezcla en cabina'}
-                    </span>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold cursor-pointer shrink-0"
-                    >
-                        Cerrar (ESC)
-                    </button>
+                <div className="text-xs font-bold text-white truncate" style={{ maxWidth: '175px' }}>
+                    {title}
                 </div>
             </div>
+
+            <button
+                type="button"
+                onClick={onRestore}
+                className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/20 border border-emerald-500/50 text-emerald-200 font-mono text-[11px] font-bold cursor-pointer shrink-0 flex items-center gap-1"
+                style={{ transition: 'filter 150ms ease' }}
+                title="Levantar Recomendador en ventana siempre encima"
+            >
+                <Icons.ChevronUp size={13} />
+                <span>Levantar</span>
+            </button>
+
+            <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0"
+                title="Cerrar Recomendador"
+                aria-label="Cerrar recomendador minimizado"
+            >
+                <Icons.Close size={13} />
+            </button>
         </div>
     );
 };

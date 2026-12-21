@@ -73,7 +73,9 @@ import {
     MANUAL_SECTIONS, 
     InteractiveManualModal, 
     MixOracleModal,
-    RecommenderModal 
+    RecommenderModal,
+    RecommenderDock,
+    loadRecommenderPrefs
 } from './modals/index.js';
 const { useState, useEffect, useRef, useMemo, useCallback, createContext, useContext } = React;
 
@@ -346,10 +348,73 @@ const App = () => {
         };
     }, [railExpanded]);
     const [copilotModalOpen, setCopilotModalOpen] = useState(false);
-    const [recommenderOpen, setRecommenderOpen] = useState(false);
+    const [recommenderMode, setRecommenderMode] = useState('closed'); // 'closed' | 'open' | 'minimized'
+    const [activePipWindow, setActivePipWindow] = useState(null);
+    const pipWindowRef = useRef(null);
     const [copilotLiveState, setCopilotLiveState] = useState({ is_djing: false, source: 'IDLE', current_track: null });
     const [autoDjLiveState, setAutoDjLiveState] = useState({ isPlaying: false, phase: 'IDLE', currentTrack: null });
     const autoDjTimingRef = useRef(null);
+
+    const openRecommenderWindow = useCallback(async ({ forceInApp = false } = {}) => {
+        if (pipWindowRef.current && !pipWindowRef.current.closed) {
+            try { pipWindowRef.current.focus(); } catch (_) {}
+            setRecommenderMode('open');
+            return;
+        }
+        setRecommenderMode('open');
+        if (forceInApp || typeof window === 'undefined' || !window.documentPictureInPicture?.requestWindow) {
+            return;
+        }
+        const saved = loadRecommenderPrefs();
+        const availW = window.screen?.availWidth || 1280;
+        const availH = window.screen?.availHeight || 860;
+        const reqW = Math.min(Math.max(360, saved.width || 560), Math.max(400, availW - 80));
+        const reqH = saved.isCollapsed
+            ? 200
+            : Math.min(Math.max(220, saved.height || 660), Math.max(360, availH - 80));
+
+        let pipWin = null;
+        try {
+            pipWin = await window.documentPictureInPicture.requestWindow({
+                width: reqW,
+                height: reqH,
+                disallowReturnToOpener: true,
+            });
+        } catch (_) {
+            try {
+                pipWin = await window.documentPictureInPicture.requestWindow({
+                    width: reqW,
+                    height: reqH,
+                });
+            } catch (__) {
+                pipWin = null;
+            }
+        }
+        if (pipWin) {
+            pipWindowRef.current = pipWin;
+            setActivePipWindow(pipWin);
+        }
+    }, []);
+
+    const clearRecommenderPipWindow = useCallback(() => {
+        pipWindowRef.current = null;
+        setActivePipWindow(null);
+    }, []);
+
+    const closeRecommenderWindow = useCallback(() => {
+        if (pipWindowRef.current && !pipWindowRef.current.closed) {
+            try { pipWindowRef.current.close(); } catch (_) {}
+        }
+        pipWindowRef.current = null;
+        setActivePipWindow(null);
+        setRecommenderMode('closed');
+    }, []);
+
+    const minimizeRecommenderWindow = useCallback(() => {
+        pipWindowRef.current = null;
+        setActivePipWindow(null);
+        setRecommenderMode('minimized');
+    }, []);
 
     const handleAutoDjLiveChange = useCallback((next) => {
         setAutoDjLiveState((prev) => {
@@ -1696,8 +1761,9 @@ const App = () => {
                 clubMode={clubMode}
                 onToggleClubMode={toggleClubMode}
                 onOpenCopilot={() => setCopilotModalOpen(true)}
-                onOpenRecommender={() => setRecommenderOpen(true)}
+                onOpenRecommender={() => openRecommenderWindow()}
                 isDjing={liveDjSession.isDjing}
+                recommenderMode={recommenderMode}
                 onOpenMenu={() => setMobileDrawerOpen(true)}
                 helpItems={shellHelpItems}
                 onOpenBitacora={() => setBitacoraModalOpen(true)}
@@ -1726,8 +1792,9 @@ const App = () => {
                         try { localStorage.setItem('bw_rail_expanded', '0'); } catch (e) {}
                     }}
                     isDjing={liveDjSession.isDjing}
+                    recommenderMode={recommenderMode}
                     onOpenRecommender={() => {
-                        setRecommenderOpen(true);
+                        openRecommenderWindow();
                         setRailExpanded(false);
                         try { localStorage.setItem('bw_rail_expanded', '0'); } catch (e) {}
                     }}
@@ -2110,8 +2177,9 @@ const App = () => {
                 activeTab={activeTab}
                 onSelect={setActiveTab}
                 onOpenCopilot={() => setCopilotModalOpen(true)}
-                onOpenRecommender={() => setRecommenderOpen(true)}
+                onOpenRecommender={() => openRecommenderWindow()}
                 isDjing={liveDjSession.isDjing}
+                recommenderMode={recommenderMode}
                 helpItems={shellHelpItems}
                 clubMode={clubMode}
                 onToggleClubMode={toggleClubMode}
@@ -2153,12 +2221,24 @@ const App = () => {
             />
 
             <RecommenderModal
-                isOpen={recommenderOpen}
-                onClose={() => setRecommenderOpen(false)}
+                isOpen={recommenderMode === 'open'}
+                onClose={closeRecommenderWindow}
+                onMinimize={minimizeRecommenderWindow}
+                activePipWindow={activePipWindow}
+                onClearPipWindow={clearRecommenderPipWindow}
+                onRequestPipWindow={() => openRecommenderWindow()}
                 liveSession={liveDjSession}
                 getLiveTiming={getLiveRecommenderTiming}
                 candidateTracks={recommenderCandidates}
                 onPlayTrack={handlePlayTrack}
+            />
+
+            <RecommenderDock
+                visible={recommenderMode === 'minimized'}
+                liveSession={liveDjSession}
+                getLiveTiming={getLiveRecommenderTiming}
+                onRestore={() => openRecommenderWindow()}
+                onClose={closeRecommenderWindow}
             />
 
             {/* UX CABINA: MODAL DE ATAJOS DE TECLADO DJ PROFESIONAL */}

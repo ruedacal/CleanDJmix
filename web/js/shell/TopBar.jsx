@@ -88,6 +88,7 @@ export const TopBar = ({
     onOpenCopilot,
     onOpenRecommender,
     isDjing = false,
+    recommenderMode = 'closed',
     onOpenMenu,
     helpItems,
     onOpenBitacora,
@@ -148,18 +149,20 @@ export const TopBar = ({
                     <span>LIVE</span>
                 </button>
 
-                {isDjing && onOpenRecommender && (
+                {(isDjing || recommenderMode !== 'closed') && onOpenRecommender && (
                     <button
                         type="button"
                         onClick={onOpenRecommender}
                         className="bw-btn h-8 px-2.5 text-xs font-mono font-bold bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-400/50 text-emerald-200"
                         style={{ boxShadow: '0 0 14px rgba(16,185,129,0.25)' }}
                         aria-label="Abrir Recomendador en vivo"
-                        title="Recomendador en vivo: Top 10 pistas para la sesión actual"
+                        title={recommenderMode === 'minimized' ? 'Recomendador minimizado — clic para levantarlo' : 'Recomendador en vivo: Top 10 pistas siempre encima'}
                     >
-                        <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" aria-hidden="true" />
+                        <span className={`h-2 w-2 rounded-full ${recommenderMode === 'minimized' ? 'bg-amber-400' : 'bg-emerald-400 animate-pulse'} shrink-0`} aria-hidden="true" />
                         <ShellIcons.Compass size={14} className="text-emerald-300 shrink-0" />
-                        <span className="hidden sm:inline">Recomendador</span>
+                        <span className="hidden sm:inline">
+                            {recommenderMode === 'minimized' ? 'Levantar Recomendador' : 'Recomendador'}
+                        </span>
                     </button>
                 )}
 

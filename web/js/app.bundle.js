@@ -330,11 +330,13 @@
     onOpenCopilot,
     onOpenRecommender,
     isDjing = false,
+    recommenderMode = "closed",
     onOpenLibrary,
     libraryCount = 0,
     isLibraryOpen = false
   }) => {
     const copilotActive = activeTab === "copilot";
+    const recommenderCanOpen = isDjing || recommenderMode !== "closed";
     return /* @__PURE__ */ React.createElement(
       "nav",
       {
@@ -373,27 +375,27 @@
         "button",
         {
           type: "button",
-          disabled: !isDjing,
-          "aria-disabled": !isDjing ? "true" : void 0,
+          disabled: !recommenderCanOpen,
+          "aria-disabled": !recommenderCanOpen ? "true" : void 0,
           onClick: () => {
-            if (isDjing && onOpenRecommender) onOpenRecommender();
+            if (recommenderCanOpen && onOpenRecommender) onOpenRecommender();
           },
-          title: isDjing ? "Recomendador en vivo \u2014 Top 10 temas compatibles para la sesi\xF3n actual" : "Recomendador (Inactivo) \u2014 Se activa autom\xE1ticamente al detectar reproducci\xF3n o sesi\xF3n en vivo",
-          className: `bw-rail-item group ${expanded ? "is-expanded" : ""} ${isDjing ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20" : "opacity-40 cursor-not-allowed pointer-events-auto"}`,
-          style: isDjing ? { boxShadow: "0 0 16px rgba(16,185,129,0.2)" } : void 0
+          title: recommenderCanOpen ? recommenderMode === "minimized" ? "Recomendador minimizado en el dock \u2014 Haz clic para levantarlo siempre encima" : "Recomendador en vivo \u2014 Top 10 temas compatibles para la sesi\xF3n actual" : "Recomendador (Inactivo) \u2014 Se activa autom\xE1ticamente al detectar reproducci\xF3n o sesi\xF3n en vivo",
+          className: `bw-rail-item group ${expanded ? "is-expanded" : ""} ${recommenderCanOpen ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20" : "opacity-40 cursor-not-allowed pointer-events-auto"}`,
+          style: recommenderCanOpen ? { boxShadow: "0 0 16px rgba(16,185,129,0.2)" } : void 0
         },
         /* @__PURE__ */ React.createElement(
           "span",
           {
             className: "bw-led",
-            style: isDjing ? { backgroundColor: "#34d399", boxShadow: "0 0 8px #34d399" } : void 0,
+            style: recommenderCanOpen ? { backgroundColor: recommenderMode === "minimized" ? "#fbbf24" : "#34d399", boxShadow: recommenderMode === "minimized" ? "0 0 8px #fbbf24" : "0 0 8px #34d399" } : void 0,
             "aria-hidden": "true"
           }
         ),
-        /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 18, className: isDjing ? "text-emerald-300" : "text-zinc-500" }),
+        /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 18, className: recommenderCanOpen ? "text-emerald-300" : "text-zinc-500" }),
         /* @__PURE__ */ React.createElement("span", { className: "bw-rail-label" }, RECOMMENDER_ITEM.fallback),
         /* @__PURE__ */ React.createElement("span", { className: "bw-rail-caption" }, RECOMMENDER_ITEM.fallback),
-        expanded && /* @__PURE__ */ React.createElement("span", { className: `bw-rail-badge ${isDjing ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40" : ""}` }, isDjing ? "LIVE" : "Standby")
+        expanded && /* @__PURE__ */ React.createElement("span", { className: `bw-rail-badge ${recommenderCanOpen ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40" : ""}` }, !recommenderCanOpen ? "Standby" : recommenderMode === "minimized" ? "MIN" : "LIVE")
       ), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -508,6 +510,7 @@
     onOpenCopilot,
     onOpenRecommender,
     isDjing = false,
+    recommenderMode = "closed",
     onOpenMenu,
     helpItems,
     onOpenBitacora,
@@ -546,7 +549,7 @@
         },
         /* @__PURE__ */ React.createElement(ShellIcons.Grid, { size: 14, className: "text-cyan-400" }),
         /* @__PURE__ */ React.createElement("span", null, "Men\xFA")
-      ), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onOpenCopilot, className: "bw-btn bw-btn-live md:hidden h-8 px-2 text-xs", "aria-label": "Abrir Live Copilot" }, /* @__PURE__ */ React.createElement("span", { className: "bw-live-dot", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, "LIVE")), isDjing && onOpenRecommender && /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onOpenCopilot, className: "bw-btn bw-btn-live md:hidden h-8 px-2 text-xs", "aria-label": "Abrir Live Copilot" }, /* @__PURE__ */ React.createElement("span", { className: "bw-live-dot", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, "LIVE")), (isDjing || recommenderMode !== "closed") && onOpenRecommender && /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -554,11 +557,11 @@
           className: "bw-btn h-8 px-2.5 text-xs font-mono font-bold bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-400/50 text-emerald-200",
           style: { boxShadow: "0 0 14px rgba(16,185,129,0.25)" },
           "aria-label": "Abrir Recomendador en vivo",
-          title: "Recomendador en vivo: Top 10 pistas para la sesi\xF3n actual"
+          title: recommenderMode === "minimized" ? "Recomendador minimizado \u2014 clic para levantarlo" : "Recomendador en vivo: Top 10 pistas siempre encima"
         },
-        /* @__PURE__ */ React.createElement("span", { className: "h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0", "aria-hidden": "true" }),
+        /* @__PURE__ */ React.createElement("span", { className: `h-2 w-2 rounded-full ${recommenderMode === "minimized" ? "bg-amber-400" : "bg-emerald-400 animate-pulse"} shrink-0`, "aria-hidden": "true" }),
         /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 14, className: "text-emerald-300 shrink-0" }),
-        /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Recomendador")
+        /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, recommenderMode === "minimized" ? "Levantar Recomendador" : "Recomendador")
       ), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -629,7 +632,7 @@
       )
     );
   };
-  var MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, onOpenRecommender, isDjing = false, helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
+  var MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, onOpenRecommender, isDjing = false, recommenderMode = "closed", helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
     const panelRef = useRef2(null);
     useEffect2(() => {
       if (!open) return void 0;
@@ -687,17 +690,17 @@
           "button",
           {
             type: "button",
-            disabled: !isDjing,
-            "aria-disabled": !isDjing ? "true" : void 0,
+            disabled: !(isDjing || recommenderMode !== "closed"),
+            "aria-disabled": !(isDjing || recommenderMode !== "closed") ? "true" : void 0,
             onClick: () => {
-              if (!isDjing || !onOpenRecommender) return;
+              if (!(isDjing || recommenderMode !== "closed") || !onOpenRecommender) return;
               onClose();
               onOpenRecommender();
             },
-            className: `bw-sheet-tile ${isDjing ? "border-emerald-500/50 bg-emerald-500/15" : "opacity-40 cursor-not-allowed"}`
+            className: `bw-sheet-tile ${isDjing || recommenderMode !== "closed" ? "border-emerald-500/50 bg-emerald-500/15" : "opacity-40 cursor-not-allowed"}`
           },
-          /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 20, className: isDjing ? "text-emerald-400" : "text-zinc-500" }),
-          /* @__PURE__ */ React.createElement("span", { className: "flex flex-col items-start min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-2 text-sm font-medium text-white truncate" }, /* @__PURE__ */ React.createElement("span", null, "Recomendador"), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${isDjing ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" : "bg-zinc-800 text-zinc-400"}` }, isDjing ? "LIVE" : "STANDBY")), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-zinc-500 leading-snug text-left" }, isDjing ? "Top 10 temas en vivo seg\xFAn pista sonando" : "Pincha o reproduce para activarlo"))
+          /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 20, className: isDjing || recommenderMode !== "closed" ? "text-emerald-400" : "text-zinc-500" }),
+          /* @__PURE__ */ React.createElement("span", { className: "flex flex-col items-start min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-2 text-sm font-medium text-white truncate" }, /* @__PURE__ */ React.createElement("span", null, "Recomendador"), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${isDjing || recommenderMode !== "closed" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" : "bg-zinc-800 text-zinc-400"}` }, !(isDjing || recommenderMode !== "closed") ? "STANDBY" : recommenderMode === "minimized" ? "DOCK / MIN" : "LIVE")), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-zinc-500 leading-snug text-left" }, isDjing || recommenderMode !== "closed" ? recommenderMode === "minimized" ? "Minimizado: pulsa para volver a levantarlo" : "Top 10 temas siempre encima mientras pinchas" : "Pincha o reproduce para activarlo"))
         ), /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -11187,6 +11190,39 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
 
   // web/js/modals/RecommenderModal.jsx
   var { useState: useState18, useEffect: useEffect19, useMemo: useMemo5, useCallback: useCallback6, useRef: useRef17 } = React;
+  var PREFS_STORAGE_KEY = "bw_recommender_window_prefs";
+  var DEFAULT_PREFS = {
+    x: null,
+    y: null,
+    width: 560,
+    height: 660,
+    isCollapsed: false,
+    isExpanded: false
+  };
+  var loadRecommenderPrefs = () => {
+    try {
+      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+      if (!raw) return { ...DEFAULT_PREFS };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return { ...DEFAULT_PREFS };
+      return {
+        x: typeof parsed.x === "number" && Number.isFinite(parsed.x) ? parsed.x : null,
+        y: typeof parsed.y === "number" && Number.isFinite(parsed.y) ? parsed.y : null,
+        width: Math.max(320, Math.min(1200, Number(parsed.width) || DEFAULT_PREFS.width)),
+        height: Math.max(160, Math.min(1e3, Number(parsed.height) || DEFAULT_PREFS.height)),
+        isCollapsed: Boolean(parsed.isCollapsed),
+        isExpanded: Boolean(parsed.isExpanded)
+      };
+    } catch (_) {
+      return { ...DEFAULT_PREFS };
+    }
+  };
+  var saveRecommenderPrefs = (prefs) => {
+    try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
+    } catch (_) {
+    }
+  };
   var formatTimeSec = (sec) => {
     const val = Number(sec);
     if (!Number.isFinite(val) || val < 0) return "0:00";
@@ -11205,20 +11241,306 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     COPILOT: { label: "COPILOT CABINA", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" },
     APP_DECK: { label: "CABINA APP", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" }
   };
+  var copyDocumentStylesToWindow = (targetDoc) => {
+    var _a;
+    try {
+      targetDoc.documentElement.style.backgroundColor = "#06060b";
+      targetDoc.body.style.cssText = "margin:0;padding:0;background:#06060b;color:#e4e4e7;height:100vh;width:100vw;overflow:hidden;font-family:Inter,system-ui,sans-serif;";
+      if (typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.origin) && !targetDoc.head.querySelector("base")) {
+        const baseEl = targetDoc.createElement("base");
+        baseEl.href = `${window.location.origin}/`;
+        targetDoc.head.appendChild(baseEl);
+      }
+      Array.from(document.styleSheets).forEach((sheet) => {
+        try {
+          if (sheet.href) {
+            const link = targetDoc.createElement("link");
+            link.rel = "stylesheet";
+            link.href = sheet.href;
+            targetDoc.head.appendChild(link);
+          } else if (sheet.cssRules) {
+            const style = targetDoc.createElement("style");
+            style.textContent = Array.from(sheet.cssRules).map((r) => r.cssText).join("\n");
+            targetDoc.head.appendChild(style);
+          }
+        } catch (_) {
+          if (sheet.ownerNode) {
+            try {
+              targetDoc.head.appendChild(sheet.ownerNode.cloneNode(true));
+            } catch (__) {
+            }
+          }
+        }
+      });
+    } catch (_) {
+    }
+  };
+  var RecommenderSurface = ({
+    isPipWindow = false,
+    isPipSupported = false,
+    isCollapsed = false,
+    isExpanded = false,
+    activeSource = "APP_DECK",
+    currentInfo = null,
+    timing = { durationSec: 0, elapsedSec: 0, remainingSec: 0, progressPct: 0 },
+    recommendations = [],
+    totalCandidates = 0,
+    loading = false,
+    error = "",
+    onRefresh,
+    onToggleCollapse,
+    onToggleExpand,
+    onPromoteToPip,
+    onDockInApp,
+    onMinimize,
+    onClose,
+    onPlayTrack,
+    onHeaderPointerDown
+  }) => {
+    var _a, _b;
+    const sourceMeta = SOURCE_BADGES[activeSource] || SOURCE_BADGES.APP_DECK;
+    const urgentRemaining = timing.durationSec > 0 && timing.remainingSec <= 45;
+    const currentCover = getValidCover(
+      (currentInfo == null ? void 0 : currentInfo.cover) || ((currentInfo == null ? void 0 : currentInfo.path) ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : "")
+    );
+    const firstRec = recommendations[0] || null;
+    return /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: "w-full h-full flex flex-col overflow-hidden select-none",
+        style: { backgroundColor: "#0a0a11", color: "#e4e4e7" }
+      },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          onPointerDown: !isPipWindow ? onHeaderPointerDown : void 0,
+          className: "px-3 py-2 border-b border-white/10 flex items-center justify-between gap-2 shrink-0",
+          style: {
+            backgroundColor: "#10101a",
+            cursor: isPipWindow ? "default" : "grab",
+            touchAction: isPipWindow ? "auto" : "none"
+          },
+          title: !isPipWindow ? "Arrastra para mover \xB7 Bordes o esquina inferior derecha para redimensionar" : "Siempre encima de todas las aplicaciones"
+        },
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300" }, /* @__PURE__ */ React.createElement(Icons.Compass, { size: 15 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 flex-wrap" }, /* @__PURE__ */ React.createElement("h2", { className: "font-syne font-bold text-white text-xs sm:text-sm tracking-wide truncate" }, "Recomendador"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border font-mono text-[9px] font-bold ${sourceMeta.cls}` }, /* @__PURE__ */ React.createElement("span", { className: "h-1.5 w-1.5 rounded-full animate-pulse", style: { backgroundColor: "currentColor" } }), sourceMeta.label), isPipWindow ? /* @__PURE__ */ React.createElement("span", { className: "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 font-mono text-[9px] font-bold text-emerald-300" }, "SIEMPRE ENCIMA") : /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 font-mono text-[9px] font-bold text-cyan-300" }, "FLOTANTE")))),
+        /* @__PURE__ */ React.createElement("div", { "data-no-drag": "true", className: "flex items-center gap-1 shrink-0", onPointerDown: (e) => e.stopPropagation() }, !isPipWindow && isPipSupported && onPromoteToPip && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onPromoteToPip,
+            className: "inline-flex items-center gap-1 px-2 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-bold cursor-pointer",
+            title: "Fijar ventana siempre por encima de todas las aplicaciones (Serato, Chrome, etc.)"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Pin, { size: 12 }),
+          /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Sobre Apps")
+        ), isPipWindow && onDockInApp && /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onDockInApp,
+            className: "inline-flex items-center gap-1 px-2 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-300 font-mono text-[10px] cursor-pointer",
+            title: "Volver a acoplar dentro de la pesta\xF1a de BeatWave PRO"
+          },
+          /* @__PURE__ */ React.createElement(Icons.External, { size: 12 }),
+          /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "En App")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onRefresh,
+            disabled: loading,
+            className: "p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-cyan-300 cursor-pointer disabled:opacity-50",
+            title: "Recalcular Top 10 recomendaciones",
+            "aria-label": "Refrescar recomendaciones"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Refresh, { size: 13, className: loading ? "animate-spin" : "" })
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onToggleCollapse,
+            className: "inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-200 font-mono text-[10px] font-bold cursor-pointer",
+            title: isCollapsed ? "Desplegar lista de 10 temas" : "Contraer a vista compacta",
+            "aria-label": isCollapsed ? "Desplegar recomendador" : "Contraer recomendador"
+          },
+          isCollapsed ? /* @__PURE__ */ React.createElement(Icons.ChevronDown, { size: 14 }) : /* @__PURE__ */ React.createElement(Icons.ChevronUp, { size: 14 }),
+          /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, isCollapsed ? "Desplegar" : "Contraer")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onToggleExpand,
+            className: `inline-flex items-center gap-1 px-1.5 py-1 rounded-md border font-mono text-[10px] font-bold cursor-pointer ${isExpanded ? "bg-cyan-500/20 border-cyan-500/50 text-cyan-200" : "bg-zinc-900 hover:bg-zinc-800 border-white/10 text-zinc-200"}`,
+            title: isExpanded ? "Restaurar tama\xF1o normal" : "Expandir ventana (m\xE1s ancha y alta)",
+            "aria-label": isExpanded ? "Restaurar tama\xF1o" : "Expandir ventana"
+          },
+          isExpanded ? /* @__PURE__ */ React.createElement(Icons.ZoomOut, { size: 13 }) : /* @__PURE__ */ React.createElement(Icons.ZoomIn, { size: 13 }),
+          /* @__PURE__ */ React.createElement("span", { className: "hidden md:inline" }, isExpanded ? "Normal" : "Expandir")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onMinimize,
+            className: "p-1.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-amber-300 hover:text-amber-200 cursor-pointer",
+            title: "Minimizar al dock de la aplicaci\xF3n (puedes volver a levantarlo cuando quieras)",
+            "aria-label": "Minimizar recomendador"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Minus, { size: 14 })
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onClose,
+            className: "p-1.5 rounded-md bg-zinc-900 hover:bg-red-950/60 border border-white/10 text-zinc-400 hover:text-white cursor-pointer",
+            title: "Cerrar recomendador (ESC)",
+            "aria-label": "Cerrar recomendador"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Close, { size: 14 })
+        ))
+      ),
+      currentInfo ? /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-white/10 shrink-0", style: { backgroundColor: "#0d0d16" } }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2.5 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow" }, /* @__PURE__ */ React.createElement(
+        "img",
+        {
+          src: currentCover,
+          alt: currentInfo.title || "Car\xE1tula actual",
+          className: "h-full w-full object-cover",
+          onError: (e) => {
+            e.target.onerror = null;
+            e.target.src = DEFAULT_VINYL_SVG2;
+          }
+        }
+      ), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-black animate-pulse" })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && !isCollapsed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-xs sm:text-sm truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[140px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)}` : "--", " BPM"), /* @__PURE__ */ React.createElement(
+        "span",
+        {
+          className: "px-1.5 py-0.5 rounded font-bold text-[10px] bg-black/60 border",
+          style: {
+            color: currentInfo.camelot_color || "#22d3ee",
+            borderColor: `${currentInfo.camelot_color || "#22d3ee"}55`
+          }
+        },
+        currentInfo.camelot || "--"
+      ), !isCollapsed && currentInfo.mood && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[9px]" }, currentInfo.mood), !isCollapsed && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-amber-300" }, "E ", (_a = currentInfo.energy) != null ? _a : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-cyan-300" }, "D ", (_b = currentInfo.danceability) != null ? _b : "--", "%"))))), /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "flex flex-col items-end justify-center shrink-0 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10",
+          style: { minWidth: "108px" }
+        },
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 font-mono text-[9px] uppercase text-zinc-400" }, /* @__PURE__ */ React.createElement(Icons.Clock, { size: 11, className: urgentRemaining ? "text-amber-400" : "text-cyan-400" }), /* @__PURE__ */ React.createElement("span", null, "Restante")),
+        /* @__PURE__ */ React.createElement("div", { className: `font-mono font-black text-lg tabular-nums leading-tight ${urgentRemaining ? "text-amber-400" : "text-emerald-300"}` }, "-", formatTimeSec(timing.remainingSec)),
+        /* @__PURE__ */ React.createElement("div", { className: "text-[9px] font-mono text-zinc-500 tabular-nums" }, formatTimeSec(timing.elapsedSec), " / ", timing.durationSec > 0 ? formatTimeSec(timing.durationSec) : "--:--")
+      )), /* @__PURE__ */ React.createElement("div", { className: "mt-2 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden" }, /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: `h-full transition-all duration-500 ${urgentRemaining ? "bg-amber-400" : "bg-gradient-to-r from-cyan-400 to-emerald-400"}`,
+          style: { width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }
+        }
+      ))) : /* @__PURE__ */ React.createElement("div", { className: "px-3 py-3 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#0d0d16" } }, "Esperando detecci\xF3n de pista activa en reproducci\xF3n..."),
+      isCollapsed ? /* @__PURE__ */ React.createElement("div", { className: "p-2.5 bg-[#05050a] flex items-center justify-between gap-2 min-w-0" }, firstRec ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 font-mono text-[10px] font-black text-cyan-300 shrink-0" }, "#1"), /* @__PURE__ */ React.createElement(
+        "img",
+        {
+          src: getValidCover(firstRec.cover || (firstRec.path ? `/cover?path=${encodeURIComponent(firstRec.path)}&thumb=96` : "")),
+          alt: firstRec.title,
+          className: "h-8 w-8 rounded object-cover border border-white/15 shrink-0",
+          onError: (e) => {
+            e.target.onerror = null;
+            e.target.src = DEFAULT_VINYL_SVG2;
+          }
+        }
+      ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 font-mono" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-bold text-white truncate" }, firstRec.title, " \xB7 ", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 font-normal" }, firstRec.artist)), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-300 truncate" }, firstRec.camelot || "--", " \xB7 ", firstRec.bpm ? `${Number(firstRec.bpm).toFixed(1)} BPM` : "--", " \xB7 ", firstRec.dj_placement))) : /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-500" }, "Sin sugerencias todav\xEDa"), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onToggleCollapse,
+          className: "shrink-0 px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
+        },
+        "Ver 10 temas"
+      )) : (
+        /* Modo NORMAL / EXPANDIDO: Listado completo de los 10 temas */
+        /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-2.5 sm:p-3 space-y-2 bg-[#05050a]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 px-1" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] uppercase tracking-wider text-zinc-400 font-bold" }, "Listado en vivo (", recommendations.length, " / 10 temas)"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-zinc-500 hidden sm:inline" }, "Ajusta bordes/esquina o pulsa Expandir")), error && /* @__PURE__ */ React.createElement("div", { className: "p-2.5 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300" }, error), loading && recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center font-mono text-xs text-cyan-300" }, "Analizando sesi\xF3n en vivo y calculando Top 10 recomendaciones...") : recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center font-mono text-xs text-zinc-500" }, "No hay suficientes pistas locales en tu colecci\xF3n o carpeta cargada para recomendar.") : recommendations.map((rec, idx) => {
+          var _a2, _b2, _c;
+          const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ""));
+          const camColor = rec.camelot_color || "#22d3ee";
+          const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${(_a2 = rec.pitch_pct) != null ? _a2 : 0}%`;
+          return /* @__PURE__ */ React.createElement(
+            "div",
+            {
+              key: rec.id || rec.path || `${rec.title}-${idx}`,
+              className: "rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-1.5"
+            },
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-5 text-center font-mono text-xs font-black text-cyan-300 shrink-0" }, "#", idx + 1), /* @__PURE__ */ React.createElement(
+              "img",
+              {
+                src: recCover,
+                alt: rec.title || "Car\xE1tula",
+                loading: "lazy",
+                decoding: "async",
+                className: "h-10 w-10 rounded-lg object-cover border border-white/15 bg-black shrink-0",
+                onError: (e) => {
+                  e.target.onerror = null;
+                  e.target.src = DEFAULT_VINYL_SVG2;
+                }
+              }
+            ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white text-xs sm:text-sm truncate" }, rec.title), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300" }, rec.match_score, "%")), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 truncate" }, rec.artist))), onPlayTrack && rec.path && /* @__PURE__ */ React.createElement(
+              "button",
+              {
+                type: "button",
+                onClick: () => onPlayTrack(rec, 0, true),
+                className: "shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer",
+                title: "Preescuchar pista en deck de cabina"
+              },
+              /* @__PURE__ */ React.createElement(Icons.Play, { size: 11 }),
+              /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Escuchar")
+            )),
+            /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 font-mono text-[10px]" }, /* @__PURE__ */ React.createElement(
+              "span",
+              {
+                className: "px-1.5 py-0.5 rounded bg-black/70 border font-bold",
+                style: { color: camColor, borderColor: `${camColor}66` },
+                title: rec.harmonic_badge || "Compatibilidad arm\xF3nica"
+              },
+              rec.camelot || "--",
+              rec.harmonic_badge ? ` \xB7 ${rec.harmonic_badge}` : ""
+            ), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[9px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c = rec.danceability) != null ? _c : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove")),
+            /* @__PURE__ */ React.createElement("div", { className: "px-2 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[10px] font-mono text-zinc-200 flex items-start gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "shrink-0 text-emerald-400 font-bold uppercase text-[9px] mt-0.5" }, "D\xF3nde ponerla:"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 leading-snug" }, rec.dj_placement))
+          );
+        })), /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2 border-t border-white/10 flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#10101a" } }, /* @__PURE__ */ React.createElement("span", { className: "truncate" }, totalCandidates ? `${totalCandidates} pistas evaluadas` : "Cabina en vivo"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500 hidden sm:inline" }, "Arrastra bordes o esquina \u25E2 para ajustar tama\xF1o")))
+      )
+    );
+  };
   var RecommenderModal = ({
     isOpen,
     onClose,
+    onMinimize,
+    activePipWindow = null,
+    onClearPipWindow = null,
+    onRequestPipWindow = null,
     liveSession = null,
     getLiveTiming = null,
     candidateTracks = [],
     onPlayTrack = null
   }) => {
-    var _a, _b;
     const [loading, setLoading] = useState18(false);
     const [error, setError] = useState18("");
     const [payload, setPayload] = useState18(null);
     const [tickNow, setTickNow] = useState18(() => Date.now());
+    const [prefs, setPrefs] = useState18(() => loadRecommenderPrefs());
+    const [viewport, setViewport] = useState18(() => ({
+      w: typeof window !== "undefined" ? window.innerWidth : 1280,
+      h: typeof window !== "undefined" ? window.innerHeight : 800
+    }));
     const lastFetchedKeyRef = useRef17("");
+    const preExpandRef = useRef17({ width: prefs.width, height: prefs.height });
+    const pipRootRef = useRef17(null);
+    const pipMountRef = useRef17(null);
+    const pipActionRef = useRef17("");
+    const isPipSupported = useMemo5(
+      () => {
+        var _a;
+        return typeof window !== "undefined" && Boolean((_a = window.documentPictureInPicture) == null ? void 0 : _a.requestWindow);
+      },
+      []
+    );
+    const isPipActive = Boolean(activePipWindow && !activePipWindow.closed);
     const activeTrack = (liveSession == null ? void 0 : liveSession.currentTrack) || (payload == null ? void 0 : payload.current_track) || null;
     const activeSource = ((liveSession == null ? void 0 : liveSession.source) || (payload == null ? void 0 : payload.source) || "APP_DECK").toUpperCase();
     const activeSignature = useMemo5(() => {
@@ -11229,7 +11551,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       return `${activeSource}|${p}|${t}|${a}`;
     }, [activeSource, activeTrack]);
     const fetchRecommendations = useCallback6(async (force = false) => {
-      var _a2, _b2, _c, _d, _e, _f;
+      var _a, _b, _c, _d, _e, _f;
       if (!isOpen) return;
       if (!force && loading) return;
       setLoading(true);
@@ -11240,12 +11562,12 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           ...liveSession.currentTrack,
           is_playing: true,
           source: liveSession.source || "APP_DECK",
-          elapsed_sec: (_b2 = (_a2 = clientTiming.elapsedSec) != null ? _a2 : liveSession.currentTrack.elapsed_sec) != null ? _b2 : 0,
+          elapsed_sec: (_b = (_a = clientTiming.elapsedSec) != null ? _a : liveSession.currentTrack.elapsed_sec) != null ? _b : 0,
           duration_sec: (_d = (_c = clientTiming.durationSec) != null ? _c : liveSession.currentTrack.duration_sec) != null ? _d : 0,
           remaining_sec: (_f = (_e = clientTiming.remainingSec) != null ? _e : liveSession.currentTrack.remaining_sec) != null ? _f : 0
         } : null;
         const compactCandidates = Array.isArray(candidateTracks) ? candidateTracks.slice(0, 1200).map((t) => {
-          var _a3, _b3, _c2, _d2;
+          var _a2, _b2, _c2, _d2;
           return {
             id: t.id,
             path: t.path || t.filepath || t.f || "",
@@ -11255,7 +11577,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
             key: t.camelot || t.key || t.k || "",
             genre: t.genre || t.g || "",
             subgenre: t.subgenre || "",
-            energy: (_b3 = (_a3 = t.energy) != null ? _a3 : t.e) != null ? _b3 : null,
+            energy: (_b2 = (_a2 = t.energy) != null ? _a2 : t.e) != null ? _b2 : null,
             danceability: (_d2 = (_c2 = t.danceability) != null ? _c2 : t.dance) != null ? _d2 : null,
             mood: t.mood || t.vibe || "",
             duration: t.duration || "",
@@ -11275,9 +11597,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
             limit: 10
           })
         });
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         setPayload({ ...data, fetchedAt: Date.now() });
         lastFetchedKeyRef.current = activeSignature;
@@ -11299,19 +11619,176 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     useEffect19(() => {
       if (!isOpen) return void 0;
       setTickNow(Date.now());
-      const timer = setInterval(() => {
-        setTickNow(Date.now());
-      }, 1e3);
+      const timer = setInterval(() => setTickNow(Date.now()), 1e3);
       return () => clearInterval(timer);
     }, [isOpen]);
     useEffect19(() => {
+      const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+      window.addEventListener("resize", onResize);
+      return () => window.removeEventListener("resize", onResize);
+    }, []);
+    useEffect19(() => {
+      saveRecommenderPrefs(prefs);
+    }, [prefs]);
+    const handleCloseFromUi = useCallback6(() => {
+      if (activePipWindow && !activePipWindow.closed) {
+        pipActionRef.current = "close";
+        try {
+          activePipWindow.close();
+        } catch (_) {
+        }
+      }
+      onClose();
+    }, [activePipWindow, onClose]);
+    const handleMinimizeFromUi = useCallback6(() => {
+      if (activePipWindow && !activePipWindow.closed) {
+        pipActionRef.current = "minimize";
+        try {
+          activePipWindow.close();
+        } catch (_) {
+        }
+      }
+      if (onMinimize) onMinimize();
+    }, [activePipWindow, onMinimize]);
+    const handleDockInApp = useCallback6(() => {
+      if (activePipWindow && !activePipWindow.closed) {
+        pipActionRef.current = "dock_in_app";
+        try {
+          activePipWindow.close();
+        } catch (_) {
+        }
+      }
+      if (onClearPipWindow) onClearPipWindow();
+    }, [activePipWindow, onClearPipWindow]);
+    const handleToggleCollapse = useCallback6(() => {
+      setPrefs((prev) => {
+        const nextCollapsed = !prev.isCollapsed;
+        if (isPipActive && activePipWindow) {
+          try {
+            const targetH = nextCollapsed ? 200 : Math.max(420, prev.height || 660);
+            activePipWindow.resizeTo(Math.max(360, prev.width || 560), targetH);
+          } catch (_) {
+          }
+        }
+        return { ...prev, isCollapsed: nextCollapsed };
+      });
+    }, [isPipActive, activePipWindow]);
+    const handleToggleExpand = useCallback6(() => {
+      setPrefs((prev) => {
+        var _a, _b, _c, _d;
+        const nextExpanded = !prev.isExpanded;
+        let nextW = prev.width;
+        let nextH = prev.height;
+        if (nextExpanded) {
+          preExpandRef.current = { width: prev.width, height: prev.height };
+          const maxW = isPipActive ? (((_a = window.screen) == null ? void 0 : _a.availWidth) || 1280) - 80 : viewport.w - 24;
+          const maxH = isPipActive ? (((_b = window.screen) == null ? void 0 : _b.availHeight) || 860) - 80 : viewport.h - 24;
+          nextW = Math.min(920, maxW);
+          nextH = Math.min(820, maxH);
+        } else {
+          nextW = Math.max(340, ((_c = preExpandRef.current) == null ? void 0 : _c.width) || DEFAULT_PREFS.width);
+          nextH = Math.max(260, ((_d = preExpandRef.current) == null ? void 0 : _d.height) || DEFAULT_PREFS.height);
+        }
+        if (isPipActive && activePipWindow) {
+          try {
+            activePipWindow.resizeTo(nextW, nextH);
+          } catch (_) {
+          }
+        }
+        return {
+          ...prev,
+          width: nextW,
+          height: nextH,
+          isExpanded: nextExpanded,
+          isCollapsed: false
+        };
+      });
+    }, [isPipActive, activePipWindow, viewport]);
+    useEffect19(() => {
       if (!isOpen) return void 0;
       const onKey = (e) => {
-        if (e.key === "Escape") onClose();
+        if (e.key === "Escape") handleCloseFromUi();
       };
       window.addEventListener("keydown", onKey);
       return () => window.removeEventListener("keydown", onKey);
-    }, [isOpen, onClose]);
+    }, [isOpen, handleCloseFromUi]);
+    useEffect19(() => {
+      if (!activePipWindow || activePipWindow.closed) {
+        if (pipRootRef.current) {
+          try {
+            pipRootRef.current.unmount();
+          } catch (_) {
+          }
+          pipRootRef.current = null;
+          pipMountRef.current = null;
+        }
+        return void 0;
+      }
+      const pipDoc = activePipWindow.document;
+      pipDoc.title = "Recomendador en Vivo \u2014 BeatWave PRO";
+      copyDocumentStylesToWindow(pipDoc);
+      let mountEl = pipDoc.getElementById("bw-recommender-pip-root");
+      if (!mountEl) {
+        mountEl = pipDoc.createElement("div");
+        mountEl.id = "bw-recommender-pip-root";
+        mountEl.style.cssText = "width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;";
+        pipDoc.body.appendChild(mountEl);
+      }
+      pipMountRef.current = mountEl;
+      if (!pipRootRef.current && (ReactDOM == null ? void 0 : ReactDOM.createRoot)) {
+        pipRootRef.current = ReactDOM.createRoot(mountEl);
+      }
+      const handlePipResize = () => {
+        if (!activePipWindow || activePipWindow.closed) return;
+        const rawW = activePipWindow.innerWidth || 0;
+        const rawH = activePipWindow.innerHeight || 0;
+        if (rawW < 240 || rawH < 180) return;
+        setPrefs((prev) => {
+          if (prev.isCollapsed) return prev;
+          const w = Math.max(320, rawW);
+          const h = Math.max(220, rawH);
+          if (w === prev.width && h === prev.height) return prev;
+          return { ...prev, width: w, height: h };
+        });
+      };
+      const handlePipPageHide = () => {
+        const reason = pipActionRef.current;
+        pipActionRef.current = "";
+        if (pipRootRef.current) {
+          try {
+            pipRootRef.current.unmount();
+          } catch (_) {
+          }
+          pipRootRef.current = null;
+          pipMountRef.current = null;
+        }
+        if (onClearPipWindow) onClearPipWindow();
+        if (reason === "minimize") {
+          if (onMinimize) onMinimize();
+        } else if (reason !== "dock_in_app") {
+          onClose();
+        }
+      };
+      const handlePipKey = (e) => {
+        if (e.key === "Escape") handleCloseFromUi();
+      };
+      activePipWindow.addEventListener("resize", handlePipResize);
+      activePipWindow.addEventListener("pagehide", handlePipPageHide);
+      pipDoc.addEventListener("keydown", handlePipKey);
+      return () => {
+        activePipWindow.removeEventListener("resize", handlePipResize);
+        activePipWindow.removeEventListener("pagehide", handlePipPageHide);
+        pipDoc.removeEventListener("keydown", handlePipKey);
+        if (pipRootRef.current) {
+          try {
+            pipRootRef.current.unmount();
+          } catch (_) {
+          }
+          pipRootRef.current = null;
+          pipMountRef.current = null;
+        }
+      };
+    }, [activePipWindow, onClearPipWindow, onClose, onMinimize, handleCloseFromUi]);
     const timing = useMemo5(() => {
       const direct = isOpen && typeof getLiveTiming === "function" ? getLiveTiming() : null;
       if (direct && (direct.durationSec > 0 || direct.elapsedSec > 0)) {
@@ -11330,145 +11807,304 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       const pct = dur > 0 ? Math.min(100, Math.max(0, elapsed / dur * 100)) : 0;
       return { durationSec: dur, elapsedSec: elapsed, remainingSec: rem, progressPct: pct };
     }, [isOpen, getLiveTiming, payload, liveSession, tickNow]);
-    if (!isOpen) return null;
     const currentInfo = (payload == null ? void 0 : payload.current_track) || (liveSession == null ? void 0 : liveSession.currentTrack) || null;
     const recommendations = Array.isArray(payload == null ? void 0 : payload.recommendations) ? payload.recommendations.slice(0, 10) : [];
-    const sourceMeta = SOURCE_BADGES[activeSource] || SOURCE_BADGES.APP_DECK;
-    const urgentRemaining = timing.durationSec > 0 && timing.remainingSec <= 45;
-    const currentCover = getValidCover((currentInfo == null ? void 0 : currentInfo.cover) || ((currentInfo == null ? void 0 : currentInfo.path) ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : ""));
+    useEffect19(() => {
+      if (!isOpen || !isPipActive || !pipRootRef.current) return;
+      pipRootRef.current.render(
+        /* @__PURE__ */ React.createElement(
+          RecommenderSurface,
+          {
+            isPipWindow: true,
+            isPipSupported,
+            isCollapsed: prefs.isCollapsed,
+            isExpanded: prefs.isExpanded,
+            activeSource,
+            currentInfo,
+            timing,
+            recommendations,
+            totalCandidates: (payload == null ? void 0 : payload.total_candidates) || 0,
+            loading,
+            error,
+            onRefresh: () => fetchRecommendations(true),
+            onToggleCollapse: handleToggleCollapse,
+            onToggleExpand: handleToggleExpand,
+            onDockInApp: handleDockInApp,
+            onMinimize: handleMinimizeFromUi,
+            onClose: handleCloseFromUi,
+            onPlayTrack
+          }
+        )
+      );
+    }, [
+      isOpen,
+      isPipActive,
+      isPipSupported,
+      prefs.isCollapsed,
+      prefs.isExpanded,
+      activeSource,
+      currentInfo,
+      timing,
+      recommendations,
+      payload,
+      loading,
+      error,
+      fetchRecommendations,
+      handleToggleCollapse,
+      handleToggleExpand,
+      handleDockInApp,
+      handleMinimizeFromUi,
+      handleCloseFromUi,
+      onPlayTrack
+    ]);
+    const boxGeometry = useMemo5(() => {
+      const margin = 8;
+      const maxW = Math.max(260, viewport.w - margin * 2);
+      const maxH = Math.max(180, viewport.h - margin * 2);
+      const w = Math.min(maxW, Math.max(300, prefs.width || DEFAULT_PREFS.width));
+      const h = prefs.isCollapsed ? Math.min(maxH, 196) : Math.min(maxH, Math.max(240, prefs.height || DEFAULT_PREFS.height));
+      const maxX = Math.max(margin, viewport.w - w - margin);
+      const maxY = Math.max(margin, viewport.h - h - margin);
+      const defaultX = Math.max(margin, Math.min(maxX, viewport.w - w - 20));
+      const defaultY = Math.max(margin, Math.min(maxY, 72));
+      const x = prefs.x === null ? defaultX : Math.max(margin, Math.min(maxX, prefs.x));
+      const y = prefs.y === null ? defaultY : Math.max(margin, Math.min(maxY, prefs.y));
+      return { x, y, width: w, height: h };
+    }, [viewport, prefs]);
+    const startDragMove = useCallback6((e) => {
+      var _a;
+      if (e.button !== void 0 && e.button !== 0) return;
+      if (((_a = e.target) == null ? void 0 : _a.closest) && e.target.closest('[data-no-drag="true"], button')) return;
+      e.preventDefault();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const initX = boxGeometry.x;
+      const initY = boxGeometry.y;
+      const boxW = boxGeometry.width;
+      const boxH = boxGeometry.height;
+      const onMove = (ev) => {
+        const maxDragX = Math.max(8, window.innerWidth - boxW - 8);
+        const maxDragY = Math.max(8, window.innerHeight - Math.min(boxH, 120) - 8);
+        const nx = Math.max(8, Math.min(maxDragX, initX + (ev.clientX - startX)));
+        const ny = Math.max(8, Math.min(maxDragY, initY + (ev.clientY - startY)));
+        setPrefs((prev) => ({ ...prev, x: Math.round(nx), y: Math.round(ny) }));
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }, [boxGeometry]);
+    const startDragResize = useCallback6((axis) => (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const initW = boxGeometry.width;
+      const initH = boxGeometry.height;
+      const originX = boxGeometry.x;
+      const originY = boxGeometry.y;
+      const onMove = (ev) => {
+        setPrefs((prev) => {
+          const maxAvailW = Math.max(320, window.innerWidth - originX - 8);
+          const maxAvailH = Math.max(170, window.innerHeight - originY - 8);
+          const nextW = axis === "e" || axis === "se" ? Math.round(Math.max(320, Math.min(maxAvailW, initW + (ev.clientX - startX)))) : prev.width;
+          const nextH = axis === "s" || axis === "se" ? Math.round(Math.max(180, Math.min(maxAvailH, initH + (ev.clientY - startY)))) : prev.height;
+          return {
+            ...prev,
+            width: nextW,
+            height: nextH,
+            isExpanded: false,
+            isCollapsed: axis === "s" || axis === "se" ? false : prev.isCollapsed
+          };
+        });
+      };
+      const onUp = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
+    }, [boxGeometry]);
+    if (!isOpen) return null;
+    if (isPipActive) return null;
     return /* @__PURE__ */ React.createElement(
       "div",
       {
-        className: "fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4",
-        style: { zIndex: 9999 },
         role: "dialog",
-        "aria-modal": "true",
-        "aria-label": "Recomendador en vivo",
-        onClick: (e) => {
-          if (e.target === e.currentTarget) onClose();
+        "aria-modal": "false",
+        "aria-label": "Recomendador en vivo flotante",
+        style: {
+          position: "fixed",
+          left: `${boxGeometry.x}px`,
+          top: `${boxGeometry.y}px`,
+          width: `${boxGeometry.width}px`,
+          height: prefs.isCollapsed ? "auto" : `${boxGeometry.height}px`,
+          maxHeight: `${Math.max(190, viewport.h - 16)}px`,
+          zIndex: 99999,
+          boxShadow: "0 24px 70px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(34, 211, 238, 0.45)",
+          borderRadius: "16px",
+          overflow: "hidden",
+          backgroundColor: "#0a0a11"
         }
       },
       /* @__PURE__ */ React.createElement(
+        RecommenderSurface,
+        {
+          isPipWindow: false,
+          isPipSupported,
+          isCollapsed: prefs.isCollapsed,
+          isExpanded: prefs.isExpanded,
+          activeSource,
+          currentInfo,
+          timing,
+          recommendations,
+          totalCandidates: (payload == null ? void 0 : payload.total_candidates) || 0,
+          loading,
+          error,
+          onRefresh: () => fetchRecommendations(true),
+          onToggleCollapse: handleToggleCollapse,
+          onToggleExpand: handleToggleExpand,
+          onPromoteToPip: onRequestPipWindow,
+          onMinimize: handleMinimizeFromUi,
+          onClose: handleCloseFromUi,
+          onPlayTrack,
+          onHeaderPointerDown: startDragMove
+        }
+      ),
+      /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: "border border-cyan-500/40 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col",
-          style: { backgroundColor: "#0a0a11", maxHeight: "92vh" }
+          onPointerDown: startDragResize("e"),
+          title: "Arrastra para hacer m\xE1s ancho o m\xE1s estrecho",
+          style: {
+            position: "absolute",
+            top: "40px",
+            right: 0,
+            bottom: "16px",
+            width: "8px",
+            cursor: "ew-resize",
+            touchAction: "none",
+            zIndex: 20
+          }
+        }
+      ),
+      !prefs.isCollapsed && /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          onPointerDown: startDragResize("s"),
+          title: "Arrastra para hacer m\xE1s alto o m\xE1s bajo",
+          style: {
+            position: "absolute",
+            left: "16px",
+            right: "16px",
+            bottom: 0,
+            height: "8px",
+            cursor: "ns-resize",
+            touchAction: "none",
+            zIndex: 20
+          }
+        }
+      ),
+      /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          onPointerDown: startDragResize("se"),
+          title: "Arrastra esquina para ajustar ancho y alto libremente",
+          "aria-label": "Redimensionar recomendador",
+          style: {
+            position: "absolute",
+            right: 0,
+            bottom: 0,
+            width: "18px",
+            height: "18px",
+            cursor: "nwse-resize",
+            touchAction: "none",
+            zIndex: 30,
+            display: "flex",
+            alignItems: "flex-end",
+            justifyContent: "flex-end",
+            padding: "3px"
+          }
         },
-        /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3 shrink-0", style: { backgroundColor: "#10101a" } }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300" }, /* @__PURE__ */ React.createElement(Icons.Compass, { size: 17 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("h2", { className: "font-syne font-bold text-white text-sm sm:text-base tracking-wide truncate" }, "Recomendador en Vivo"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold ${sourceMeta.cls}` }, /* @__PURE__ */ React.createElement("span", { className: "h-1.5 w-1.5 rounded-full animate-pulse", style: { backgroundColor: "currentColor" } }), sourceMeta.label)), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-zinc-400 truncate" }, "Top 10 temas compatibles con la mezcla actual y punto exacto donde ubicarlos"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => fetchRecommendations(true),
-            disabled: loading,
-            className: "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-mono text-cyan-300 cursor-pointer disabled:opacity-50",
-            title: "Recalcular top 10 recomendaciones"
-          },
-          /* @__PURE__ */ React.createElement(Icons.Refresh, { size: 13, className: loading ? "animate-spin" : "" }),
-          /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Refrescar")
-        ), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: onClose,
-            className: "p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white cursor-pointer",
-            "aria-label": "Cerrar recomendador"
-          },
-          /* @__PURE__ */ React.createElement(Icons.Close, { size: 16 })
-        ))),
-        currentInfo ? /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 shrink-0", style: { backgroundColor: "#0d0d16" } }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-14 w-14 rounded-xl overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow-lg" }, /* @__PURE__ */ React.createElement(
-          "img",
-          {
-            src: currentCover,
-            alt: currentInfo.title || "Car\xE1tula actual",
-            className: "h-full w-full object-cover",
-            onError: (e) => {
-              e.target.onerror = null;
-              e.target.src = DEFAULT_VINYL_SVG2;
-            }
-          }
-        ), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 border border-black animate-pulse" })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[10px] border border-white/5" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-sm sm:text-base truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400 mt-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[200px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)} BPM` : "-- BPM"), /* @__PURE__ */ React.createElement(
-          "span",
-          {
-            className: "px-1.5 py-0.5 rounded font-bold text-[11px] bg-black/60 border",
-            style: {
-              color: currentInfo.camelot_color || "#22d3ee",
-              borderColor: `${currentInfo.camelot_color || "#22d3ee"}55`
-            }
-          },
-          currentInfo.camelot || "--"
-        ), currentInfo.mood && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[10px]" }, currentInfo.mood), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-amber-300" }, "E ", (_a = currentInfo.energy) != null ? _a : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-cyan-300" }, "D ", (_b = currentInfo.danceability) != null ? _b : "--", "%")))), /* @__PURE__ */ React.createElement(
-          "div",
-          {
-            className: "flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 px-3 py-2 rounded-xl bg-black/50 border border-white/10",
-            style: { minWidth: "165px" }
-          },
-          /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400" }, /* @__PURE__ */ React.createElement(Icons.Clock, { size: 12, className: urgentRemaining ? "text-amber-400" : "text-cyan-400" }), /* @__PURE__ */ React.createElement("span", null, "Tiempo restante")),
-          /* @__PURE__ */ React.createElement("div", { className: `font-mono font-black text-xl tabular-nums leading-none ${urgentRemaining ? "text-amber-400" : "text-emerald-300"}` }, "-", formatTimeSec(timing.remainingSec)),
-          /* @__PURE__ */ React.createElement("div", { className: "hidden sm:block text-[10px] font-mono text-zinc-500 tabular-nums" }, formatTimeSec(timing.elapsedSec), " / ", timing.durationSec > 0 ? formatTimeSec(timing.durationSec) : "--:--")
-        )), /* @__PURE__ */ React.createElement("div", { className: "mt-2.5 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden" }, /* @__PURE__ */ React.createElement(
-          "div",
-          {
-            className: `h-full transition-all duration-500 ${urgentRemaining ? "bg-amber-400" : "bg-gradient-to-r from-cyan-400 to-emerald-400"}`,
-            style: { width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }
-          }
-        ))) : /* @__PURE__ */ React.createElement("div", { className: "px-4 py-4 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#0d0d16" } }, "Esperando detecci\xF3n de pista activa en reproducci\xF3n..."),
-        /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 bg-[#05050a]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 px-1 pb-1" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[11px] uppercase tracking-wider text-zinc-400 font-bold" }, "Listado en vivo (", recommendations.length, " / 10 temas)"), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono text-zinc-500 hidden sm:inline" }, "Ordenados por compatibilidad arm\xF3nica, BPM, energ\xEDa y comentario DJ")), error && /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300" }, error), loading && recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center font-mono text-xs text-cyan-300" }, "Analizando sesi\xF3n en vivo y calculando Top 10 recomendaciones...") : recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center font-mono text-xs text-zinc-500" }, "No hay suficientes pistas locales en tu colecci\xF3n o carpeta cargada para recomendar. Carga una colecci\xF3n o carpeta para ver sugerencias.") : recommendations.map((rec, idx) => {
-          var _a2, _b2, _c;
-          const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ""));
-          const camColor = rec.camelot_color || "#22d3ee";
-          const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${(_a2 = rec.pitch_pct) != null ? _a2 : 0}%`;
-          return /* @__PURE__ */ React.createElement(
-            "div",
-            {
-              key: rec.id || rec.path || `${rec.title}-${idx}`,
-              className: "rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-2"
-            },
-            /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-6 text-center font-mono text-xs font-black text-cyan-300 shrink-0" }, "#", idx + 1), /* @__PURE__ */ React.createElement(
-              "img",
-              {
-                src: recCover,
-                alt: rec.title || "Car\xE1tula",
-                loading: "lazy",
-                decoding: "async",
-                className: "h-11 w-11 rounded-lg object-cover border border-white/15 bg-black shrink-0",
-                onError: (e) => {
-                  e.target.onerror = null;
-                  e.target.src = DEFAULT_VINYL_SVG2;
-                }
-              }
-            ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white text-xs sm:text-sm truncate" }, rec.title), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300" }, rec.match_score, "%")), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 truncate" }, rec.artist))), onPlayTrack && rec.path && /* @__PURE__ */ React.createElement(
-              "button",
-              {
-                type: "button",
-                onClick: () => onPlayTrack(rec, 0, true),
-                className: "shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[11px] font-bold cursor-pointer",
-                title: "Preescuchar pista en deck de cabina"
-              },
-              /* @__PURE__ */ React.createElement(Icons.Play, { size: 12 }),
-              /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Escuchar")
-            )),
-            /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement(
-              "span",
-              {
-                className: "px-2 py-0.5 rounded-md bg-black/70 border font-bold",
-                style: { color: camColor, borderColor: `${camColor}66` },
-                title: rec.harmonic_badge || "Compatibilidad arm\xF3nica"
-              },
-              rec.camelot || "--",
-              rec.harmonic_badge ? ` \xB7 ${rec.harmonic_badge}` : ""
-            ), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[10px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c = rec.danceability) != null ? _c : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove")),
-            /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[11px] font-mono text-zinc-200 flex items-start gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "shrink-0 text-emerald-400 font-bold uppercase text-[10px] mt-0.5" }, "D\xF3nde ponerla:"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 leading-snug" }, rec.dj_placement))
-          );
-        })),
-        /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2.5 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#10101a" } }, /* @__PURE__ */ React.createElement("span", { className: "truncate" }, (payload == null ? void 0 : payload.total_candidates) ? `${payload.total_candidates} pistas locales evaluadas` : "Listo para mezcla en cabina"), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: onClose,
-            className: "px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold cursor-pointer shrink-0"
-          },
-          "Cerrar (ESC)"
-        ))
+        /* @__PURE__ */ React.createElement("svg", { width: "10", height: "10", viewBox: "0 0 10 10", fill: "none" }, /* @__PURE__ */ React.createElement("path", { d: "M9 1L1 9M9 5L5 9", stroke: "#22d3ee", strokeWidth: "1.5", strokeLinecap: "round", opacity: "0.85" }))
+      )
+    );
+  };
+  var RecommenderDock = ({
+    visible = false,
+    liveSession = null,
+    getLiveTiming = null,
+    onRestore,
+    onClose
+  }) => {
+    var _a, _b;
+    const [tickNow, setTickNow] = useState18(() => Date.now());
+    const [isNarrow, setIsNarrow] = useState18(() => typeof window !== "undefined" ? window.innerWidth < 768 : false);
+    useEffect19(() => {
+      if (!visible) return void 0;
+      const timer = setInterval(() => setTickNow(Date.now()), 1e3);
+      const onResize = () => setIsNarrow(window.innerWidth < 768);
+      window.addEventListener("resize", onResize);
+      return () => {
+        clearInterval(timer);
+        window.removeEventListener("resize", onResize);
+      };
+    }, [visible]);
+    const remainingSec = useMemo5(() => {
+      var _a2;
+      const direct = typeof getLiveTiming === "function" ? getLiveTiming() : null;
+      if (direct && Number.isFinite(direct.remainingSec)) return Math.max(0, direct.remainingSec);
+      return Math.max(0, Number((_a2 = liveSession == null ? void 0 : liveSession.currentTrack) == null ? void 0 : _a2.remaining_sec) || 0);
+    }, [getLiveTiming, liveSession, tickNow]);
+    if (!visible) return null;
+    const title = ((_a = liveSession == null ? void 0 : liveSession.currentTrack) == null ? void 0 : _a.title) || ((_b = liveSession == null ? void 0 : liveSession.currentTrack) == null ? void 0 : _b.t) || "Sesi\xF3n en espera";
+    return /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        "data-testid": "recommender-dock",
+        style: {
+          position: "fixed",
+          right: isNarrow ? "10px" : "16px",
+          bottom: isNarrow ? "124px" : "82px",
+          zIndex: 99998,
+          backgroundColor: "#0e0e18",
+          border: "1px solid rgba(16, 185, 129, 0.55)",
+          boxShadow: "0 12px 32px rgba(0,0,0,0.8), 0 0 18px rgba(16,185,129,0.22)",
+          borderRadius: "14px",
+          maxWidth: isNarrow ? "calc(100vw - 20px)" : "360px"
+        },
+        className: "px-3 py-2 flex items-center gap-2.5"
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "h-2.5 w-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" }),
+      /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 text-[10px] font-mono font-bold text-emerald-300 uppercase" }, /* @__PURE__ */ React.createElement("span", null, "Recomendador"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400" }, "\xB7"), /* @__PURE__ */ React.createElement("span", { className: "tabular-nums text-white" }, "-", formatTimeSec(remainingSec))), /* @__PURE__ */ React.createElement("div", { className: "text-xs font-bold text-white truncate", style: { maxWidth: "175px" } }, title)),
+      /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onRestore,
+          className: "px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/20 border border-emerald-500/50 text-emerald-200 font-mono text-[11px] font-bold cursor-pointer shrink-0 flex items-center gap-1",
+          style: { transition: "filter 150ms ease" },
+          title: "Levantar Recomendador en ventana siempre encima"
+        },
+        /* @__PURE__ */ React.createElement(Icons.ChevronUp, { size: 13 }),
+        /* @__PURE__ */ React.createElement("span", null, "Levantar")
+      ),
+      /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onClose,
+          className: "p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white cursor-pointer shrink-0",
+          title: "Cerrar Recomendador",
+          "aria-label": "Cerrar recomendador minimizado"
+        },
+        /* @__PURE__ */ React.createElement(Icons.Close, { size: 13 })
       )
     );
   };
@@ -33330,10 +33966,73 @@ Respuesta: ${qa.a}`).join("\n\n"),
       };
     }, [railExpanded]);
     const [copilotModalOpen, setCopilotModalOpen] = useState34(false);
-    const [recommenderOpen, setRecommenderOpen] = useState34(false);
+    const [recommenderMode, setRecommenderMode] = useState34("closed");
+    const [activePipWindow, setActivePipWindow] = useState34(null);
+    const pipWindowRef = useRef29(null);
     const [copilotLiveState, setCopilotLiveState] = useState34({ is_djing: false, source: "IDLE", current_track: null });
     const [autoDjLiveState, setAutoDjLiveState] = useState34({ isPlaying: false, phase: "IDLE", currentTrack: null });
     const autoDjTimingRef = useRef29(null);
+    const openRecommenderWindow = useCallback16(async ({ forceInApp = false } = {}) => {
+      var _a, _b, _c;
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        try {
+          pipWindowRef.current.focus();
+        } catch (_) {
+        }
+        setRecommenderMode("open");
+        return;
+      }
+      setRecommenderMode("open");
+      if (forceInApp || typeof window === "undefined" || !((_a = window.documentPictureInPicture) == null ? void 0 : _a.requestWindow)) {
+        return;
+      }
+      const saved = loadRecommenderPrefs();
+      const availW = ((_b = window.screen) == null ? void 0 : _b.availWidth) || 1280;
+      const availH = ((_c = window.screen) == null ? void 0 : _c.availHeight) || 860;
+      const reqW = Math.min(Math.max(360, saved.width || 560), Math.max(400, availW - 80));
+      const reqH = saved.isCollapsed ? 200 : Math.min(Math.max(220, saved.height || 660), Math.max(360, availH - 80));
+      let pipWin = null;
+      try {
+        pipWin = await window.documentPictureInPicture.requestWindow({
+          width: reqW,
+          height: reqH,
+          disallowReturnToOpener: true
+        });
+      } catch (_) {
+        try {
+          pipWin = await window.documentPictureInPicture.requestWindow({
+            width: reqW,
+            height: reqH
+          });
+        } catch (__) {
+          pipWin = null;
+        }
+      }
+      if (pipWin) {
+        pipWindowRef.current = pipWin;
+        setActivePipWindow(pipWin);
+      }
+    }, []);
+    const clearRecommenderPipWindow = useCallback16(() => {
+      pipWindowRef.current = null;
+      setActivePipWindow(null);
+    }, []);
+    const closeRecommenderWindow = useCallback16(() => {
+      if (pipWindowRef.current && !pipWindowRef.current.closed) {
+        try {
+          pipWindowRef.current.close();
+        } catch (_) {
+        }
+      }
+      pipWindowRef.current = null;
+      setActivePipWindow(null);
+      setRecommenderMode("closed");
+    }, []);
+    const minimizeRecommenderWindow = useCallback16(() => {
+      pipWindowRef.current = null;
+      setActivePipWindow(null);
+      setRecommenderMode("minimized");
+    }, []);
     const handleAutoDjLiveChange = useCallback16((next) => {
       setAutoDjLiveState((prev) => {
         var _a, _b, _c, _d;
@@ -34609,8 +35308,9 @@ ${res.path}`);
         clubMode,
         onToggleClubMode: toggleClubMode,
         onOpenCopilot: () => setCopilotModalOpen(true),
-        onOpenRecommender: () => setRecommenderOpen(true),
+        onOpenRecommender: () => openRecommenderWindow(),
         isDjing: liveDjSession.isDjing,
+        recommenderMode,
         onOpenMenu: () => setMobileDrawerOpen(true),
         helpItems: shellHelpItems,
         onOpenBitacora: () => setBitacoraModalOpen(true),
@@ -34645,8 +35345,9 @@ ${res.path}`);
           }
         },
         isDjing: liveDjSession.isDjing,
+        recommenderMode,
         onOpenRecommender: () => {
-          setRecommenderOpen(true);
+          openRecommenderWindow();
           setRailExpanded(false);
           try {
             localStorage.setItem("bw_rail_expanded", "0");
@@ -34955,8 +35656,9 @@ ${res.path}`);
         activeTab,
         onSelect: setActiveTab,
         onOpenCopilot: () => setCopilotModalOpen(true),
-        onOpenRecommender: () => setRecommenderOpen(true),
+        onOpenRecommender: () => openRecommenderWindow(),
         isDjing: liveDjSession.isDjing,
+        recommenderMode,
         helpItems: shellHelpItems,
         clubMode,
         onToggleClubMode: toggleClubMode,
@@ -34999,12 +35701,25 @@ ${res.path}`);
     ), /* @__PURE__ */ React.createElement(
       RecommenderModal,
       {
-        isOpen: recommenderOpen,
-        onClose: () => setRecommenderOpen(false),
+        isOpen: recommenderMode === "open",
+        onClose: closeRecommenderWindow,
+        onMinimize: minimizeRecommenderWindow,
+        activePipWindow,
+        onClearPipWindow: clearRecommenderPipWindow,
+        onRequestPipWindow: () => openRecommenderWindow(),
         liveSession: liveDjSession,
         getLiveTiming: getLiveRecommenderTiming,
         candidateTracks: recommenderCandidates,
         onPlayTrack: handlePlayTrack
+      }
+    ), /* @__PURE__ */ React.createElement(
+      RecommenderDock,
+      {
+        visible: recommenderMode === "minimized",
+        liveSession: liveDjSession,
+        getLiveTiming: getLiveRecommenderTiming,
+        onRestore: () => openRecommenderWindow(),
+        onClose: closeRecommenderWindow
       }
     ), /* @__PURE__ */ React.createElement(
       DJShortcutsModal,
