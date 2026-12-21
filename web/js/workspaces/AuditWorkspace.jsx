@@ -4018,32 +4018,6 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 )}
 
                 {/* BARRA DE BÚSQUEDA INTELIGENTE & FILTROS TÁCTICOS EN PÍLDORAS (NIVEL 3) */}
-                {/* 🚨 ANTI-MUDDY LIVE GUARDIAN BANNER: Alerta si hay choque de bajos con la pista en reproducción */}
-                {nowPlayingTrack && (
-                    (() => {
-                        const isNowBass = (nowPlayingTrack.low_ratio || 33) >= 44 || nowPlayingTrack.acoustic_role === 'Bass Driver';
-                        const isSelBass = currentTrack && String(currentTrack.id) !== String(nowPlayingTrack.id) && ((currentTrack.low_ratio || 33) >= 44 || currentTrack.acoustic_role === 'Bass Driver');
-                        if (isNowBass && isSelBass) {
-                            return (
-                                <div className="px-4 py-2 bg-gradient-to-r from-red-950 via-red-900/60 to-red-950 border-b border-red-600/70 flex items-center justify-between text-xs font-mono shadow-lg animate-pulse shrink-0">
-                                    <div className="flex items-center gap-2.5">
-                                        <Icons.Alert size={14} className="inline-block align-[-2px]" />
-                                        <span className="font-black text-red-200 uppercase tracking-wide">
-                                            Anti-Muddy Live Guardian: ¡Conflicto de Sub-Graves Detectado!
-                                        </span>
-                                        <span className="hidden md:inline text-red-300/90 font-normal">
-                                            Ambos temas ({nowPlayingTrack.t || nowPlayingTrack.title} & {currentTrack.t || currentTrack.title}) dominan el subgrave ({'>'}44%). Corta EQ Low -6dB en canal entrante para evitar empaste en la sala.
-                                        </span>
-                                    </div>
-                                    <span className="px-2 py-0.5 rounded bg-red-600 text-white font-black text-[10px] shrink-0">
-                                        BASS CLASH
-                                    </span>
-                                </div>
-                            );
-                        }
-                        return null;
-                    })()
-                )}
 
                 <div className="px-3.5 py-2 bg-[#0a0a10] border-b border-djzinc-800 flex items-center justify-between shrink-0 gap-3">
                     <div className="flex items-center gap-2 flex-1 min-w-0">

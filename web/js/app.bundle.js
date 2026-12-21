@@ -15434,14 +15434,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       },
       /* @__PURE__ */ React.createElement("span", null, t("hud_collapse") || "\u25B2 Plegar HUD"),
       /* @__PURE__ */ React.createElement("kbd", { className: "text-[8px] bg-black px-1 rounded border border-djzinc-700" }, "M")
-    )), nowPlayingTrack && (() => {
-      const isNowBass = (nowPlayingTrack.low_ratio || 33) >= 44 || nowPlayingTrack.acoustic_role === "Bass Driver";
-      const isSelBass = currentTrack && String(currentTrack.id) !== String(nowPlayingTrack.id) && ((currentTrack.low_ratio || 33) >= 44 || currentTrack.acoustic_role === "Bass Driver");
-      if (isNowBass && isSelBass) {
-        return /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-gradient-to-r from-red-950 via-red-900/60 to-red-950 border-b border-red-600/70 flex items-center justify-between text-xs font-mono shadow-lg animate-pulse shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement(Icons.Alert, { size: 14, className: "inline-block align-[-2px]" }), /* @__PURE__ */ React.createElement("span", { className: "font-black text-red-200 uppercase tracking-wide" }, "Anti-Muddy Live Guardian: \xA1Conflicto de Sub-Graves Detectado!"), /* @__PURE__ */ React.createElement("span", { className: "hidden md:inline text-red-300/90 font-normal" }, "Ambos temas (", nowPlayingTrack.t || nowPlayingTrack.title, " & ", currentTrack.t || currentTrack.title, ") dominan el subgrave (", ">", "44%). Corta EQ Low -6dB en canal entrante para evitar empaste en la sala.")), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded bg-red-600 text-white font-black text-[10px] shrink-0" }, "BASS CLASH"));
-      }
-      return null;
-    })(), /* @__PURE__ */ React.createElement("div", { className: "px-3.5 py-2 bg-[#0a0a10] border-b border-djzinc-800 flex items-center justify-between shrink-0 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "relative flex items-center flex-1 max-w-md" }, /* @__PURE__ */ React.createElement(Icons.Search, { size: 14, className: "inline-block align-[-2px] absolute left-3 text-gray-500  pointer-events-none" }), /* @__PURE__ */ React.createElement(
+    )), /* @__PURE__ */ React.createElement("div", { className: "px-3.5 py-2 bg-[#0a0a10] border-b border-djzinc-800 flex items-center justify-between shrink-0 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-1 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "relative flex items-center flex-1 max-w-md" }, /* @__PURE__ */ React.createElement(Icons.Search, { size: 14, className: "inline-block align-[-2px] absolute left-3 text-gray-500  pointer-events-none" }), /* @__PURE__ */ React.createElement(
       "input",
       {
         type: "text",
