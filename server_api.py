@@ -817,6 +817,21 @@ class GenreLabelPayload(BaseModel):
     subgenre: str
 
 
+class BatchGenreLabelPayload(BaseModel):
+    filepaths: List[str]
+    genre: str
+    subgenre: str
+    write_tags: bool = False
+
+
+@app.get("/api/genre/tree")
+async def obtener_arbol_taxonomia():
+    """Devuelve el árbol unificado Género -> Subgéneros con Tech House dentro de Techno."""
+    from services.genre_classifier_service import GenreClassifierDSP
+
+    return {"status": "ok", "tree": GenreClassifierDSP.obtener_arbol_taxonomia()}
+
+
 @app.get("/api/genre/taxonomy")
 async def sugerir_taxonomia(q: str = "", limite: int = 10):
     from services.genre_classifier_service import GenreClassifierDSP
@@ -824,10 +839,20 @@ async def sugerir_taxonomia(q: str = "", limite: int = 10):
     return {"suggestions": GenreClassifierDSP.sugerir_taxonomia(q, limite=max(1, min(limite, 50)))}
 
 
+def _resolve_audit_db():
+    from services.audit_service import AuditCacheDB
+
+    db = AuditCacheDB()
+    mw = get_main_web()
+    mw_db = getattr(getattr(mw, "audit_svc", None), "db_cache", None)
+    if mw_db is not None and os.path.abspath(getattr(mw_db, "db_path", "")) == os.path.abspath(getattr(db, "db_path", "")):
+        return mw_db
+    return db
+
+
 @app.post("/api/genre/label")
 async def set_genre_label(payload: GenreLabelPayload):
     """Guarda género y subgénero editados por el usuario, solo si pertenecen a la taxonomía mapeada."""
-    from services.audit_service import AuditCacheDB
     from services.genre_classifier_service import GenreClassifierDSP
 
     genre, subgenre = GenreClassifierDSP.canonicalizar_para_export(payload.genre, payload.subgenre)
@@ -838,12 +863,78 @@ async def set_genre_label(payload: GenreLabelPayload):
     signature = await loop.run_in_executor(
         None, lambda: GenreClassifierDSP.classify_track(payload.filepath).get("signature") or None
     )
-    db = AuditCacheDB()
+    db = _resolve_audit_db()
     await loop.run_in_executor(
         None,
         lambda: db.set_genre_label(payload.filepath, genre, subgenre, source="user", signature=signature),
     )
+    await loop.run_in_executor(
+        None,
+        lambda: db.update_metadata_genre_batch([payload.filepath], genre, subgenre),
+    )
     return {"status": "ok", "filepath": payload.filepath, "genre": genre, "subgenre": subgenre}
+
+
+@app.post("/api/genre/label/batch")
+async def set_genre_label_batch(payload: BatchGenreLabelPayload):
+    """Aplica el mismo género y subgénero a múltiples pistas seleccionadas de una colección."""
+    from services.audit_service import AuditCacheDB
+    from services.genre_classifier_service import GenreClassifierDSP
+    from infrastructure.audio_processor import AudioProcessorService
+
+    canon_g, canon_sub = GenreClassifierDSP.canonicalizar_para_export(payload.genre, payload.subgenre)
+    if canon_g == "Desconocido":
+        raise HTTPException(status_code=422, detail="Género o subgénero fuera de la taxonomía mapeada.")
+
+    # Conservar presentación legible si el cliente envió Title Case válido (ej. Techno / Tech House)
+    req_g = str(payload.genre or "").strip()
+    display_genre = req_g if req_g.lower() == canon_g.lower() and req_g != canon_g.upper() else (
+        canon_g.title() if canon_g in ("TECHNO", "HOUSE", "TRANCE") else canon_g
+    )
+    if canon_g == "DRUM & BASS":
+        display_genre = "Drum & Bass"
+    elif canon_g == "HARD DANCE":
+        display_genre = "Hard Dance"
+    elif canon_g == "BASS MUSIC":
+        display_genre = "Bass Music"
+    elif canon_g == "BREAKBEAT":
+        display_genre = "Breakbeat"
+    elif canon_g == "DOWNTEMPO & SYNTH":
+        display_genre = "Downtempo & Synth"
+    elif canon_g == "DISCO & DANCE":
+        display_genre = "Disco & Dance"
+
+    clean_paths = [str(p).strip() for p in (payload.filepaths or []) if isinstance(p, str) and p.strip()]
+    if not clean_paths:
+        raise HTTPException(status_code=400, detail="Debes indicar al menos una pista.")
+
+    loop = asyncio.get_running_loop()
+
+    def _apply_batch():
+        db = _resolve_audit_db()
+        written_files = 0
+        for fp in clean_paths:
+            sig = None
+            if len(clean_paths) <= 15 and os.path.exists(fp):
+                try:
+                    sig = GenreClassifierDSP.classify_track(fp).get("signature") or None
+                except Exception:
+                    sig = None
+            if payload.write_tags and os.path.exists(fp):
+                if AudioProcessorService.escribir_genero_en_archivo(fp, display_genre, canon_sub):
+                    written_files += 1
+            db.set_genre_label(fp, display_genre, canon_sub, source="user", signature=sig)
+        db.update_metadata_genre_batch(clean_paths, display_genre, canon_sub)
+        return written_files
+
+    written_files = await loop.run_in_executor(None, _apply_batch)
+    return {
+        "status": "ok",
+        "updated": len(clean_paths),
+        "written_files": written_files,
+        "genre": display_genre,
+        "subgenre": canon_sub,
+    }
 
 
 @app.post("/api/audit/pause")
@@ -1238,6 +1329,9 @@ async def api_biblioteca_guardar(request: Request):
         file_path = os.path.join(data_dir, "saved_library.json")
         with open(file_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
+        _LIB_LOAD_CACHE["mtime"] = None
+        _LIB_LOAD_CACHE["bytes"] = None
+        _LIB_LOAD_CACHE["gzip_bytes"] = None
         return {"status": "success", "count": len(libraries)}
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})

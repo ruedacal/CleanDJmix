@@ -1581,7 +1581,7 @@ export const AuditWorkspace = ({
         const targetPath = currentTrack.path || currentTrack.f;
         if (!targetPath) return;
 
-        const gen = currentTrack.genre || 'Tech House';
+        const gen = currentTrack.genre || 'Techno';
         const subg = currentTrack.subgenre || (TAXONOMY_TREE[gen] ? TAXONOMY_TREE[gen][0] : 'General');
 
         setBatchProgress(40);
@@ -3470,7 +3470,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             }
             if (filterHeaderSubgenre) {
                 const sgTerm = filterHeaderSubgenre.toLowerCase();
-                const trkSubgenre = (t?.subgenre || (TAXONOMY_TREE[t?.genre || 'Tech House'] ? TAXONOMY_TREE[t?.genre || 'Tech House'][0] : 'Tech House')).toLowerCase();
+                const trkSubgenre = (t?.subgenre || (TAXONOMY_TREE[t?.genre || 'Techno'] ? TAXONOMY_TREE[t?.genre || 'Techno'][0] : 'Tech House')).toLowerCase();
                 if (!trkSubgenre.includes(sgTerm)) return false;
             }
             if (filterHeaderAcousticRole !== 'ALL') {
@@ -3494,11 +3494,11 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 valA = a.a || a.artist || '';
                 valB = b.a || b.artist || '';
             } else if (auditSortField === 'genre') {
-                valA = a.genre || 'House';
-                valB = b.genre || 'House';
+                valA = a.genre || 'Desconocido';
+                valB = b.genre || 'Desconocido';
             } else if (auditSortField === 'subgenre') {
-                valA = a.subgenre || (TAXONOMY_TREE[a.genre || 'Tech House'] ? TAXONOMY_TREE[a.genre || 'Tech House'][0] : 'Tech House');
-                valB = b.subgenre || (TAXONOMY_TREE[b.genre || 'Tech House'] ? TAXONOMY_TREE[b.genre || 'Tech House'][0] : 'Tech House');
+                valA = a.subgenre || (TAXONOMY_TREE[a.genre || 'Techno'] ? TAXONOMY_TREE[a.genre || 'Techno'][0] : 'Tech House');
+                valB = b.subgenre || (TAXONOMY_TREE[b.genre || 'Techno'] ? TAXONOMY_TREE[b.genre || 'Techno'][0] : 'Tech House');
             } else if (auditSortField === 'bpm') {
                 valA = parseFloat(a.b || a.bpm) || 0;
                 valB = parseFloat(b.b || b.bpm) || 0;
@@ -4830,8 +4830,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {/* GÉNERO */}
                                         {visibleColumns.genre && (
                                             <td className="py-2 px-2 text-center">
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[95px] inline-block shadow-sm" title={row.genre || 'House'}>
-                                                    {row.genre || 'House'}
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[95px] inline-block shadow-sm" title={row.genre || 'Desconocido'}>
+                                                    {row.genre || 'Desconocido'}
                                                 </span>
                                             </td>
                                         )}
@@ -4839,8 +4839,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         {/* SUBGÉNERO */}
                                         {visibleColumns.subgenre && (
                                             <td className="py-2 px-2 text-center">
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-djzinc-850 text-gray-300 border border-djzinc-750 truncate max-w-[110px] inline-block" title={(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Tech House') : row.subgenre}>
-                                                    {(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Tech House') : row.subgenre}
+                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-djzinc-850 text-gray-300 border border-djzinc-750 truncate max-w-[110px] inline-block" title={(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Desconocido') : row.subgenre}>
+                                                    {(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Desconocido') : row.subgenre}
                                                 </span>
                                             </td>
                                         )}
@@ -5932,7 +5932,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             <div>
                                 <span className="text-[10px] text-gray-400 block mb-1">Género Raíz</span>
                                 <select 
-                                    value={currentTrack.genre || 'Tech House'} 
+                                    value={currentTrack.genre || 'Techno'} 
                                     onChange={(e) => {
                                         const newG = e.target.value;
                                         updateCurrentTrackField('genre', newG);
@@ -5949,19 +5949,19 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             <div>
                                 <span className="text-[10px] text-gray-400 block mb-1">Subgénero / Crate</span>
                                 <select 
-                                    value={currentTrack.subgenre || (TAXONOMY_TREE[currentTrack.genre || 'Tech House'] ? TAXONOMY_TREE[currentTrack.genre || 'Tech House'][0] : 'Tech House')} 
+                                    value={currentTrack.subgenre || (TAXONOMY_TREE[currentTrack.genre || 'Techno'] ? TAXONOMY_TREE[currentTrack.genre || 'Techno'][0] : 'Tech House')} 
                                     onChange={(e) => updateCurrentTrackField('subgenre', e.target.value)} 
                                     className="w-full bg-djzinc-900 border border-djzinc-700 rounded px-2 py-1 text-xs font-semibold text-djcyan-400 outline-none cursor-pointer"
                                 >
-                                    {(TAXONOMY_TREE[currentTrack.genre || 'Tech House'] || [currentTrack.subgenre || 'Tech House']).map(sg => (
+                                    {(TAXONOMY_TREE[currentTrack.genre || 'Techno'] || [currentTrack.subgenre || 'Tech House']).map(sg => (
                                         <option key={sg} value={sg}>{sg}</option>
                                     ))}
                                 </select>
                             </div>
                         </div>
                         <div className="flex items-center justify-between pt-1 border-t border-djzinc-850 text-[10px]">
-                            <span className="text-gray-400 font-mono truncate max-w-[210px]" title={`/${currentTrack.genre || 'Tech House'}/${currentTrack.subgenre || ''}/`}>
-                                <Icons.Folder size={14} className="inline-block align-[-2px]" /> /{currentTrack.genre || 'Tech House'}/{currentTrack.subgenre || 'General'}/
+                            <span className="text-gray-400 font-mono truncate max-w-[210px]" title={`/${currentTrack.genre || 'Techno'}/${currentTrack.subgenre || ''}/`}>
+                                <Icons.Folder size={14} className="inline-block align-[-2px]" /> /{currentTrack.genre || 'Techno'}/{currentTrack.subgenre || 'General'}/
                             </span>
                             <button
                                 type="button"

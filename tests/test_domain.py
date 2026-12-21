@@ -18,13 +18,13 @@ def test_limpiar_texto_vacio():
     assert TrackDomain.limpiar_texto(None) == ""
 
 def test_cerebro_ishkur_tech_house():
-    """Verifica que Tech House se clasifica en su categoría independiente."""
+    """Verifica que Tech House se clasifica dentro de la familia Techno."""
     genero, subgenero = TrackDomain.cerebro_ishkur(126, 2026, ["tech house"], 500, 0.05, 2000)
-    assert genero == "Tech House"
+    assert genero == "Techno"
     assert subgenero == "Tech House"
 
-def test_cerebro_ishkur_remember():
-    """Verifica la clasificación correcta para la categoría Remember & Classics."""
+def test_cerebro_ishkur_house():
+    """Verifica la clasificación correcta para House canónico."""
     genero, subgenero = TrackDomain.cerebro_ishkur(128, 1995, ["house"], 500, 0.05, 2000)
-    assert genero == "Remember & Classics"
-    assert subgenero == "Classic House"
+    assert genero == "House"
+    assert subgenero == "Classic House / Garage"

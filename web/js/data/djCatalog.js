@@ -29,18 +29,37 @@ export const CAMELOT_WHEEL_DATA = {
 };
 
 export const TAXONOMY_TREE = {
+    "Techno": [
+        "Tech House",
+        "Tech House (126-129 BPM)",
+        "Groove Tech House",
+        "Minimal Tech House",
+        "Latin Tech House",
+        "Hard Techno",
+        "Industrial Techno",
+        "Minimal Techno",
+        "Detroit / Peak-Time",
+        "Peak Time / Driving",
+        "Raw / Hypnotic Techno",
+        "Melodic Techno",
+        "Acid Techno",
+        "Deep / Minimal Techno",
+        "Schranz / Hard Groove"
+    ],
+    "House": [
+        "Afro House",
+        "Deep House",
+        "Progressive House",
+        "Electro House",
+        "Classic House / Garage",
+        "Melodic / Progressive House",
+        "Bass House"
+    ],
     "Peak-Time Techno": [
         "Peak Time / Driving (130-135 BPM)",
         "Raw / Driving Techno",
         "Acid Peak-Time",
         "Festival Techno"
-    ],
-    "Tech House": [
-        "Tech House (126-129 BPM)",
-        "Groove Tech House",
-        "Minimal Tech House",
-        "Latin Tech House",
-        "Mainstage Tech"
     ],
     "Hard Techno": [
         "Hard Techno / Schranz (150-160 BPM)",
@@ -48,48 +67,83 @@ export const TAXONOMY_TREE = {
         "Neo-Rave / Hard Dance",
         "Acid Hard Techno"
     ],
-    "Techno": [
-        "Peak Time / Driving (130-135 BPM)",
-        "Raw / Deep / Hypnotic",
-        "Melodic Techno",
-        "Acid Techno",
-        "Dark / Industrial Techno"
-    ],
-    "House": [
-        "Tech House (126-129 BPM)",
-        "Afro House",
-        "Deep House",
-        "Minimal / Deep Tech",
-        "Melodic / Progressive House",
-        "Bass House"
-    ],
     "Trance": [
-        "Psy-Trance (138-145 BPM)",
+        "Psy-Trance",
         "Uplifting Trance",
-        "Tech Trance",
-        "Progressive Trance"
+        "Progressive Trance",
+        "Vocal Trance",
+        "Hard Trance",
+        "Tech Trance"
     ],
     "Drum & Bass": [
-        "Dancefloor DnB (174 BPM)",
-        "Neurofunk",
         "Liquid Drum & Bass",
-        "Jump Up"
+        "Neurofunk",
+        "Jump Up",
+        "Jungle",
+        "Breakcore",
+        "Dancefloor DnB (174 BPM)"
+    ],
+    "Hard Dance": [
+        "Hardstyle",
+        "Rawstyle",
+        "Hardcore / Gabber",
+        "Frenchcore",
+        "Makina"
+    ],
+    "Bass Music": [
+        "Dubstep / Brostep",
+        "Melodic Dubstep",
+        "Riddim",
+        "Trap (EDM)",
+        "Future Bass"
+    ],
+    "Breakbeat": [
+        "Big Beat",
+        "Nu Skool Breaks",
+        "Electro Breaks",
+        "Breakbeat Hardcore",
+        "Florida Breaks"
     ],
     "Electro & Breaks": [
         "Breakbeat",
         "UK Garage / 2-Step",
         "Electro House"
     ],
+    "Downtempo & Synth": [
+        "Synthwave",
+        "Trip Hop",
+        "IDM",
+        "Chillout / Ambient",
+        "Vaporwave"
+    ],
     "Downtempo & Organic": [
         "Organic House / Downtempo",
         "Electronica / Melodic Ambient",
         "Chillout / Lounge"
     ],
+    "Disco & Dance": [
+        "Nu-Disco",
+        "Italo Disco",
+        "Eurodance",
+        "French House",
+        "Hi-NRG"
+    ],
     "Latin & Urban": [
         "Latin House",
         "Guaracha / Tribal",
         "Reggaetón & RKT"
-    ]
+    ],
+    "Pop": ["Pop"],
+    "Rock": ["Rock"],
+    "Flamenco": ["Flamenco"],
+    "Reggaeton / Urbano": ["Reggaeton / Urbano"],
+    "Hip Hop / Rap": ["Hip Hop / Rap"],
+    "R&B / Soul / Funk": ["R&B / Soul / Funk"],
+    "Latin & Tropical": ["Latin & Tropical"],
+    "Jazz & Blues": ["Jazz & Blues"],
+    "Metal": ["Metal"],
+    "Clásica & BSO": ["Clásica & BSO"],
+    "Reggae & Dub": ["Reggae & Dub"]
 };
 
 export const DJ_GENRES_LIST = Object.keys(TAXONOMY_TREE);
@@ -140,7 +194,7 @@ export const DJ_CURATED_CATALOG = [
         id: "cat_1",
         title: "Losing It (Extended Mix)",
         artist: "Fisher",
-        genre: "House",
+        genre: "Techno",
         subgenre: "Tech House",
         bpm: 126,
         key: "8A",
@@ -473,7 +527,7 @@ export function parseAIDJQuery(query) {
 
     // 6. Género y Subgénero
     if (q.includes("tech house")) {
-        result.genre = "House";
+        result.genre = "Techno";
         result.subgenre = "Tech House";
         result.tokens.push({ type: 'genre', label: 'Tech House', rawMatch: 'tech house' });
     } else if (q.includes("afro house") || q.includes("afro")) {

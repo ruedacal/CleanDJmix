@@ -35,22 +35,29 @@ def test_exportar_serato_crates_exito(tmp_path):
         },
         {
             "path": "/Music/track3.mp3",
-            "genre": "House",
+            "genre": "Techno",
             "subgenre": "Tech House",
             "title": "Track 3"
+        },
+        {
+            "path": "/Music/track4.mp3",
+            "genre": "House",
+            "subgenre": "Deep House",
+            "title": "Track 4"
         }
     ]
 
     res = svc.exportar_serato_crates(tracks, destino_serato_dir=crate_dir)
     assert res["status"] == "ok"
-    assert res["total_pistas"] == 3
-    assert res["total_crates"] >= 4  # Master + 2 Generos + 3 Subgeneros
+    assert res["total_pistas"] == 4
+    assert res["total_crates"] >= 5  # Master + 2 Generos + 4 Subgeneros
 
     assert os.path.exists(os.path.join(crate_dir, "CleanDJmix_Master.crate"))
     assert os.path.exists(os.path.join(crate_dir, "Techno.crate"))
     assert os.path.exists(os.path.join(crate_dir, "House.crate"))
     assert os.path.exists(os.path.join(crate_dir, "Techno%%Peak Time - Driving.crate"))
-    assert os.path.exists(os.path.join(crate_dir, "House%%Tech House.crate"))
+    assert os.path.exists(os.path.join(crate_dir, "Techno%%Tech House.crate"))
+    assert os.path.exists(os.path.join(crate_dir, "House%%Deep House.crate"))
 
 def test_exportar_serato_crates_vacio():
     svc = ExportService()
@@ -86,7 +93,7 @@ def test_exportar_rekordbox_xml_exito(tmp_path):
             "bpm": "122.00",
             "key": "8A",
             "genre": "House",
-            "subgenre": "Tech House",
+            "subgenre": "Deep House",
             "duration": "03:45",
             "comment": "Vocal limpia",
             "cues": []

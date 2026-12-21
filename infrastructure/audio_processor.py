@@ -146,29 +146,75 @@ class AudioProcessorService:
         return 70, 75
 
     @staticmethod
-    def normalizar_genero_canonico(raw_genre: str = "", bpm: float = 126.0, filepath: str = "", title: str = "", artist: str = "", intensity: float = None) -> str:
-        """Normaliza cualquier tag, metadato o consulta a un ÚNICO género canónico de la taxonomía universal.
-        Preserva géneros macro no electrónicos (Pop, Rock, Flamenco, etc.) y clasifica la electrónica
-        en sus familias canónicas.
-        REGLA DE ORO: Si no se reconoce con certeza, devuelve estrictamente 'Desconocido'."""
+    def normalizar_genero_y_subgenero_canonico(
+        raw_genre: str = "",
+        raw_subgenre: str = "",
+        bpm: float = 126.0,
+        filepath: str = "",
+        title: str = "",
+        artist: str = "",
+        intensity: float = None,
+        allow_online: bool = True,
+    ) -> tuple:
+        """
+        Resuelve y normaliza (Género, Subgénero) bajo MusicTaxonomy canónica:
+        1. Consulta primero reglas locales deterministas (artistas icónicos + tags/estilos) sin latencia de red.
+        2. Si sigue 'Desconocido' y allow_online=True, consulta DiscogsService como fallback.
+        """
         from domain.music_taxonomy import MusicTaxonomy
-        try:
-            from services.discogs_service import DiscogsService
-            g, sub = DiscogsService.resolver_genero_disco(
-                artist=artist,
-                title=title,
-                raw_genre=raw_genre,
-                bpm=bpm
-            )
-            return g
-        except Exception:
-            g, sub = MusicTaxonomy.normalizar_genero_y_subgenero(
-                raw_genre=raw_genre,
-                artist=artist,
-                title=title,
-                bpm=bpm
-            )
-            return g
+
+        g_in = str(raw_genre or "").strip()
+        s_in = str(raw_subgenre or "").strip()
+        if " / " in g_in:
+            parts = [p.strip() for p in g_in.split(" / ") if p.strip()]
+            if parts:
+                g_in = parts[0]
+                if len(parts) > 1 and (not s_in or s_in.lower() in ("desconocido", "general", "unknown")):
+                    s_in = parts[1]
+
+        styles_extra = [s_in] if s_in else None
+        g, sub = MusicTaxonomy.normalizar_genero_y_subgenero(
+            raw_genre=g_in or None,
+            raw_subgenre=s_in or None,
+            raw_styles=styles_extra,
+            artist=artist,
+            title=title,
+            bpm=bpm,
+        )
+        if g != "Desconocido" and (sub != "Desconocido" or g in MusicTaxonomy.NON_ELECTRONIC_GENRES):
+            return g, sub
+
+        if allow_online:
+            try:
+                from services.discogs_service import DiscogsService
+                dg, dsub = DiscogsService.resolver_genero_disco(
+                    artist=artist,
+                    title=title,
+                    raw_genre=g_in or None,
+                    raw_subgenre=s_in or None,
+                    bpm=bpm,
+                )
+                if dg != "Desconocido":
+                    if dsub == "Desconocido" and sub != "Desconocido":
+                        dsub = sub
+                    return dg, dsub
+            except Exception:
+                pass
+        return g, sub
+
+    @staticmethod
+    def normalizar_genero_canonico(raw_genre: str = "", bpm: float = 126.0, filepath: str = "", title: str = "", artist: str = "", intensity: float = None) -> str:
+        """Normaliza cualquier tag, metadato o consulta a un ÚNICO género canónico de la taxonomía universal."""
+        g, _ = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+            raw_genre=raw_genre,
+            bpm=bpm,
+            filepath=filepath,
+            title=title,
+            artist=artist,
+            intensity=intensity,
+            allow_online=True,
+        )
+        return g
 
     @staticmethod
     def _cargar_audio_head_resiliente(ruta: str, max_sec: float = 12.0) -> tuple:
@@ -2788,4 +2834,65 @@ class AudioProcessorService:
         except Exception as e:
             print(f"[META WARN] Fallo escribiendo tags en {os.path.basename(ruta)}: {e}")
             return False
+        return False
+
+    @staticmethod
+    def escribir_genero_en_archivo(ruta: str, genre: str, subgenre: str = "") -> bool:
+        """Escribe de forma no destructiva solo los tags de Género y Subgénero sin alterar BeatGrids ni Hot Cues."""
+        if not ruta or not os.path.exists(ruta):
+            return False
+        g_clean = str(genre or "").strip()
+        s_clean = str(subgenre or "").strip()
+        if not g_clean:
+            return False
+        genre_full = f"{g_clean} / {s_clean}" if s_clean and s_clean != "Desconocido" and s_clean.lower() != g_clean.lower() else g_clean
+        real_fmt = AudioProcessorService.detectar_formato_audio(ruta)
+        ext = os.path.splitext(ruta)[1].lower()
+        fmt = (real_fmt or ext.replace(".", "")).lower()
+
+        try:
+            if fmt == "flac":
+                audio = FLAC(ruta)
+                audio["GENRE"] = [genre_full]
+                if s_clean and s_clean != "Desconocido":
+                    audio["SUBGENRE"] = [s_clean]
+                audio.save()
+                return True
+            if fmt == "mp3":
+                try:
+                    id3 = ID3(ruta)
+                except Exception:
+                    id3 = ID3()
+                id3.delall("TCON")
+                id3.add(TCON(encoding=1, text=[genre_full]))
+                if s_clean and s_clean != "Desconocido":
+                    for fr in [f for f in id3.getall("TXXX") if getattr(f, "desc", "") == "SUBGENRE"]:
+                        pass
+                    id3.setall("TXXX:SUBGENRE", [TXXX(encoding=1, desc="SUBGENRE", text=[s_clean])])
+                id3.save(ruta)
+                return True
+            if fmt in ("aiff", "aif"):
+                audio = AIFF(ruta)
+                if audio.tags is None:
+                    audio.add_tags()
+                audio.tags.delall("TCON")
+                audio.tags.add(TCON(encoding=1, text=[genre_full]))
+                if s_clean and s_clean != "Desconocido":
+                    audio.tags.setall("TXXX:SUBGENRE", [TXXX(encoding=1, desc="SUBGENRE", text=[s_clean])])
+                audio.save()
+                return True
+            if fmt in ("m4a", "aac", "mp4"):
+                audio = MP4(ruta)
+                audio["\xa9gen"] = [genre_full]
+                if s_clean and s_clean != "Desconocido":
+                    audio["----:com.apple.iTunes:SUBGENRE"] = [s_clean.encode("utf-8")]
+                audio.save()
+                return True
+            m = MutagenFile(ruta, easy=True)
+            if m is not None:
+                m["genre"] = genre_full
+                m.save()
+                return True
+        except Exception as e:
+            print(f"[GENRE WRITE WARN] No se pudo escribir género en {os.path.basename(ruta)}: {e}")
         return False

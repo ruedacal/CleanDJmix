@@ -102,16 +102,33 @@ class MusicTaxonomy:
         "tech house": ("Techno", "Tech House"),
         "tech-house": ("Techno", "Tech House"),
         "techhouse": ("Techno", "Tech House"),
+        "tech house (126-129 bpm)": ("Techno", "Tech House"),
+        "groove tech house": ("Techno", "Tech House"),
+        "minimal tech house": ("Techno", "Tech House"),
+        "latin tech house": ("Techno", "Tech House"),
+        "mainstage tech": ("Techno", "Tech House"),
         "hard techno": ("Techno", "Hard Techno"),
+        "hard techno / schranz": ("Techno", "Hard Techno"),
+        "hard techno / industrial": ("Techno", "Hard Techno"),
+        "industrial hard techno": ("Techno", "Hard Techno"),
+        "acid hard techno": ("Techno", "Hard Techno"),
         "hardtechno": ("Techno", "Hard Techno"),
+        "schranz / hard groove": ("Techno", "Hard Techno"),
         "schranz": ("Techno", "Hard Techno"),
         "industrial techno": ("Techno", "Industrial Techno"),
+        "dark / industrial techno": ("Techno", "Industrial Techno"),
         "dark techno": ("Techno", "Industrial Techno"),
         "minimal techno": ("Techno", "Minimal Techno"),
+        "deep / minimal techno": ("Techno", "Minimal Techno"),
+        "minimal / deep tech": ("Techno", "Minimal Techno"),
         "detroit techno": ("Techno", "Detroit / Peak-Time"),
+        "detroit / peak-time": ("Techno", "Detroit / Peak-Time"),
+        "peak time / driving": ("Techno", "Detroit / Peak-Time"),
         "peak time techno": ("Techno", "Detroit / Peak-Time"),
         "peak-time techno": ("Techno", "Detroit / Peak-Time"),
         "melodic techno": ("Techno", "Detroit / Peak-Time"),
+        "raw / hypnotic techno": ("Techno", "Detroit / Peak-Time"),
+        "raw / deep / hypnotic": ("Techno", "Detroit / Peak-Time"),
         "raw techno": ("Techno", "Detroit / Peak-Time"),
         "acid techno": ("Techno", "Industrial Techno"),
         "techno": ("Techno", "Detroit / Peak-Time"),
@@ -123,10 +140,13 @@ class MusicTaxonomy:
         "afro-house": ("House", "Afro House"),
         "amapiano": ("House", "Afro House"),
         "progressive house": ("House", "Progressive House"),
+        "melodic / progressive house": ("House", "Progressive House"),
         "prog house": ("House", "Progressive House"),
         "electro house": ("House", "Electro House"),
         "classic house": ("House", "Classic House / Garage"),
         "garage house": ("House", "Classic House / Garage"),
+        "jackin / funky house": ("House", "Classic House / Garage"),
+        "bass house": ("House", "Electro House"),
         "uk garage": ("House", "Classic House / Garage"),
         "garage": ("House", "Classic House / Garage"),
         "house": ("House", "Classic House / Garage"),
@@ -369,6 +389,14 @@ class MusicTaxonomy:
         "pastis & buenri": ("Hard Dance", "Makina")
     }
 
+    @staticmethod
+    def _contiene_token(texto: str, patron: str) -> bool:
+        if not texto or not patron:
+            return False
+        if texto == patron:
+            return True
+        return bool(re.search(rf"(?<![a-z0-9áéíóúüñ]){re.escape(patron)}(?![a-z0-9áéíóúüñ])", texto))
+
     @classmethod
     def normalizar_genero_y_subgenero(
         cls,
@@ -382,8 +410,8 @@ class MusicTaxonomy:
         """
         Resuelve y normaliza el Género y Subgénero bajo la taxonomía canónica.
         Prioridad determinista:
-        1. Artistas icónicos globales indubitables (Michael Jackson -> Pop, Paco de Lucía -> Flamenco, etc.).
-        2. Estilos específicos extraídos de Discogs / Tags (e.g. 'Tech House', 'Hard Techno', 'Flamenco').
+        1. Artistas icónicos globales indubitables (Michael Jackson -> Pop, Fisher -> Techno / Tech House, etc.).
+        2. Estilos específicos extraídos de Discogs / Tags (con límites de palabra, ordenados del más específico al más general).
         3. Géneros de contenedor (ID3 / FLAC / MP4) si son específicos.
         4. Cero fallbacks ciegos: Si no hay certeza comprobada -> ("Desconocido", "Desconocido").
         """
@@ -392,20 +420,32 @@ class MusicTaxonomy:
         raw_gen_clean = str(raw_genre or "").strip().lower()
         raw_sub_clean = str(raw_subgenre or "").strip().lower()
 
+        if " / " in raw_gen_clean:
+            parts = [p.strip() for p in raw_gen_clean.split(" / ") if p.strip()]
+            if parts:
+                raw_gen_clean = parts[0]
+                if len(parts) > 1 and (not raw_sub_clean or raw_sub_clean in ("desconocido", "general", "unknown")):
+                    raw_sub_clean = parts[1]
+
         styles_pool: List[str] = []
+        # Priorizar subgénero/estilos específicos ANTES que el género contenedor amplio (ej. "Tech House" antes que "House")
+        if raw_sub_clean and raw_sub_clean not in ("desconocido", "unknown", "general"):
+            styles_pool.append(raw_sub_clean)
         if raw_styles:
             for s in raw_styles:
                 if s:
-                    styles_pool.append(str(s).strip().lower())
-        if raw_sub_clean:
-            styles_pool.append(raw_sub_clean)
-        if raw_gen_clean:
+                    sc = str(s).strip().lower()
+                    if sc and sc not in styles_pool:
+                        styles_pool.append(sc)
+        if raw_gen_clean and raw_gen_clean not in styles_pool:
             styles_pool.append(raw_gen_clean)
 
-        # Tier 1: Comprobación semántica de Artistas Icónicos
-        for art_key, (target_g, target_sub) in cls.ICONIC_ARTISTS.items():
-            if art_key in artist_clean or art_key in title_clean:
-                # Si el artista es icónico de un estilo pero styles_pool contiene un subgénero más específico
+        sorted_styles = sorted(cls.STYLE_MAPPING.items(), key=lambda kv: len(kv[0]), reverse=True)
+        sorted_artists = sorted(cls.ICONIC_ARTISTS.items(), key=lambda kv: len(kv[0]), reverse=True)
+
+        # Tier 1: Comprobación semántica de Artistas Icónicos (límite de token)
+        for art_key, (target_g, target_sub) in sorted_artists:
+            if cls._contiene_token(artist_clean, art_key) or cls._contiene_token(title_clean, art_key):
                 for style_candidate in styles_pool:
                     if style_candidate in cls.STYLE_MAPPING:
                         mapped_g, mapped_sub = cls.STYLE_MAPPING[style_candidate]
@@ -413,25 +453,24 @@ class MusicTaxonomy:
                             return mapped_g, mapped_sub
                 return target_g, target_sub
 
-        # Tier 2: Mapeo de estilos y subgéneros específicos (Discogs Styles / ID3 Subgenres)
+        # Tier 2: Mapeo de estilos y subgéneros específicos (exacto y luego por token más largo primero)
         for st in styles_pool:
-            # Búsqueda exacta
             if st in cls.STYLE_MAPPING:
                 return cls.STYLE_MAPPING[st]
-            # Búsqueda de substring
-            for pattern, (mapped_g, mapped_sub) in cls.STYLE_MAPPING.items():
-                if pattern in st:
+            for pattern, (mapped_g, mapped_sub) in sorted_styles:
+                if cls._contiene_token(st, pattern):
                     return mapped_g, mapped_sub
 
         # Tier 3: Comprobación de Géneros Macro directos
         for non_elec in cls.NON_ELECTRONIC_GENRES:
-            if non_elec.lower() in raw_gen_clean or non_elec.lower() in styles_pool:
+            ne_low = non_elec.lower()
+            if cls._contiene_token(raw_gen_clean, ne_low) or any(cls._contiene_token(st, ne_low) for st in styles_pool):
                 return non_elec, "Desconocido"
 
         # Tier 4: Familias electrónicas generales
         for elec_fam in cls.ELECTRONIC_TAXONOMY.keys():
-            if elec_fam.lower() in raw_gen_clean or elec_fam.lower() in styles_pool:
-                # Si es Techno o House genérico sin subgénero conocido
+            ef_low = elec_fam.lower()
+            if cls._contiene_token(raw_gen_clean, ef_low) or any(cls._contiene_token(st, ef_low) for st in styles_pool):
                 return elec_fam, "Desconocido"
 
         # TIER FINAL: NO SE INVENTA NADA

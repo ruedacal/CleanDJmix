@@ -240,7 +240,8 @@ def test_obtener_arbol_taxonomia():
     assert "Downtempo" in arbol
 
     assert "Peak Time / Driving" in arbol["Techno"]
-    assert "Tech House" in arbol["House"]
+    assert "Tech House" in arbol["Techno"]
+    assert "Tech House" not in arbol["House"]
     assert "Deep House" in arbol["House"]
     assert "Liquid Drum & Bass" in arbol["Drum & Bass"]
 
@@ -257,7 +258,7 @@ def test_organizar_lote_copiar(tmp_path):
 
     tracks = [
         {"path": str(f1), "genre": "Techno", "subgenre": "Peak Time / Driving", "title": "Rave", "artist": "Adam Beyer"},
-        {"path": str(f2), "genre": "House", "subgenre": "Tech House", "title": "Losing It", "artist": "Fisher"}
+        {"path": str(f2), "genre": "Techno", "subgenre": "Tech House", "title": "Losing It", "artist": "Fisher"}
     ]
 
     progress_events = []
@@ -277,7 +278,7 @@ def test_organizar_lote_copiar(tmp_path):
     assert res["errores"] == 0
 
     expected_f1 = os.path.join(destino_base, "Techno", "Peak Time / Driving", "Adam Beyer - Rave.mp3")
-    expected_f2 = os.path.join(destino_base, "House", "Tech House", "Fisher - Losing It.mp3")
+    expected_f2 = os.path.join(destino_base, "Techno", "Tech House", "Fisher - Losing It.mp3")
 
     assert os.path.exists(expected_f1)
     assert os.path.exists(expected_f2)

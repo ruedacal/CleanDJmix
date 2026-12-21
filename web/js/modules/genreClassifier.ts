@@ -64,11 +64,11 @@ export function classifyTrackGenre(input: AcousticDescriptorsInput): GenreClassi
         ruleApplied = "HARD_RULE: (BPM > 133 && Intensity > 0.65) -> Peak-Time Techno";
         confidence = 0.98;
     }
-    // Regla 2: Intensidad < 0.40 y BPM < 132 -> Forzar "Tech House"
+    // Regla 2: Intensidad < 0.40 y BPM < 132 -> Forzar "Techno / Tech House"
     else if (clampedIntensity < 0.40 && cleanBpm < 132.0) {
-        canonicalGenre = "Tech House";
-        subGenre = clampedAtmosphere > 0.55 ? "Minimal Tech House" : "Groove Tech House";
-        ruleApplied = "HARD_RULE: (Intensity < 0.40 && BPM < 132) -> Tech House";
+        canonicalGenre = "Techno";
+        subGenre = clampedAtmosphere > 0.55 ? "Minimal Tech House" : "Tech House";
+        ruleApplied = "HARD_RULE: (Intensity < 0.40 && BPM < 132) -> Techno / Tech House";
         confidence = 0.96;
     }
     // ==========================================================================
@@ -111,8 +111,8 @@ export function classifyTrackGenre(input: AcousticDescriptorsInput): GenreClassi
         confidence = 0.93;
     }
     else if (cleanBpm >= 126.0 && cleanBpm <= 133.0) {
-        canonicalGenre = clampedIntensity >= 0.55 ? "Techno" : "Tech House";
-        subGenre = "Driving Club";
+        canonicalGenre = "Techno";
+        subGenre = clampedIntensity >= 0.55 ? "Detroit / Peak-Time" : "Tech House";
         ruleApplied = "HEURISTIC: Median Dance Window";
         confidence = 0.84;
     }

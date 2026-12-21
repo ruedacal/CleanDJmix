@@ -1,6 +1,7 @@
 import { FilterMenu } from '../shell/workspace-ui.jsx';
 import { apiClient } from '../services/apiClient.js';
 import { GenreTaxonomyInput } from '../shared/GenreTaxonomyInput.jsx';
+import { TAXONOMY_TREE } from '../data/djCatalog.js';
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
 import { TableHarmonicWaveform, formatMsToTime, parseDurationMs } from '../waveforms/index.js';
@@ -713,7 +714,48 @@ export const LibraryWorkspace = ({
     // Selección múltiple para acciones por lote en la colección
     const [selectedTrackKeys, setSelectedTrackKeys] = useState(new Set());
 
+    // Taxonomía unificada para edición en lote (con Tech House bajo Techno)
+    const [genreTree, setGenreTree] = useState(() => ({
+        Techno: ['Tech House', 'Hard Techno', 'Industrial Techno', 'Minimal Techno', 'Detroit / Peak-Time', 'Raw / Hypnotic Techno', 'Peak Time / Driving', 'Melodic Techno', 'Deep / Minimal Techno', 'Schranz / Hard Groove'],
+        House: ['Deep House', 'Afro House', 'Progressive House', 'Electro House', 'Classic House / Garage', 'Melodic / Progressive House', 'Bass House'],
+        Trance: ['Psy-Trance', 'Uplifting Trance', 'Progressive Trance', 'Vocal Trance', 'Hard Trance'],
+        'Drum & Bass': ['Liquid Drum & Bass', 'Neurofunk', 'Jump Up', 'Jungle', 'Breakcore', 'DnB / Jungle'],
+        'Hard Dance': ['Hardstyle', 'Rawstyle', 'Hardcore / Gabber', 'Frenchcore', 'Makina'],
+        'Bass Music': ['Dubstep / Brostep', 'Melodic Dubstep', 'Riddim', 'Trap (EDM)', 'Future Bass'],
+        Breakbeat: ['Big Beat', 'Nu Skool Breaks', 'Electro Breaks', 'Breakbeat Hardcore', 'Florida Breaks'],
+        'Downtempo & Synth': ['Synthwave', 'Trip Hop', 'IDM', 'Chillout / Ambient', 'Vaporwave'],
+        'Disco & Dance': ['Nu-Disco', 'Italo Disco', 'Eurodance', 'French House', 'Hi-NRG'],
+        Pop: ['Pop'],
+        Rock: ['Rock'],
+        Flamenco: ['Flamenco'],
+        'Reggaeton / Urbano': ['Reggaeton / Urbano'],
+        'Hip Hop / Rap': ['Hip Hop / Rap'],
+        'R&B / Soul / Funk': ['R&B / Soul / Funk'],
+        'Latin & Tropical': ['Latin & Tropical'],
+        'Jazz & Blues': ['Jazz & Blues'],
+        Metal: ['Metal'],
+        'Clásica & BSO': ['Clásica & BSO'],
+        'Reggae & Dub': ['Reggae & Dub'],
+    }));
+    const [batchGenre, setBatchGenre] = useState('Techno');
+    const [batchSubgenre, setBatchSubgenre] = useState('Tech House');
+    const [batchWriteTags, setBatchWriteTags] = useState(false);
+    const [isApplyingBatchGenre, setIsApplyingBatchGenre] = useState(false);
+
     const [editingGenreKey, setEditingGenreKey] = useState(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/genre/tree')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((res) => {
+                if (!cancelled && res && res.status === 'ok' && res.tree && typeof res.tree === 'object') {
+                    setGenreTree(res.tree);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
 
     // Navegador de archivos integrado multi-carpeta / multi-pista
     const [fsBrowserOpen, setFsBrowserOpen] = useState(false);
@@ -811,6 +853,33 @@ export const LibraryWorkspace = ({
         setSelectedFolderId('__ALL__');
         setFeedbackMsg('✓ Nueva biblioteca en blanco creada');
         setTimeout(() => setFeedbackMsg(''), 2500);
+    };
+
+    // Borrar la colección activa completa del listado de bibliotecas guardadas
+    const handleDeleteActiveLibrary = () => {
+        if (!currentLib) return;
+        const msg = libraries.length <= 1
+            ? `¿Borrar la colección "${currentLib.name}"? Al ser la última, se reiniciará una biblioteca vacía. Tus archivos de audio en disco NO se borrarán.`
+            : `¿Eliminar definitivamente la colección "${currentLib.name}" (${allLibTracks.length} pistas)? Tus archivos de audio en disco NO se borrarán.`;
+        if (!window.confirm(msg)) return;
+
+        const remaining = libraries.filter(l => l.id !== currentLib.id);
+        const nextLibs = remaining.length > 0
+            ? remaining
+            : [{
+                id: `lib_${Date.now()}`,
+                name: 'Mi Biblioteca Principal',
+                createdAt: new Date().toISOString(),
+                tracks: [],
+                folders: []
+            }];
+        const nextActive = nextLibs[0];
+        setActiveLibId(nextActive.id);
+        setSelectedFolderId('__ALL__');
+        setSelectedTrackKeys(new Set());
+        if (onSaveLibraries) onSaveLibraries(nextLibs, nextActive.id);
+        setFeedbackMsg(`✓ Colección "${currentLib.name}" eliminada`);
+        setTimeout(() => setFeedbackMsg(''), 3000);
     };
 
     // Renombrar biblioteca
@@ -1204,6 +1273,101 @@ export const LibraryWorkspace = ({
         setSelectedTrackKeys(new Set());
         setFeedbackMsg(`✓ ${count} pista(s) eliminadas de la colección`);
         setTimeout(() => setFeedbackMsg(''), 2500);
+    };
+
+    const applyGenreToLibraryTracks = (matchKeySet, matchPathSet, nextGenre, nextSubgenre) => {
+        const patchTrackList = (arr) => (arr || []).map((t, idx) => {
+            const k = getRowKey(t, idx);
+            const p = t?.path || t?.file_path || t?.f || '';
+            if (matchKeySet.has(k) || (p && matchPathSet.has(p))) {
+                return { ...t, genre: nextGenre, subgenre: nextSubgenre };
+            }
+            return t;
+        });
+
+        const patchFolderTree = (folders) => (folders || []).map((fld) => ({
+            ...fld,
+            tracks: patchTrackList(fld.tracks),
+            subfolders: fld.subfolders ? patchFolderTree(fld.subfolders) : fld.subfolders,
+            children: fld.children ? patchFolderTree(fld.children) : fld.children,
+        }));
+
+        const updatedLibs = libraries.map((l) => (
+            l.id === activeLibId
+                ? { ...l, tracks: patchTrackList(l.tracks), folders: patchFolderTree(l.folders) }
+                : l
+        ));
+
+        if (onSaveLibraries) onSaveLibraries(updatedLibs, activeLibId);
+        if (typeof setAuditTracks === 'function') {
+            setAuditTracks((prev) => (Array.isArray(prev) ? prev.map((t, idx) => {
+                const k = getRowKey(t, idx);
+                const p = t?.path || t?.file_path || t?.f || '';
+                if (matchKeySet.has(k) || (p && matchPathSet.has(p))) {
+                    return { ...t, genre: nextGenre, subgenre: nextSubgenre };
+                }
+                return t;
+            }) : prev));
+        }
+    };
+
+    // Aplicar mismo Género y Subgénero en lote a todas las pistas seleccionadas
+    const handleBatchApplyGenre = async () => {
+        if (selectedTrackKeys.size === 0 || !batchGenre) return;
+        const chosenSub = batchSubgenre || (genreTree[batchGenre] && genreTree[batchGenre][0]) || batchGenre;
+        const pickedTracks = filteredTracks.filter((t, idx) => selectedTrackKeys.has(getRowKey(t, idx)));
+        if (pickedTracks.length === 0) return;
+
+        const matchKeys = new Set(selectedTrackKeys);
+        const filepaths = [];
+        const seenPaths = new Set();
+        pickedTracks.forEach((t) => {
+            const p = t?.path || t?.file_path || '';
+            if (p && !seenPaths.has(p)) {
+                seenPaths.add(p);
+                filepaths.push(p);
+            }
+        });
+
+        setIsApplyingBatchGenre(true);
+        try {
+            let finalGenre = batchGenre;
+            let finalSubgenre = chosenSub;
+            let tagInfo = '';
+            if (filepaths.length > 0) {
+                const resp = await fetch('/api/genre/label/batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        filepaths,
+                        genre: batchGenre,
+                        subgenre: chosenSub,
+                        write_tags: batchWriteTags,
+                    }),
+                });
+                const res = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    alert(res?.detail || res?.message || 'Error aplicando género en lote.');
+                    return;
+                }
+                if (res.genre) finalGenre = res.genre;
+                if (res.subgenre) finalSubgenre = res.subgenre;
+                if (batchWriteTags && res.written_files !== undefined) {
+                    tagInfo = ` · ${res.written_files} tag(s) en disco`;
+                }
+            }
+
+            applyGenreToLibraryTracks(matchKeys, seenPaths, finalGenre, finalSubgenre);
+            setSelectedTrackKeys(new Set());
+            const labelShown = finalSubgenre && finalSubgenre !== finalGenre ? `${finalGenre} / ${finalSubgenre}` : finalGenre;
+            setFeedbackMsg(`✓ ${pickedTracks.length} pista(s) → ${labelShown}${tagInfo}`);
+            setTimeout(() => setFeedbackMsg(''), 3500);
+        } catch (err) {
+            console.error('Error aplicando género en lote:', err);
+            alert('Error de conexión aplicando género en lote.');
+        } finally {
+            setIsApplyingBatchGenre(false);
+        }
     };
 
     // ─── EXPLORADOR DE ARCHIVOS UNIVERSAL (N CARPETAS Y N PISTAS SUELTAS) ───
@@ -1608,6 +1772,15 @@ export const LibraryWorkspace = ({
                     >
                         <Icons.Trash size={13} className="inline-block" />
                         <span>Vaciar Colección</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={handleDeleteActiveLibrary}
+                        className="px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-700/70 text-xs font-mono font-bold cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 shadow-sm"
+                        title="Borrar por completo esta colección de la lista (no borra archivos de audio del disco)"
+                    >
+                        <Icons.Trash size={13} className="inline-block" />
+                        <span>Borrar Colección</span>
                     </button>
                     <button
                         type="button"
@@ -2041,6 +2214,57 @@ export const LibraryWorkspace = ({
                                 <span className="font-bold">{selectedTrackKeys.size} pista(s) seleccionada(s)</span>
                             </div>
                             <div className="flex items-center gap-2 flex-wrap">
+                                {/* Asignar Género / Subgénero en lote */}
+                                <div className="flex items-center gap-1.5 bg-zinc-950/80 border border-purple-700/50 rounded-lg px-2 py-1 flex-wrap">
+                                    <span className="text-purple-300 text-[11px] font-bold">Género:</span>
+                                    <select
+                                        value={batchGenre}
+                                        onChange={(e) => {
+                                            const nextG = e.target.value;
+                                            setBatchGenre(nextG);
+                                            const subs = genreTree[nextG] || [nextG];
+                                            setBatchSubgenre(subs[0] || nextG);
+                                        }}
+                                        aria-label="Género en lote"
+                                        className="bg-zinc-900 border border-zinc-700 text-white rounded px-2 py-1 text-xs outline-none focus:border-purple-400 cursor-pointer"
+                                    >
+                                        {Object.keys(genreTree).map((g) => (
+                                            <option key={g} value={g}>{g}</option>
+                                        ))}
+                                    </select>
+                                    <select
+                                        value={batchSubgenre}
+                                        onChange={(e) => setBatchSubgenre(e.target.value)}
+                                        aria-label="Subgénero en lote"
+                                        className="bg-zinc-900 border border-zinc-700 text-cyan-300 rounded px-2 py-1 text-xs outline-none focus:border-purple-400 cursor-pointer"
+                                    >
+                                        {(genreTree[batchGenre] || [batchGenre]).map((sg) => (
+                                            <option key={sg} value={sg}>{sg}</option>
+                                        ))}
+                                    </select>
+                                    <label
+                                        className="flex items-center gap-1 text-[10.5px] text-gray-300 cursor-pointer px-1"
+                                        title="Si está marcado, escribe los tags GENRE/SUBGENRE dentro de cada archivo físico en disco"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={batchWriteTags}
+                                            onChange={(e) => setBatchWriteTags(e.target.checked)}
+                                            className="accent-purple-500 cursor-pointer"
+                                        />
+                                        <span>Tag disco</span>
+                                    </label>
+                                    <button
+                                        type="button"
+                                        disabled={isApplyingBatchGenre}
+                                        onClick={handleBatchApplyGenre}
+                                        className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold rounded text-xs cursor-pointer transition-all active:scale-95"
+                                        title="Aplicar este Género y Subgénero a todas las pistas seleccionadas"
+                                    >
+                                        {isApplyingBatchGenre ? 'Aplicando...' : 'Aplicar Género'}
+                                    </button>
+                                </div>
+
                                 {/* Mover / Asignar a carpeta */}
                                 <div className="flex items-center gap-1">
                                     <span className="text-gray-400 text-[11px]">Asignar a:</span>
@@ -2276,12 +2500,13 @@ export const LibraryWorkspace = ({
                                 </thead>
                                 <tbody>
                                     {filteredTracks.slice(0, visibleRowCount).map((tr, tIdx) => {
-                                        const trKey = tr.id || tr.file_path || tr.path || tIdx;
+                                        const trKey = getRowKey(tr, tIdx);
                                         const isSelected = selectedTrackKeys.has(trKey);
                                         const trTitle = tr.title || tr.t || tr.filename || (tr.path ? tr.path.split('/').pop() : 'Desconocido');
                                         const trFile = tr.filename || tr.f || (tr.path ? tr.path.split('/').pop() : '');
                                         const trArtist = tr.artist || tr.a || 'Desconocido';
-                                        const trGenre = tr.genre || tr.subgenre || 'House';
+                                        const trGenre = tr.genre || 'Desconocido';
+                                        const trSubgenre = (tr.subgenre && tr.subgenre !== 'Desconocido' && tr.subgenre.toLowerCase() !== trGenre.toLowerCase()) ? tr.subgenre : '';
                                         const trFormat = tr.format || (tr.filename || tr.f || tr.path || '').split('.').pop().toUpperCase() || 'FLAC';
                                         const trBpm = tr.bpm || tr.b || '--';
                                         const trKeyVal = tr.key || tr.k || tr.camelot || tr.camelot_key || '8A';
@@ -2365,22 +2590,31 @@ export const LibraryWorkspace = ({
                                                     {editingGenreKey === trKey ? (
                                                         <GenreTaxonomyInput
                                                             filepath={tr.path || tr.file_path}
-                                                            value={trGenre}
+                                                            value={trSubgenre ? `${trGenre} / ${trSubgenre}` : trGenre}
                                                             onCancel={() => setEditingGenreKey(null)}
                                                             onSaved={(res) => {
-                                                                tr.genre = res.genre;
-                                                                tr.subgenre = res.subgenre;
+                                                                const gSaved = res.genre || trGenre;
+                                                                const sSaved = res.subgenre || gSaved;
+                                                                const pathSet = new Set((tr.path || tr.file_path) ? [tr.path || tr.file_path] : []);
+                                                                applyGenreToLibraryTracks(new Set([trKey]), pathSet, gSaved, sSaved);
                                                                 setEditingGenreKey(null);
                                                             }}
                                                         />
                                                     ) : (
-                                                        <span
+                                                        <div
                                                             onClick={() => setEditingGenreKey(trKey)}
                                                             title="Haz clic para editar género y subgénero"
-                                                            className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[100px] inline-block shadow-sm cursor-text hover:border-purple-500"
+                                                            className="flex flex-col items-center gap-0.5 cursor-text"
                                                         >
-                                                            {trGenre}
-                                                        </span>
+                                                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[115px] inline-block shadow-sm hover:border-purple-500">
+                                                                {trGenre}
+                                                            </span>
+                                                            {trSubgenre && (
+                                                                <span className="px-1.5 py-0.2 rounded text-[9px] font-mono text-cyan-300 bg-zinc-900 border border-zinc-700/70 truncate max-w-[115px] inline-block">
+                                                                    {trSubgenre}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </td>
 

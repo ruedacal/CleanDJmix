@@ -54,18 +54,23 @@ class GenreClassifierDSP:
             "weight": {"bpm": 2.0, "flatness": 2.5, "crest_db": 1.2, "punch": 1.0, "rumble": 1.0}
         },
 
-        # HOUSE & CLUB FAMILY
-        ("HOUSE", "Tech House", "Groovy Club"): {
+        ("TECHNO", "Tech House", "Groovy Club"): {
             "bpm": 126.5, "crest_db": 9.2, "rumble": 0.22, "punch": 0.30, "industrial": 0.018, "flatness": 0.28, "centroid": 2350.0,
             "weight": {"bpm": 2.2, "punch": 2.2, "rumble": 1.8, "crest_db": 1.2, "flatness": 1.0}
-        },
-        ("HOUSE", "Afro House", "Tribal Spiritual"): {
-            "bpm": 122.0, "crest_db": 9.8, "rumble": 0.20, "punch": 0.26, "industrial": 0.012, "flatness": 0.25, "centroid": 2100.0,
-            "weight": {"bpm": 2.2, "punch": 1.8, "crest_db": 1.5, "rumble": 1.5}
         },
         ("TECHNO", "Deep / Minimal Techno", "Deep & Minimal"): {
             "bpm": 124.0, "crest_db": 10.2, "rumble": 0.26, "punch": 0.22, "industrial": 0.010, "flatness": 0.22, "centroid": 1650.0,
             "weight": {"bpm": 1.8, "centroid": 2.0, "crest_db": 1.8, "rumble": 1.2}
+        },
+
+        # HOUSE & CLUB FAMILY
+        ("HOUSE", "Afro House", "Tribal Spiritual"): {
+            "bpm": 122.0, "crest_db": 9.8, "rumble": 0.20, "punch": 0.26, "industrial": 0.012, "flatness": 0.25, "centroid": 2100.0,
+            "weight": {"bpm": 2.2, "punch": 1.8, "crest_db": 1.5, "rumble": 1.5}
+        },
+        ("HOUSE", "Deep House", "Warm Soulful"): {
+            "bpm": 121.0, "crest_db": 10.4, "rumble": 0.19, "punch": 0.24, "industrial": 0.009, "flatness": 0.20, "centroid": 1750.0,
+            "weight": {"bpm": 2.0, "centroid": 1.8, "crest_db": 1.6, "rumble": 1.4}
         },
 
         # FAST ELECTRONIC & BASS
@@ -286,17 +291,128 @@ class GenreClassifierDSP:
             "signature": sig
         }
 
+    # Pares adicionales de MusicTaxonomy soportados en edición manual, sugerencias y exportación
+    EXTRA_TAXONOMY_PAIRS: Tuple[Tuple[str, str], ...] = (
+        ("TECHNO", "Minimal Techno"),
+        ("TECHNO", "Acid Techno"),
+        ("TECHNO", "Detroit / Peak-Time"),
+        ("TECHNO", "Groove Tech House"),
+        ("TECHNO", "Minimal Tech House"),
+        ("TECHNO", "Latin Tech House"),
+        ("TECHNO", "Tech House (126-129 BPM)"),
+        ("HOUSE", "Progressive House"),
+        ("HOUSE", "Electro House"),
+        ("HOUSE", "Classic House / Garage"),
+        ("HOUSE", "Melodic / Progressive House"),
+        ("HOUSE", "Bass House"),
+        ("TRANCE", "Psy-Trance"),
+        ("TRANCE", "Uplifting Trance"),
+        ("TRANCE", "Progressive Trance"),
+        ("TRANCE", "Vocal Trance"),
+        ("TRANCE", "Hard Trance"),
+        ("DRUM & BASS", "Liquid Drum & Bass"),
+        ("DRUM & BASS", "Neurofunk"),
+        ("DRUM & BASS", "Jump Up"),
+        ("DRUM & BASS", "Jungle"),
+        ("DRUM & BASS", "Breakcore"),
+        ("HARD DANCE", "Hardstyle"),
+        ("HARD DANCE", "Rawstyle"),
+        ("HARD DANCE", "Hardcore / Gabber"),
+        ("HARD DANCE", "Frenchcore"),
+        ("HARD DANCE", "Makina"),
+        ("BASS MUSIC", "Dubstep / Brostep"),
+        ("BASS MUSIC", "Melodic Dubstep"),
+        ("BASS MUSIC", "Riddim"),
+        ("BASS MUSIC", "Trap (EDM)"),
+        ("BASS MUSIC", "Future Bass"),
+        ("BREAKBEAT", "Big Beat"),
+        ("BREAKBEAT", "Nu Skool Breaks"),
+        ("BREAKBEAT", "Electro Breaks"),
+        ("BREAKBEAT", "Breakbeat Hardcore"),
+        ("BREAKBEAT", "Florida Breaks"),
+        ("DOWNTEMPO & SYNTH", "Synthwave"),
+        ("DOWNTEMPO & SYNTH", "Trip Hop"),
+        ("DOWNTEMPO & SYNTH", "IDM"),
+        ("DOWNTEMPO & SYNTH", "Chillout / Ambient"),
+        ("DOWNTEMPO & SYNTH", "Vaporwave"),
+        ("DISCO & DANCE", "Nu-Disco"),
+        ("DISCO & DANCE", "Italo Disco"),
+        ("DISCO & DANCE", "Eurodance"),
+        ("DISCO & DANCE", "French House"),
+        ("DISCO & DANCE", "Hi-NRG"),
+        ("Pop", "Pop"),
+        ("Rock", "Rock"),
+        ("Flamenco", "Flamenco"),
+        ("Reggaeton / Urbano", "Reggaeton / Urbano"),
+        ("Hip Hop / Rap", "Hip Hop / Rap"),
+        ("R&B / Soul / Funk", "R&B / Soul / Funk"),
+        ("Latin & Tropical", "Latin & Tropical"),
+        ("Jazz & Blues", "Jazz & Blues"),
+        ("Metal", "Metal"),
+        ("Clásica & BSO", "Clásica & BSO"),
+        ("Reggae & Dub", "Reggae & Dub"),
+    )
+
     @staticmethod
     def _clave_taxonomia(texto: str) -> str:
         return re.sub(r"\s*/\s*", " / ", re.sub(r"\s+", " ", str(texto or "")).strip()).lower()
 
     @classmethod
-    def canonicalizar_para_export(cls, genre: Any, subgenre: Any) -> Tuple[str, str]:
-        clave = (cls._clave_taxonomia(genre), cls._clave_taxonomia(subgenre))
+    def _todos_los_pares(cls):
+        vistos = set()
+        pares = []
         for g, s, _ in cls.ARCHETYPES:
+            clave = (cls._clave_taxonomia(g), cls._clave_taxonomia(s))
+            if clave not in vistos:
+                vistos.add(clave)
+                pares.append((g, s))
+        for g, s in cls.EXTRA_TAXONOMY_PAIRS:
+            clave = (cls._clave_taxonomia(g), cls._clave_taxonomia(s))
+            if clave not in vistos:
+                vistos.add(clave)
+                pares.append((g, s))
+        return pares
+
+    @classmethod
+    def canonicalizar_para_export(cls, genre: Any, subgenre: Any) -> Tuple[str, str]:
+        g_norm = cls._clave_taxonomia(genre)
+        s_norm = cls._clave_taxonomia(subgenre)
+        clave = (g_norm, s_norm)
+        # Tech House pertenece estrictamente a TECHNO, nunca a HOUSE
+        if s_norm in ("tech house", "tech-house", "techhouse") and g_norm == "house":
+            return "Desconocido", "Desconocido"
+        for g, s in cls._todos_los_pares():
             if (cls._clave_taxonomia(g), cls._clave_taxonomia(s)) == clave:
                 return g, s
+        # Géneros macro no electrónicos guardados con subgenre="" / "Desconocido"
+        if s_norm in ("", "desconocido", "general"):
+            for g, s in cls._todos_los_pares():
+                if cls._clave_taxonomia(g) == g_norm and cls._clave_taxonomia(s) == g_norm:
+                    return g, s
         return "Desconocido", "Desconocido"
+
+    @classmethod
+    def obtener_arbol_taxonomia(cls) -> Dict[str, list]:
+        """Devuelve el árbol canónico Género -> [Subgéneros] con Tech House integrado bajo Techno."""
+        from domain.music_taxonomy import MusicTaxonomy
+        tree: Dict[str, list] = {}
+        for fam, subs in MusicTaxonomy.ELECTRONIC_TAXONOMY.items():
+            tree[fam] = list(subs)
+        # Incorporar subgéneros acústicos DSP adicionales bajo su familia respetando el mapeo
+        display_fam = {
+            "TECHNO": "Techno",
+            "HOUSE": "House",
+            "TRANCE": "Trance",
+            "DRUM & BASS": "Drum & Bass",
+        }
+        for g, s, _ in cls.ARCHETYPES:
+            fam_label = display_fam.get(g, g.title())
+            tree.setdefault(fam_label, [])
+            if s not in tree[fam_label]:
+                tree[fam_label].append(s)
+        for non_elec in MusicTaxonomy.NON_ELECTRONIC_GENRES:
+            tree[non_elec] = [non_elec]
+        return tree
 
     @classmethod
     def sugerir_taxonomia(cls, texto: str, limite: int = 10) -> list:
@@ -304,7 +420,7 @@ class GenreClassifierDSP:
         if not consulta:
             return []
         candidatos = []
-        for g, s, _ in cls.ARCHETYPES:
+        for g, s in cls._todos_los_pares():
             etiqueta = cls._clave_taxonomia(f"{g} / {s}")
             if consulta not in etiqueta:
                 continue

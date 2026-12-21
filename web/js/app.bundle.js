@@ -3539,18 +3539,37 @@
     "12B": { classical: "E", name: "Mi Mayor", rel: "12A", up: "1B", down: "11B", color: "#15803d" }
   };
   var TAXONOMY_TREE2 = {
+    "Techno": [
+      "Tech House",
+      "Tech House (126-129 BPM)",
+      "Groove Tech House",
+      "Minimal Tech House",
+      "Latin Tech House",
+      "Hard Techno",
+      "Industrial Techno",
+      "Minimal Techno",
+      "Detroit / Peak-Time",
+      "Peak Time / Driving",
+      "Raw / Hypnotic Techno",
+      "Melodic Techno",
+      "Acid Techno",
+      "Deep / Minimal Techno",
+      "Schranz / Hard Groove"
+    ],
+    "House": [
+      "Afro House",
+      "Deep House",
+      "Progressive House",
+      "Electro House",
+      "Classic House / Garage",
+      "Melodic / Progressive House",
+      "Bass House"
+    ],
     "Peak-Time Techno": [
       "Peak Time / Driving (130-135 BPM)",
       "Raw / Driving Techno",
       "Acid Peak-Time",
       "Festival Techno"
-    ],
-    "Tech House": [
-      "Tech House (126-129 BPM)",
-      "Groove Tech House",
-      "Minimal Tech House",
-      "Latin Tech House",
-      "Mainstage Tech"
     ],
     "Hard Techno": [
       "Hard Techno / Schranz (150-160 BPM)",
@@ -3558,48 +3577,83 @@
       "Neo-Rave / Hard Dance",
       "Acid Hard Techno"
     ],
-    "Techno": [
-      "Peak Time / Driving (130-135 BPM)",
-      "Raw / Deep / Hypnotic",
-      "Melodic Techno",
-      "Acid Techno",
-      "Dark / Industrial Techno"
-    ],
-    "House": [
-      "Tech House (126-129 BPM)",
-      "Afro House",
-      "Deep House",
-      "Minimal / Deep Tech",
-      "Melodic / Progressive House",
-      "Bass House"
-    ],
     "Trance": [
-      "Psy-Trance (138-145 BPM)",
+      "Psy-Trance",
       "Uplifting Trance",
-      "Tech Trance",
-      "Progressive Trance"
+      "Progressive Trance",
+      "Vocal Trance",
+      "Hard Trance",
+      "Tech Trance"
     ],
     "Drum & Bass": [
-      "Dancefloor DnB (174 BPM)",
-      "Neurofunk",
       "Liquid Drum & Bass",
-      "Jump Up"
+      "Neurofunk",
+      "Jump Up",
+      "Jungle",
+      "Breakcore",
+      "Dancefloor DnB (174 BPM)"
+    ],
+    "Hard Dance": [
+      "Hardstyle",
+      "Rawstyle",
+      "Hardcore / Gabber",
+      "Frenchcore",
+      "Makina"
+    ],
+    "Bass Music": [
+      "Dubstep / Brostep",
+      "Melodic Dubstep",
+      "Riddim",
+      "Trap (EDM)",
+      "Future Bass"
+    ],
+    "Breakbeat": [
+      "Big Beat",
+      "Nu Skool Breaks",
+      "Electro Breaks",
+      "Breakbeat Hardcore",
+      "Florida Breaks"
     ],
     "Electro & Breaks": [
       "Breakbeat",
       "UK Garage / 2-Step",
       "Electro House"
     ],
+    "Downtempo & Synth": [
+      "Synthwave",
+      "Trip Hop",
+      "IDM",
+      "Chillout / Ambient",
+      "Vaporwave"
+    ],
     "Downtempo & Organic": [
       "Organic House / Downtempo",
       "Electronica / Melodic Ambient",
       "Chillout / Lounge"
     ],
+    "Disco & Dance": [
+      "Nu-Disco",
+      "Italo Disco",
+      "Eurodance",
+      "French House",
+      "Hi-NRG"
+    ],
     "Latin & Urban": [
       "Latin House",
       "Guaracha / Tribal",
       "Reggaet\xF3n & RKT"
-    ]
+    ],
+    "Pop": ["Pop"],
+    "Rock": ["Rock"],
+    "Flamenco": ["Flamenco"],
+    "Reggaeton / Urbano": ["Reggaeton / Urbano"],
+    "Hip Hop / Rap": ["Hip Hop / Rap"],
+    "R&B / Soul / Funk": ["R&B / Soul / Funk"],
+    "Latin & Tropical": ["Latin & Tropical"],
+    "Jazz & Blues": ["Jazz & Blues"],
+    "Metal": ["Metal"],
+    "Cl\xE1sica & BSO": ["Cl\xE1sica & BSO"],
+    "Reggae & Dub": ["Reggae & Dub"]
   };
   var DJ_GENRES_LIST = Object.keys(TAXONOMY_TREE2);
   var AI_PROMPT_CHIPS = [
@@ -3635,7 +3689,7 @@
       id: "cat_1",
       title: "Losing It (Extended Mix)",
       artist: "Fisher",
-      genre: "House",
+      genre: "Techno",
       subgenre: "Tech House",
       bpm: 126,
       key: "8A",
@@ -3949,7 +4003,7 @@
       result.tokens.push({ type: "energy", label: "Energ\xEDa < 65%", rawMatch: "chill" });
     }
     if (q.includes("tech house")) {
-      result.genre = "House";
+      result.genre = "Techno";
       result.subgenre = "Tech House";
       result.tokens.push({ type: "genre", label: "Tech House", rawMatch: "tech house" });
     } else if (q.includes("afro house") || q.includes("afro")) {
@@ -5953,7 +6007,45 @@
     const toggleSort = (key) => setSortConfig((prev) => prev.key === key ? { key, dir: prev.dir === "asc" ? "desc" : "asc" } : { key, dir: "asc" });
     const [dragOverFolderId, setDragOverFolderId] = useState8(null);
     const [selectedTrackKeys, setSelectedTrackKeys] = useState8(/* @__PURE__ */ new Set());
+    const [genreTree, setGenreTree] = useState8(() => ({
+      Techno: ["Tech House", "Hard Techno", "Industrial Techno", "Minimal Techno", "Detroit / Peak-Time", "Raw / Hypnotic Techno", "Peak Time / Driving", "Melodic Techno", "Deep / Minimal Techno", "Schranz / Hard Groove"],
+      House: ["Deep House", "Afro House", "Progressive House", "Electro House", "Classic House / Garage", "Melodic / Progressive House", "Bass House"],
+      Trance: ["Psy-Trance", "Uplifting Trance", "Progressive Trance", "Vocal Trance", "Hard Trance"],
+      "Drum & Bass": ["Liquid Drum & Bass", "Neurofunk", "Jump Up", "Jungle", "Breakcore", "DnB / Jungle"],
+      "Hard Dance": ["Hardstyle", "Rawstyle", "Hardcore / Gabber", "Frenchcore", "Makina"],
+      "Bass Music": ["Dubstep / Brostep", "Melodic Dubstep", "Riddim", "Trap (EDM)", "Future Bass"],
+      Breakbeat: ["Big Beat", "Nu Skool Breaks", "Electro Breaks", "Breakbeat Hardcore", "Florida Breaks"],
+      "Downtempo & Synth": ["Synthwave", "Trip Hop", "IDM", "Chillout / Ambient", "Vaporwave"],
+      "Disco & Dance": ["Nu-Disco", "Italo Disco", "Eurodance", "French House", "Hi-NRG"],
+      Pop: ["Pop"],
+      Rock: ["Rock"],
+      Flamenco: ["Flamenco"],
+      "Reggaeton / Urbano": ["Reggaeton / Urbano"],
+      "Hip Hop / Rap": ["Hip Hop / Rap"],
+      "R&B / Soul / Funk": ["R&B / Soul / Funk"],
+      "Latin & Tropical": ["Latin & Tropical"],
+      "Jazz & Blues": ["Jazz & Blues"],
+      Metal: ["Metal"],
+      "Cl\xE1sica & BSO": ["Cl\xE1sica & BSO"],
+      "Reggae & Dub": ["Reggae & Dub"]
+    }));
+    const [batchGenre, setBatchGenre] = useState8("Techno");
+    const [batchSubgenre, setBatchSubgenre] = useState8("Tech House");
+    const [batchWriteTags, setBatchWriteTags] = useState8(false);
+    const [isApplyingBatchGenre, setIsApplyingBatchGenre] = useState8(false);
     const [editingGenreKey, setEditingGenreKey] = useState8(null);
+    useEffect11(() => {
+      let cancelled = false;
+      fetch("/api/genre/tree").then((r) => r.ok ? r.json() : null).then((res) => {
+        if (!cancelled && res && res.status === "ok" && res.tree && typeof res.tree === "object") {
+          setGenreTree(res.tree);
+        }
+      }).catch(() => {
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, []);
     const [fsBrowserOpen, setFsBrowserOpen] = useState8(false);
     const [fsCurrentPath, setFsCurrentPath] = useState8("/Users/admin/Music");
     const [fsParentPath, setFsParentPath] = useState8("/Users/admin");
@@ -6036,6 +6128,26 @@
       setSelectedFolderId("__ALL__");
       setFeedbackMsg2("\u2713 Nueva biblioteca en blanco creada");
       setTimeout(() => setFeedbackMsg2(""), 2500);
+    };
+    const handleDeleteActiveLibrary = () => {
+      if (!currentLib2) return;
+      const msg = libraries2.length <= 1 ? `\xBFBorrar la colecci\xF3n "${currentLib2.name}"? Al ser la \xFAltima, se reiniciar\xE1 una biblioteca vac\xEDa. Tus archivos de audio en disco NO se borrar\xE1n.` : `\xBFEliminar definitivamente la colecci\xF3n "${currentLib2.name}" (${allLibTracks.length} pistas)? Tus archivos de audio en disco NO se borrar\xE1n.`;
+      if (!window.confirm(msg)) return;
+      const remaining = libraries2.filter((l) => l.id !== currentLib2.id);
+      const nextLibs = remaining.length > 0 ? remaining : [{
+        id: `lib_${Date.now()}`,
+        name: "Mi Biblioteca Principal",
+        createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+        tracks: [],
+        folders: []
+      }];
+      const nextActive = nextLibs[0];
+      setActiveLibId(nextActive.id);
+      setSelectedFolderId("__ALL__");
+      setSelectedTrackKeys(/* @__PURE__ */ new Set());
+      if (onSaveLibraries2) onSaveLibraries2(nextLibs, nextActive.id);
+      setFeedbackMsg2(`\u2713 Colecci\xF3n "${currentLib2.name}" eliminada`);
+      setTimeout(() => setFeedbackMsg2(""), 3e3);
     };
     const handleUpdateLibraryName = () => {
       if (!libNameInput.trim()) return;
@@ -6383,6 +6495,88 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
       setSelectedTrackKeys(/* @__PURE__ */ new Set());
       setFeedbackMsg2(`\u2713 ${count} pista(s) eliminadas de la colecci\xF3n`);
       setTimeout(() => setFeedbackMsg2(""), 2500);
+    };
+    const applyGenreToLibraryTracks = (matchKeySet, matchPathSet, nextGenre, nextSubgenre) => {
+      const patchTrackList = (arr) => (arr || []).map((t, idx) => {
+        const k = getRowKey(t, idx);
+        const p = (t == null ? void 0 : t.path) || (t == null ? void 0 : t.file_path) || (t == null ? void 0 : t.f) || "";
+        if (matchKeySet.has(k) || p && matchPathSet.has(p)) {
+          return { ...t, genre: nextGenre, subgenre: nextSubgenre };
+        }
+        return t;
+      });
+      const patchFolderTree = (folders) => (folders || []).map((fld) => ({
+        ...fld,
+        tracks: patchTrackList(fld.tracks),
+        subfolders: fld.subfolders ? patchFolderTree(fld.subfolders) : fld.subfolders,
+        children: fld.children ? patchFolderTree(fld.children) : fld.children
+      }));
+      const updatedLibs = libraries2.map((l) => l.id === activeLibId ? { ...l, tracks: patchTrackList(l.tracks), folders: patchFolderTree(l.folders) } : l);
+      if (onSaveLibraries2) onSaveLibraries2(updatedLibs, activeLibId);
+      if (typeof setAuditTracks === "function") {
+        setAuditTracks((prev) => Array.isArray(prev) ? prev.map((t, idx) => {
+          const k = getRowKey(t, idx);
+          const p = (t == null ? void 0 : t.path) || (t == null ? void 0 : t.file_path) || (t == null ? void 0 : t.f) || "";
+          if (matchKeySet.has(k) || p && matchPathSet.has(p)) {
+            return { ...t, genre: nextGenre, subgenre: nextSubgenre };
+          }
+          return t;
+        }) : prev);
+      }
+    };
+    const handleBatchApplyGenre = async () => {
+      if (selectedTrackKeys.size === 0 || !batchGenre) return;
+      const chosenSub = batchSubgenre || genreTree[batchGenre] && genreTree[batchGenre][0] || batchGenre;
+      const pickedTracks = filteredTracks.filter((t, idx) => selectedTrackKeys.has(getRowKey(t, idx)));
+      if (pickedTracks.length === 0) return;
+      const matchKeys = new Set(selectedTrackKeys);
+      const filepaths = [];
+      const seenPaths = /* @__PURE__ */ new Set();
+      pickedTracks.forEach((t) => {
+        const p = (t == null ? void 0 : t.path) || (t == null ? void 0 : t.file_path) || "";
+        if (p && !seenPaths.has(p)) {
+          seenPaths.add(p);
+          filepaths.push(p);
+        }
+      });
+      setIsApplyingBatchGenre(true);
+      try {
+        let finalGenre = batchGenre;
+        let finalSubgenre = chosenSub;
+        let tagInfo = "";
+        if (filepaths.length > 0) {
+          const resp = await fetch("/api/genre/label/batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              filepaths,
+              genre: batchGenre,
+              subgenre: chosenSub,
+              write_tags: batchWriteTags
+            })
+          });
+          const res = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            alert((res == null ? void 0 : res.detail) || (res == null ? void 0 : res.message) || "Error aplicando g\xE9nero en lote.");
+            return;
+          }
+          if (res.genre) finalGenre = res.genre;
+          if (res.subgenre) finalSubgenre = res.subgenre;
+          if (batchWriteTags && res.written_files !== void 0) {
+            tagInfo = ` \xB7 ${res.written_files} tag(s) en disco`;
+          }
+        }
+        applyGenreToLibraryTracks(matchKeys, seenPaths, finalGenre, finalSubgenre);
+        setSelectedTrackKeys(/* @__PURE__ */ new Set());
+        const labelShown = finalSubgenre && finalSubgenre !== finalGenre ? `${finalGenre} / ${finalSubgenre}` : finalGenre;
+        setFeedbackMsg2(`\u2713 ${pickedTracks.length} pista(s) \u2192 ${labelShown}${tagInfo}`);
+        setTimeout(() => setFeedbackMsg2(""), 3500);
+      } catch (err) {
+        console.error("Error aplicando g\xE9nero en lote:", err);
+        alert("Error de conexi\xF3n aplicando g\xE9nero en lote.");
+      } finally {
+        setIsApplyingBatchGenre(false);
+      }
     };
     const fetchDirListing = async (path) => {
       try {
@@ -6764,6 +6958,16 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
       "button",
       {
         type: "button",
+        onClick: handleDeleteActiveLibrary,
+        className: "px-3 py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900 text-rose-200 border border-rose-700/70 text-xs font-mono font-bold cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 shadow-sm",
+        title: "Borrar por completo esta colecci\xF3n de la lista (no borra archivos de audio del disco)"
+      },
+      /* @__PURE__ */ React.createElement(Icons.Trash, { size: 13, className: "inline-block" }),
+      /* @__PURE__ */ React.createElement("span", null, "Borrar Colecci\xF3n")
+    ), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
         onClick: handleCreateNewLibrary,
         className: "px-3 py-1.5 rounded-xl bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-600/60 text-xs font-mono font-bold cursor-pointer transition-all active:scale-95 flex items-center gap-1.5 shadow-sm",
         title: "Crear una nueva biblioteca en blanco"
@@ -7101,7 +7305,56 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         placeholder: "Buscar en la colecci\xF3n por t\xEDtulo, artista o g\xE9nero...",
         className: "w-full pl-9 pr-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-white placeholder-gray-500 outline-none focus:border-cyan-400"
       }
-    )), selectedTrackKeys.size > 0 && /* @__PURE__ */ React.createElement("div", { className: "bg-cyan-950/90 border border-cyan-500/60 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono shadow-lg shadow-cyan-950/50 animate-fadeIn shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 text-white" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "font-bold" }, selectedTrackKeys.size, " pista(s) seleccionada(s)")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 text-[11px]" }, "Asignar a:"), /* @__PURE__ */ React.createElement(
+    )), selectedTrackKeys.size > 0 && /* @__PURE__ */ React.createElement("div", { className: "bg-cyan-950/90 border border-cyan-500/60 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono shadow-lg shadow-cyan-950/50 animate-fadeIn shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 text-white" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "font-bold" }, selectedTrackKeys.size, " pista(s) seleccionada(s)")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-zinc-950/80 border border-purple-700/50 rounded-lg px-2 py-1 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-purple-300 text-[11px] font-bold" }, "G\xE9nero:"), /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: batchGenre,
+        onChange: (e) => {
+          const nextG = e.target.value;
+          setBatchGenre(nextG);
+          const subs = genreTree[nextG] || [nextG];
+          setBatchSubgenre(subs[0] || nextG);
+        },
+        "aria-label": "G\xE9nero en lote",
+        className: "bg-zinc-900 border border-zinc-700 text-white rounded px-2 py-1 text-xs outline-none focus:border-purple-400 cursor-pointer"
+      },
+      Object.keys(genreTree).map((g) => /* @__PURE__ */ React.createElement("option", { key: g, value: g }, g))
+    ), /* @__PURE__ */ React.createElement(
+      "select",
+      {
+        value: batchSubgenre,
+        onChange: (e) => setBatchSubgenre(e.target.value),
+        "aria-label": "Subg\xE9nero en lote",
+        className: "bg-zinc-900 border border-zinc-700 text-cyan-300 rounded px-2 py-1 text-xs outline-none focus:border-purple-400 cursor-pointer"
+      },
+      (genreTree[batchGenre] || [batchGenre]).map((sg) => /* @__PURE__ */ React.createElement("option", { key: sg, value: sg }, sg))
+    ), /* @__PURE__ */ React.createElement(
+      "label",
+      {
+        className: "flex items-center gap-1 text-[10.5px] text-gray-300 cursor-pointer px-1",
+        title: "Si est\xE1 marcado, escribe los tags GENRE/SUBGENRE dentro de cada archivo f\xEDsico en disco"
+      },
+      /* @__PURE__ */ React.createElement(
+        "input",
+        {
+          type: "checkbox",
+          checked: batchWriteTags,
+          onChange: (e) => setBatchWriteTags(e.target.checked),
+          className: "accent-purple-500 cursor-pointer"
+        }
+      ),
+      /* @__PURE__ */ React.createElement("span", null, "Tag disco")
+    ), /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        disabled: isApplyingBatchGenre,
+        onClick: handleBatchApplyGenre,
+        className: "px-2.5 py-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold rounded text-xs cursor-pointer transition-all active:scale-95",
+        title: "Aplicar este G\xE9nero y Subg\xE9nero a todas las pistas seleccionadas"
+      },
+      isApplyingBatchGenre ? "Aplicando..." : "Aplicar G\xE9nero"
+    )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 text-[11px]" }, "Asignar a:"), /* @__PURE__ */ React.createElement(
       "select",
       {
         defaultValue: "",
@@ -7260,12 +7513,13 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         className: "w-full px-1.5 py-1 rounded bg-zinc-950 border border-zinc-800 focus:border-cyan-400 text-[10px] font-mono text-white placeholder-zinc-600 text-center outline-none"
       }
     )))), /* @__PURE__ */ React.createElement("tbody", null, filteredTracks.slice(0, visibleRowCount).map((tr, tIdx) => {
-      const trKey = tr.id || tr.file_path || tr.path || tIdx;
+      const trKey = getRowKey(tr, tIdx);
       const isSelected = selectedTrackKeys.has(trKey);
       const trTitle = tr.title || tr.t || tr.filename || (tr.path ? tr.path.split("/").pop() : "Desconocido");
       const trFile = tr.filename || tr.f || (tr.path ? tr.path.split("/").pop() : "");
       const trArtist = tr.artist || tr.a || "Desconocido";
-      const trGenre = tr.genre || tr.subgenre || "House";
+      const trGenre = tr.genre || "Desconocido";
+      const trSubgenre = tr.subgenre && tr.subgenre !== "Desconocido" && tr.subgenre.toLowerCase() !== trGenre.toLowerCase() ? tr.subgenre : "";
       const trFormat = tr.format || (tr.filename || tr.f || tr.path || "").split(".").pop().toUpperCase() || "FLAC";
       const trBpm = tr.bpm || tr.b || "--";
       const trKeyVal = tr.key || tr.k || tr.camelot || tr.camelot_key || "8A";
@@ -7333,22 +7587,25 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
           GenreTaxonomyInput,
           {
             filepath: tr.path || tr.file_path,
-            value: trGenre,
+            value: trSubgenre ? `${trGenre} / ${trSubgenre}` : trGenre,
             onCancel: () => setEditingGenreKey(null),
             onSaved: (res) => {
-              tr.genre = res.genre;
-              tr.subgenre = res.subgenre;
+              const gSaved = res.genre || trGenre;
+              const sSaved = res.subgenre || gSaved;
+              const pathSet = new Set(tr.path || tr.file_path ? [tr.path || tr.file_path] : []);
+              applyGenreToLibraryTracks(/* @__PURE__ */ new Set([trKey]), pathSet, gSaved, sSaved);
               setEditingGenreKey(null);
             }
           }
         ) : /* @__PURE__ */ React.createElement(
-          "span",
+          "div",
           {
             onClick: () => setEditingGenreKey(trKey),
             title: "Haz clic para editar g\xE9nero y subg\xE9nero",
-            className: "px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[100px] inline-block shadow-sm cursor-text hover:border-purple-500"
+            className: "flex flex-col items-center gap-0.5 cursor-text"
           },
-          trGenre
+          /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[115px] inline-block shadow-sm hover:border-purple-500" }, trGenre),
+          trSubgenre && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 rounded text-[9px] font-mono text-cyan-300 bg-zinc-900 border border-zinc-700/70 truncate max-w-[115px] inline-block" }, trSubgenre)
         )),
         /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800 text-cyan-400 border border-zinc-700 shadow-sm" }, trFormat)),
         /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "ws-bpm text-xs font-mono font-bold" }, trBpm)),
@@ -12071,7 +12328,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       if (!currentTrack || !currentTrack.id) return;
       const targetPath = currentTrack.path || currentTrack.f;
       if (!targetPath) return;
-      const gen = currentTrack.genre || "Tech House";
+      const gen = currentTrack.genre || "Techno";
       const subg = currentTrack.subgenre || (TAXONOMY_TREE2[gen] ? TAXONOMY_TREE2[gen][0] : "General");
       setBatchProgress(40);
       setBatchStatusMsg(`Enrutando ${currentTrack.t || currentTrack.title} a crate /${gen}/${subg}...`);
@@ -13862,7 +14119,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         }
         if (filterHeaderSubgenre) {
           const sgTerm = filterHeaderSubgenre.toLowerCase();
-          const trkSubgenre = ((t2 == null ? void 0 : t2.subgenre) || (TAXONOMY_TREE2[(t2 == null ? void 0 : t2.genre) || "Tech House"] ? TAXONOMY_TREE2[(t2 == null ? void 0 : t2.genre) || "Tech House"][0] : "Tech House")).toLowerCase();
+          const trkSubgenre = ((t2 == null ? void 0 : t2.subgenre) || (TAXONOMY_TREE2[(t2 == null ? void 0 : t2.genre) || "Techno"] ? TAXONOMY_TREE2[(t2 == null ? void 0 : t2.genre) || "Techno"][0] : "Tech House")).toLowerCase();
           if (!trkSubgenre.includes(sgTerm)) return false;
         }
         if (filterHeaderAcousticRole !== "ALL") {
@@ -13884,11 +14141,11 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           valA = a.a || a.artist || "";
           valB = b.a || b.artist || "";
         } else if (auditSortField === "genre") {
-          valA = a.genre || "House";
-          valB = b.genre || "House";
+          valA = a.genre || "Desconocido";
+          valB = b.genre || "Desconocido";
         } else if (auditSortField === "subgenre") {
-          valA = a.subgenre || (TAXONOMY_TREE2[a.genre || "Tech House"] ? TAXONOMY_TREE2[a.genre || "Tech House"][0] : "Tech House");
-          valB = b.subgenre || (TAXONOMY_TREE2[b.genre || "Tech House"] ? TAXONOMY_TREE2[b.genre || "Tech House"][0] : "Tech House");
+          valA = a.subgenre || (TAXONOMY_TREE2[a.genre || "Techno"] ? TAXONOMY_TREE2[a.genre || "Techno"][0] : "Tech House");
+          valB = b.subgenre || (TAXONOMY_TREE2[b.genre || "Techno"] ? TAXONOMY_TREE2[b.genre || "Techno"][0] : "Tech House");
         } else if (auditSortField === "bpm") {
           valA = parseFloat(a.b || a.bpm) || 0;
           valB = parseFloat(b.b || b.bpm) || 0;
@@ -14672,8 +14929,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           }
         ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col min-w-0 text-left" }, /* @__PURE__ */ React.createElement("span", { className: "font-semibold text-djcyan-400 text-xs truncate max-w-[210px] flex items-center gap-1.5", title: row.t || row.title || row.f }, /* @__PURE__ */ React.createElement("span", { className: "truncate" }, row.t || row.title || row.f || "Desconocido"), row.version_type && row.version_type !== "standard" && /* @__PURE__ */ React.createElement("span", { className: "px-1 py-0.2 rounded text-[8px] font-mono font-black uppercase bg-purple-950 text-purple-300 border border-purple-700/60 shrink-0" }, row.version_type)), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-mono truncate max-w-[210px]", title: row.f }, row.f || "")))),
         visibleColumns.artist && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-gray-300 truncate max-w-[120px]", title: row.a || row.artist }, row.a || row.artist),
-        visibleColumns.genre && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[95px] inline-block shadow-sm", title: row.genre || "House" }, row.genre || "House")),
-        visibleColumns.subgenre && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-djzinc-850 text-gray-300 border border-djzinc-750 truncate max-w-[110px] inline-block", title: !row.subgenre || ["Pop", "Electronic", "Dance", "Club", "Other"].includes(row.subgenre) ? row.genre || "Tech House" : row.subgenre }, !row.subgenre || ["Pop", "Electronic", "Dance", "Club", "Other"].includes(row.subgenre) ? row.genre || "Tech House" : row.subgenre)),
+        visibleColumns.genre && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[95px] inline-block shadow-sm", title: row.genre || "Desconocido" }, row.genre || "Desconocido")),
+        visibleColumns.subgenre && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-djzinc-850 text-gray-300 border border-djzinc-750 truncate max-w-[110px] inline-block", title: !row.subgenre || ["Pop", "Electronic", "Dance", "Club", "Other"].includes(row.subgenre) ? row.genre || "Desconocido" : row.subgenre }, !row.subgenre || ["Pop", "Electronic", "Dance", "Club", "Other"].includes(row.subgenre) ? row.genre || "Desconocido" : row.subgenre)),
         visibleColumns.format && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-djzinc-850 text-djcyan-400 border border-djzinc-750" }, row.format || (row.f ? row.f.split(".").pop().toUpperCase() : "FLAC"))),
         visibleColumns.sample_rate_khz && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center font-mono text-[10px] text-gray-300" }, row.sample_rate_khz ? `${row.sample_rate_khz} kHz` : "44.1 kHz"),
         visibleColumns.bitrate_kbps && /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center font-mono text-[10px] text-gray-300" }, row.bitrate_kbps ? `${row.bitrate_kbps} kbps` : row.format === "MP3" ? "320 kbps" : "1062 kbps"),
@@ -15248,7 +15505,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       ))), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-2.5 rounded border border-djzinc-800 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[11px] text-gray-400" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold" }, "Taxonom\xEDa Serato Crate"), /* @__PURE__ */ React.createElement(InfoTip, { title: "G\xE9nero y Taxonom\xEDa", text: "Clasificaci\xF3n en dos niveles (G\xE9nero ra\xEDz > Subg\xE9nero) que determina el etiquetado TCON y el ruteo f\xEDsico a carpetas y crates de Serato / Rekordbox." })), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-400 block mb-1" }, "G\xE9nero Ra\xEDz"), /* @__PURE__ */ React.createElement(
         "select",
         {
-          value: currentTrack.genre || "Tech House",
+          value: currentTrack.genre || "Techno",
           onChange: (e) => {
             const newG = e.target.value;
             updateCurrentTrackField("genre", newG);
@@ -15261,12 +15518,12 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       )), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-400 block mb-1" }, "Subg\xE9nero / Crate"), /* @__PURE__ */ React.createElement(
         "select",
         {
-          value: currentTrack.subgenre || (TAXONOMY_TREE2[currentTrack.genre || "Tech House"] ? TAXONOMY_TREE2[currentTrack.genre || "Tech House"][0] : "Tech House"),
+          value: currentTrack.subgenre || (TAXONOMY_TREE2[currentTrack.genre || "Techno"] ? TAXONOMY_TREE2[currentTrack.genre || "Techno"][0] : "Tech House"),
           onChange: (e) => updateCurrentTrackField("subgenre", e.target.value),
           className: "w-full bg-djzinc-900 border border-djzinc-700 rounded px-2 py-1 text-xs font-semibold text-djcyan-400 outline-none cursor-pointer"
         },
-        (TAXONOMY_TREE2[currentTrack.genre || "Tech House"] || [currentTrack.subgenre || "Tech House"]).map((sg) => /* @__PURE__ */ React.createElement("option", { key: sg, value: sg }, sg))
-      ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pt-1 border-t border-djzinc-850 text-[10px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 font-mono truncate max-w-[210px]", title: `/${currentTrack.genre || "Tech House"}/${currentTrack.subgenre || ""}/` }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "inline-block align-[-2px]" }), " /", currentTrack.genre || "Tech House", "/", currentTrack.subgenre || "General", "/"), /* @__PURE__ */ React.createElement(
+        (TAXONOMY_TREE2[currentTrack.genre || "Techno"] || [currentTrack.subgenre || "Tech House"]).map((sg) => /* @__PURE__ */ React.createElement("option", { key: sg, value: sg }, sg))
+      ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pt-1 border-t border-djzinc-850 text-[10px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400 font-mono truncate max-w-[210px]", title: `/${currentTrack.genre || "Techno"}/${currentTrack.subgenre || ""}/` }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "inline-block align-[-2px]" }), " /", currentTrack.genre || "Techno", "/", currentTrack.subgenre || "General", "/"), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -20386,7 +20643,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         displayAlbum: t.album || "",
         displayBpm: parseFloat(t.b || t.bpm || 128),
         displayKey: (t.k || t.key || "8A").toUpperCase(),
-        displayGenre: t.genre || "House",
+        displayGenre: t.genre || "Techno",
         displaySubgenre: t.subgenre || "Tech House",
         displayVersion: t.version || "Extended Mix",
         displayMood: t.mood_subtag || t.mood || "Peak Time / Pista",
@@ -20439,7 +20696,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
               displayAlbum: item.album || "",
               displayBpm: parseFloat(item.bpm || 128),
               displayKey: (item.key || "8A").toUpperCase(),
-              displayGenre: item.genre || "House",
+              displayGenre: item.genre || "Techno",
               displaySubgenre: item.subgenre || "Tech House",
               displayVersion: item.version || "Original Mix",
               displayMood: item.mood || "Peak Time / Pista",
@@ -20456,7 +20713,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
               displayAlbum: item.album || "",
               displayBpm: parseFloat(item.bpm || item.b || 128),
               displayKey: (item.key || item.k || "8A").toUpperCase(),
-              displayGenre: item.genre || "House",
+              displayGenre: item.genre || "Techno",
               displaySubgenre: item.subgenre || "Tech House",
               displayVersion: item.version || "Extended Mix",
               displayMood: item.mood || "Peak Time / Pista",
@@ -20902,12 +21159,12 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       }
     };
     const getGenreStats = (gen) => {
-      return tracks.filter((t) => (t.genre || "Tech House").toLowerCase() === gen.toLowerCase()).length;
+      return tracks.filter((t) => (t.genre || "Techno").toLowerCase() === gen.toLowerCase()).length;
     };
     const getSubgenreStats = (gen, subg) => {
       return tracks.filter((t) => {
-        const g = (t.genre || "Tech House").toLowerCase();
-        const sg = (t.subgenre || (TAXONOMY_TREE2[t.genre || "Tech House"] ? TAXONOMY_TREE2[t.genre || "Tech House"][0] : "")).toLowerCase();
+        const g = (t.genre || "Techno").toLowerCase();
+        const sg = (t.subgenre || (TAXONOMY_TREE2[t.genre || "Techno"] ? TAXONOMY_TREE2[t.genre || "Techno"][0] : "")).toLowerCase();
         return g === gen.toLowerCase() && sg === subg.toLowerCase();
       });
     };

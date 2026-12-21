@@ -5,6 +5,7 @@ from infrastructure.audio_adapter import AudioAdapter
 
 TAXONOMIA_DJ = {
     "Techno": [
+        "Tech House",
         "Peak Time / Driving",
         "Raw / Deep / Hypnotic",
         "Hard Techno / Industrial",
@@ -12,7 +13,6 @@ TAXONOMIA_DJ = {
         "Acid Techno"
     ],
     "House": [
-        "Tech House",
         "Deep House",
         "Afro House",
         "Melodic / Progressive House",

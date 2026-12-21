@@ -14,9 +14,9 @@ def test_set_y_get_genre_label_upsert(tmp_path):
     db.set_genre_label("/m/a.mp3", "TECHNO", "Hard Techno", source="user", signature=_sig())
     assert db.get_genre_label("/m/a.mp3") == {"genre": "TECHNO", "subgenre": "Hard Techno", "source": "user"}
 
-    db.set_genre_label("/m/a.mp3", "HOUSE", "Tech House", source="user")
+    db.set_genre_label("/m/a.mp3", "TECHNO", "Tech House", source="user")
     label = db.get_genre_label("/m/a.mp3")
-    assert label["genre"] == "HOUSE"
+    assert label["genre"] == "TECHNO"
     assert label["subgenre"] == "Tech House"
 
 
@@ -50,6 +50,6 @@ def test_knn_ignora_etiquetas_no_de_usuario(tmp_path):
 def test_knn_sin_consenso_devuelve_none(tmp_path):
     db = AuditCacheDB(str(tmp_path / "audit.db"))
     db.set_genre_label("/m/a.mp3", "TECHNO", "Hard Techno", signature=_sig(bpm=150.0))
-    db.set_genre_label("/m/b.mp3", "HOUSE", "Tech House", signature=_sig(bpm=151.0))
+    db.set_genre_label("/m/b.mp3", "TECHNO", "Tech House", signature=_sig(bpm=151.0))
     db.set_genre_label("/m/c.mp3", "TRANCE", "Uplifting / Psy-Trance", signature=_sig(bpm=152.0))
     assert db.predict_genre_by_neighbors(_sig(bpm=151.0)) is None

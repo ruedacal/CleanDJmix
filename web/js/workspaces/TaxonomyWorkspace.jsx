@@ -123,7 +123,7 @@ export const TaxonomyWorkspace = ({
             displayAlbum: t.album || '',
             displayBpm: parseFloat(t.b || t.bpm || 128),
             displayKey: (t.k || t.key || '8A').toUpperCase(),
-            displayGenre: t.genre || 'House',
+            displayGenre: t.genre || 'Techno',
             displaySubgenre: t.subgenre || 'Tech House',
             displayVersion: t.version || 'Extended Mix',
             displayMood: t.mood_subtag || t.mood || 'Peak Time / Pista',
@@ -182,7 +182,7 @@ export const TaxonomyWorkspace = ({
                         displayAlbum: item.album || '',
                         displayBpm: parseFloat(item.bpm || 128),
                         displayKey: (item.key || '8A').toUpperCase(),
-                        displayGenre: item.genre || 'House',
+                        displayGenre: item.genre || 'Techno',
                         displaySubgenre: item.subgenre || 'Tech House',
                         displayVersion: item.version || 'Original Mix',
                         displayMood: item.mood || 'Peak Time / Pista',
@@ -199,7 +199,7 @@ export const TaxonomyWorkspace = ({
                         displayAlbum: item.album || '',
                         displayBpm: parseFloat(item.bpm || item.b || 128),
                         displayKey: (item.key || item.k || '8A').toUpperCase(),
-                        displayGenre: item.genre || 'House',
+                        displayGenre: item.genre || 'Techno',
                         displaySubgenre: item.subgenre || 'Tech House',
                         displayVersion: item.version || 'Extended Mix',
                         displayMood: item.mood || 'Peak Time / Pista',
@@ -711,13 +711,13 @@ export const TaxonomyWorkspace = ({
     };
 
     const getGenreStats = (gen) => {
-        return tracks.filter(t => (t.genre || 'Tech House').toLowerCase() === gen.toLowerCase()).length;
+        return tracks.filter(t => (t.genre || 'Techno').toLowerCase() === gen.toLowerCase()).length;
     };
 
     const getSubgenreStats = (gen, subg) => {
         return tracks.filter(t => {
-            const g = (t.genre || 'Tech House').toLowerCase();
-            const sg = (t.subgenre || (TAXONOMY_TREE[t.genre || 'Tech House'] ? TAXONOMY_TREE[t.genre || 'Tech House'][0] : '')).toLowerCase();
+            const g = (t.genre || 'Techno').toLowerCase();
+            const sg = (t.subgenre || (TAXONOMY_TREE[t.genre || 'Techno'] ? TAXONOMY_TREE[t.genre || 'Techno'][0] : '')).toLowerCase();
             return g === gen.toLowerCase() && sg === subg.toLowerCase();
         });
     };

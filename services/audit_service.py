@@ -126,6 +126,52 @@ class AuditCacheDB:
                 ).fetchone()
         return dict(row) if row else None
 
+    def update_metadata_genre_batch(self, filepaths: list, genre: str, subgenre: str) -> int:
+        """Actualiza género y subgénero en metadata_cache y memoria RAM tras etiquetado manual/lote."""
+        if not filepaths:
+            return 0
+        updated_count = 0
+        with self._lock:
+            try:
+                with self._get_conn() as conn:
+                    cur = conn.cursor()
+                    for fp in filepaths:
+                        if not fp:
+                            continue
+                        row = cur.execute(
+                            "SELECT mtime, filesize, track_json FROM metadata_cache WHERE filepath = ?",
+                            (fp,),
+                        ).fetchone()
+                        if not row:
+                            continue
+                        try:
+                            trk = json.loads(row["track_json"])
+                        except Exception:
+                            continue
+                        if not isinstance(trk, dict):
+                            continue
+                        trk["genre"] = genre
+                        trk["subgenre"] = subgenre
+                        new_mtime = float(row["mtime"] or 0.0)
+                        new_size = int(row["filesize"] or 0)
+                        if os.path.exists(fp):
+                            try:
+                                new_mtime = os.path.getmtime(fp)
+                                new_size = os.path.getsize(fp)
+                            except Exception:
+                                pass
+                        new_json = json.dumps(trk)
+                        conn.execute(
+                            "INSERT OR REPLACE INTO metadata_cache (filepath, mtime, filesize, track_json, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)",
+                            (fp, new_mtime, new_size, new_json),
+                        )
+                        self._ram_meta_entries[fp] = (new_mtime, new_size, trk)
+                        self._ram_cache[fp] = trk
+                        updated_count += 1
+            except Exception as e:
+                print(f"[CACHE GENRE BATCH UPDATE ERR] {e}")
+        return updated_count
+
     def predict_genre_by_neighbors(self, signature: dict, k: int = 5):
         """k-NN sobre firmas acústicas etiquetadas por el usuario. None si no hay consenso."""
         if not signature:
@@ -2206,15 +2252,52 @@ return folderPath'''
                     )
 
                 calc_intensity = round((e_num / 100.0) * 0.7 + (float(info.get("danceability") or 80) / 100.0) * 0.3, 2)
-                track_genre = AudioProcessorService.normalizar_genero_canonico(
-                    info.get("genre") or info.get("subgenre") or "",
-                    bpm=bpm_num,
-                    filepath=full_path,
-                    title=title_str,
-                    artist=artist_str,
-                    intensity=calc_intensity
-                )
-                track_subgenre = track_genre
+                user_lbl = self.db_cache.get_genre_label(full_path) if getattr(self, "db_cache", None) else None
+                if user_lbl and user_lbl.get("genre") and user_lbl.get("genre") != "Desconocido":
+                    track_genre, track_subgenre = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                        raw_genre=str(user_lbl.get("genre") or ""),
+                        raw_subgenre=str(user_lbl.get("subgenre") or ""),
+                        bpm=bpm_num,
+                        filepath=full_path,
+                        title=title_str,
+                        artist=artist_str,
+                        intensity=calc_intensity,
+                        allow_online=False,
+                    )
+                    if track_genre == "Desconocido":
+                        track_genre = str(user_lbl["genre"])
+                        track_subgenre = str(user_lbl.get("subgenre") or track_genre)
+                else:
+                    track_genre, track_subgenre = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                        raw_genre=str(info.get("genre") or ""),
+                        raw_subgenre=str(info.get("subgenre") or ""),
+                        bpm=bpm_num,
+                        filepath=full_path,
+                        title=title_str,
+                        artist=artist_str,
+                        intensity=calc_intensity,
+                        allow_online=True,
+                    )
+                    if track_genre == "Desconocido":
+                        try:
+                            dsp_res = GenreClassifierDSP.classify_track(full_path, known_bpm=bpm_num)
+                            sig_dsp = dsp_res.get("signature") or {}
+                            knn_res = self.db_cache.predict_genre_by_neighbors(sig_dsp) if (getattr(self, "db_cache", None) and sig_dsp) else None
+                            if knn_res and knn_res.get("genre"):
+                                g_cand, s_cand = knn_res["genre"], knn_res["subgenre"]
+                            else:
+                                g_cand, s_cand = dsp_res.get("genre", "Desconocido"), dsp_res.get("subgenre", "Desconocido")
+                            if g_cand and g_cand != "Desconocido":
+                                ng, nsub = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                                    raw_genre=str(g_cand),
+                                    raw_subgenre=str(s_cand or ""),
+                                    bpm=bpm_num,
+                                    allow_online=False,
+                                )
+                                track_genre = ng if ng != "Desconocido" else str(g_cand).title()
+                                track_subgenre = nsub if nsub != "Desconocido" else str(s_cand or track_genre)
+                        except Exception:
+                            pass
                 v_type = TagSanitizerService.extraer_tipo_version(f"{title_str} {file}")
                 if opt_beatgrid:
                     grid_val = AudioProcessorService.validar_beatgrid_acustico(
@@ -2675,16 +2758,34 @@ return folderPath'''
 
         b_calc = float(bpm_str) if bpm_str != "--" else 126.0
         calc_intensity = round((float(energy_pct) / 100.0) * 0.7 + 0.24, 2) if energy_pct is not None else 0.5
-        genre_clean = AudioProcessorService.normalizar_genero_canonico(
-            genre_str or subgenre_str or "",
-            bpm=b_calc,
-            filepath=full_path,
-            title=title,
-            artist=artist,
-            intensity=calc_intensity
-        )
+        user_lbl = self.db_cache.get_genre_label(full_path) if getattr(self, "db_cache", None) else None
+        if user_lbl and user_lbl.get("genre") and user_lbl.get("genre") != "Desconocido":
+            genre_clean, sub_clean = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                raw_genre=str(user_lbl.get("genre") or ""),
+                raw_subgenre=str(user_lbl.get("subgenre") or ""),
+                bpm=b_calc,
+                filepath=full_path,
+                title=title,
+                artist=artist,
+                intensity=calc_intensity,
+                allow_online=False,
+            )
+            if genre_clean == "Desconocido":
+                genre_clean = str(user_lbl["genre"])
+                sub_clean = str(user_lbl.get("subgenre") or genre_clean)
+        else:
+            genre_clean, sub_clean = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                raw_genre=genre_str,
+                raw_subgenre=subgenre_str,
+                bpm=b_calc,
+                filepath=full_path,
+                title=title,
+                artist=artist,
+                intensity=calc_intensity,
+                allow_online=False,
+            )
         genre_str = genre_clean
-        subgenre_str = genre_clean
+        subgenre_str = sub_clean
 
         cues_frase = []
         if bpm_str != "--" and dur_str != "00:00":
