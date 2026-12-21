@@ -288,9 +288,10 @@
   ];
   var COPILOT_ITEM = { id: "copilot", fallback: "Copilot", icon: "Turntable", hint: "Monitor en vivo de cabina" };
   var AUTODJ_ITEM = { id: "autodj", labelKey: "nav_tab_autodj", fallback: "AutoDJ", icon: "Disc", hint: "Sesi\xF3n autom\xE1tica quir\xFArgica por g\xE9nero" };
+  var RECOMMENDER_ITEM = { id: "recommender", fallback: "Recomendador", icon: "Compass", hint: "Top 10 pistas para tu mezcla en vivo" };
   var LIBRARY_ITEM = { id: "library", fallback: "Colecci\xF3n", icon: "Library", hint: "Gestor y explorador de colecciones guardadas" };
   var MOBILE_PRIMARY_TABS = ["audit", "hotcues", "shazam", "setbuilder"];
-  var ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label }))), { ...COPILOT_ITEM, group: "En vivo" }, { ...AUTODJ_ITEM, group: "En vivo" }, { ...LIBRARY_ITEM, group: "Gesti\xF3n" }];
+  var ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label }))), { ...COPILOT_ITEM, group: "En vivo" }, { ...AUTODJ_ITEM, group: "En vivo" }, { ...RECOMMENDER_ITEM, group: "En vivo" }, { ...LIBRARY_ITEM, group: "Gesti\xF3n" }];
   var findNavItem = (id) => ALL_ITEMS.find((item) => item.id === id) || ALL_ITEMS[0];
   var navLabel = (item, t) => {
     if (!item.labelKey || typeof t !== "function") return item.fallback;
@@ -327,6 +328,8 @@
     auditInfo,
     trackCount,
     onOpenCopilot,
+    onOpenRecommender,
+    isDjing = false,
     onOpenLibrary,
     libraryCount = 0,
     isLibraryOpen = false
@@ -366,6 +369,31 @@
         /* @__PURE__ */ React.createElement(ShellIcons.Disc, { size: 18, className: activeTab === "autodj" ? "text-cyan-400" : "text-gray-400 group-hover:text-white" }),
         /* @__PURE__ */ React.createElement("span", { className: "bw-rail-label" }, navLabel(AUTODJ_ITEM, t)),
         /* @__PURE__ */ React.createElement("span", { className: "bw-rail-caption" }, navLabel(AUTODJ_ITEM, t))
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          disabled: !isDjing,
+          "aria-disabled": !isDjing ? "true" : void 0,
+          onClick: () => {
+            if (isDjing && onOpenRecommender) onOpenRecommender();
+          },
+          title: isDjing ? "Recomendador en vivo \u2014 Top 10 temas compatibles para la sesi\xF3n actual" : "Recomendador (Inactivo) \u2014 Se activa autom\xE1ticamente al detectar reproducci\xF3n o sesi\xF3n en vivo",
+          className: `bw-rail-item group ${expanded ? "is-expanded" : ""} ${isDjing ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20" : "opacity-40 cursor-not-allowed pointer-events-auto"}`,
+          style: isDjing ? { boxShadow: "0 0 16px rgba(16,185,129,0.2)" } : void 0
+        },
+        /* @__PURE__ */ React.createElement(
+          "span",
+          {
+            className: "bw-led",
+            style: isDjing ? { backgroundColor: "#34d399", boxShadow: "0 0 8px #34d399" } : void 0,
+            "aria-hidden": "true"
+          }
+        ),
+        /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 18, className: isDjing ? "text-emerald-300" : "text-zinc-500" }),
+        /* @__PURE__ */ React.createElement("span", { className: "bw-rail-label" }, RECOMMENDER_ITEM.fallback),
+        /* @__PURE__ */ React.createElement("span", { className: "bw-rail-caption" }, RECOMMENDER_ITEM.fallback),
+        expanded && /* @__PURE__ */ React.createElement("span", { className: `bw-rail-badge ${isDjing ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40" : ""}` }, isDjing ? "LIVE" : "Standby")
       ), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -478,6 +506,8 @@
     clubMode,
     onToggleClubMode,
     onOpenCopilot,
+    onOpenRecommender,
+    isDjing = false,
     onOpenMenu,
     helpItems,
     onOpenBitacora,
@@ -516,7 +546,20 @@
         },
         /* @__PURE__ */ React.createElement(ShellIcons.Grid, { size: 14, className: "text-cyan-400" }),
         /* @__PURE__ */ React.createElement("span", null, "Men\xFA")
-      ), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onOpenCopilot, className: "bw-btn bw-btn-live md:hidden h-8 px-2 text-xs", "aria-label": "Abrir Live Copilot" }, /* @__PURE__ */ React.createElement("span", { className: "bw-live-dot", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, "LIVE")), /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onOpenCopilot, className: "bw-btn bw-btn-live md:hidden h-8 px-2 text-xs", "aria-label": "Abrir Live Copilot" }, /* @__PURE__ */ React.createElement("span", { className: "bw-live-dot", "aria-hidden": "true" }), /* @__PURE__ */ React.createElement("span", null, "LIVE")), isDjing && onOpenRecommender && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onOpenRecommender,
+          className: "bw-btn h-8 px-2.5 text-xs font-mono font-bold bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-400/50 text-emerald-200",
+          style: { boxShadow: "0 0 14px rgba(16,185,129,0.25)" },
+          "aria-label": "Abrir Recomendador en vivo",
+          title: "Recomendador en vivo: Top 10 pistas para la sesi\xF3n actual"
+        },
+        /* @__PURE__ */ React.createElement("span", { className: "h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0", "aria-hidden": "true" }),
+        /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 14, className: "text-emerald-300 shrink-0" }),
+        /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Recomendador")
+      ), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -586,7 +629,7 @@
       )
     );
   };
-  var MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
+  var MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, onOpenRecommender, isDjing = false, helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
     const panelRef = useRef2(null);
     useEffect2(() => {
       if (!open) return void 0;
@@ -640,6 +683,21 @@
           },
           /* @__PURE__ */ React.createElement(ShellIcons.Disc, { size: 20, className: "text-cyan-400" }),
           /* @__PURE__ */ React.createElement("span", { className: "flex flex-col items-start min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-medium text-white truncate" }, "AutoDJ"), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-zinc-500 leading-snug text-left" }, "Sesi\xF3n autom\xE1tica quir\xFArgica por g\xE9nero"))
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            disabled: !isDjing,
+            "aria-disabled": !isDjing ? "true" : void 0,
+            onClick: () => {
+              if (!isDjing || !onOpenRecommender) return;
+              onClose();
+              onOpenRecommender();
+            },
+            className: `bw-sheet-tile ${isDjing ? "border-emerald-500/50 bg-emerald-500/15" : "opacity-40 cursor-not-allowed"}`
+          },
+          /* @__PURE__ */ React.createElement(ShellIcons.Compass, { size: 20, className: isDjing ? "text-emerald-400" : "text-zinc-500" }),
+          /* @__PURE__ */ React.createElement("span", { className: "flex flex-col items-start min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-2 text-sm font-medium text-white truncate" }, /* @__PURE__ */ React.createElement("span", null, "Recomendador"), /* @__PURE__ */ React.createElement("span", { className: `px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${isDjing ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40" : "bg-zinc-800 text-zinc-400"}` }, isDjing ? "LIVE" : "STANDBY")), /* @__PURE__ */ React.createElement("span", { className: "text-xs text-zinc-500 leading-snug text-left" }, isDjing ? "Top 10 temas en vivo seg\xFAn pista sonando" : "Pincha o reproduce para activarlo"))
         ), /* @__PURE__ */ React.createElement(
           "button",
           {
@@ -11127,8 +11185,296 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
   // web/js/modals/MixOracleModal.jsx
   var { useState: useState17, useEffect: useEffect18, useMemo: useMemo4 } = React;
 
+  // web/js/modals/RecommenderModal.jsx
+  var { useState: useState18, useEffect: useEffect19, useMemo: useMemo5, useCallback: useCallback6, useRef: useRef17 } = React;
+  var formatTimeSec = (sec) => {
+    const val = Number(sec);
+    if (!Number.isFinite(val) || val < 0) return "0:00";
+    const whole = Math.floor(val);
+    const hrs = Math.floor(whole / 3600);
+    const mins = Math.floor(whole % 3600 / 60);
+    const rem = whole % 60;
+    if (hrs > 0) return `${hrs}:${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+    return `${mins}:${String(rem).padStart(2, "0")}`;
+  };
+  var SOURCE_BADGES = {
+    AUTODJ: { label: "AUTODJ EN VIVO", cls: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40" },
+    SERATO_LIVE: { label: "SERATO LIVE", cls: "bg-purple-500/15 text-purple-300 border-purple-500/40" },
+    PRODJLINK: { label: "PRO DJ LINK", cls: "bg-blue-500/15 text-blue-300 border-blue-500/40" },
+    OS2L: { label: "VIRTUALDJ / OS2L", cls: "bg-amber-500/15 text-amber-300 border-amber-500/40" },
+    COPILOT: { label: "COPILOT CABINA", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" },
+    APP_DECK: { label: "CABINA APP", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" }
+  };
+  var RecommenderModal = ({
+    isOpen,
+    onClose,
+    liveSession = null,
+    getLiveTiming = null,
+    candidateTracks = [],
+    onPlayTrack = null
+  }) => {
+    var _a, _b;
+    const [loading, setLoading] = useState18(false);
+    const [error, setError] = useState18("");
+    const [payload, setPayload] = useState18(null);
+    const [tickNow, setTickNow] = useState18(() => Date.now());
+    const lastFetchedKeyRef = useRef17("");
+    const activeTrack = (liveSession == null ? void 0 : liveSession.currentTrack) || (payload == null ? void 0 : payload.current_track) || null;
+    const activeSource = ((liveSession == null ? void 0 : liveSession.source) || (payload == null ? void 0 : payload.source) || "APP_DECK").toUpperCase();
+    const activeSignature = useMemo5(() => {
+      if (!activeTrack) return "";
+      const p = activeTrack.path || activeTrack.filepath || activeTrack.f || "";
+      const t = activeTrack.title || activeTrack.t || "";
+      const a = activeTrack.artist || activeTrack.a || "";
+      return `${activeSource}|${p}|${t}|${a}`;
+    }, [activeSource, activeTrack]);
+    const fetchRecommendations = useCallback6(async (force = false) => {
+      var _a2, _b2, _c, _d, _e, _f;
+      if (!isOpen) return;
+      if (!force && loading) return;
+      setLoading(true);
+      setError("");
+      try {
+        const clientTiming = typeof getLiveTiming === "function" ? getLiveTiming() || {} : {};
+        const reqTrack = (liveSession == null ? void 0 : liveSession.isDjing) && (liveSession == null ? void 0 : liveSession.currentTrack) ? {
+          ...liveSession.currentTrack,
+          is_playing: true,
+          source: liveSession.source || "APP_DECK",
+          elapsed_sec: (_b2 = (_a2 = clientTiming.elapsedSec) != null ? _a2 : liveSession.currentTrack.elapsed_sec) != null ? _b2 : 0,
+          duration_sec: (_d = (_c = clientTiming.durationSec) != null ? _c : liveSession.currentTrack.duration_sec) != null ? _d : 0,
+          remaining_sec: (_f = (_e = clientTiming.remainingSec) != null ? _e : liveSession.currentTrack.remaining_sec) != null ? _f : 0
+        } : null;
+        const compactCandidates = Array.isArray(candidateTracks) ? candidateTracks.slice(0, 1200).map((t) => {
+          var _a3, _b3, _c2, _d2;
+          return {
+            id: t.id,
+            path: t.path || t.filepath || t.f || "",
+            title: t.title || t.t || "",
+            artist: t.artist || t.a || "",
+            bpm: t.bpm || t.b || "",
+            key: t.camelot || t.key || t.k || "",
+            genre: t.genre || t.g || "",
+            subgenre: t.subgenre || "",
+            energy: (_b3 = (_a3 = t.energy) != null ? _a3 : t.e) != null ? _b3 : null,
+            danceability: (_d2 = (_c2 = t.danceability) != null ? _c2 : t.dance) != null ? _d2 : null,
+            mood: t.mood || t.vibe || "",
+            duration: t.duration || "",
+            duration_sec: t.duration_sec || null,
+            comment: t.comment || t.tactical_comment || "",
+            recomendacion_dj: t.recomendacion_dj || "",
+            cover: t.cover || t.cover_url || "",
+            cues: Array.isArray(t.cues) ? t.cues.slice(0, 3) : []
+          };
+        }) : [];
+        const res = await fetch("/api/recommender/live", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            current_track: reqTrack,
+            candidate_tracks: compactCandidates,
+            limit: 10
+          })
+        });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        setPayload({ ...data, fetchedAt: Date.now() });
+        lastFetchedKeyRef.current = activeSignature;
+      } catch (err) {
+        setError("No se pudo calcular el listado en vivo. Reintenta.");
+      } finally {
+        setLoading(false);
+      }
+    }, [isOpen, loading, liveSession, getLiveTiming, candidateTracks, activeSignature]);
+    useEffect19(() => {
+      if (!isOpen) {
+        lastFetchedKeyRef.current = "";
+        return;
+      }
+      if (lastFetchedKeyRef.current !== activeSignature || !payload) {
+        fetchRecommendations(true);
+      }
+    }, [isOpen, activeSignature]);
+    useEffect19(() => {
+      if (!isOpen) return void 0;
+      setTickNow(Date.now());
+      const timer = setInterval(() => {
+        setTickNow(Date.now());
+      }, 1e3);
+      return () => clearInterval(timer);
+    }, [isOpen]);
+    useEffect19(() => {
+      if (!isOpen) return void 0;
+      const onKey = (e) => {
+        if (e.key === "Escape") onClose();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [isOpen, onClose]);
+    const timing = useMemo5(() => {
+      const direct = isOpen && typeof getLiveTiming === "function" ? getLiveTiming() : null;
+      if (direct && (direct.durationSec > 0 || direct.elapsedSec > 0)) {
+        const dur2 = Math.max(0, Number(direct.durationSec) || 0);
+        const elapsed2 = Math.min(dur2 || Infinity, Math.max(0, Number(direct.elapsedSec) || 0));
+        const rem2 = dur2 > 0 ? Math.max(0, dur2 - elapsed2) : Math.max(0, Number(direct.remainingSec) || 0);
+        const pct2 = dur2 > 0 ? Math.min(100, Math.max(0, elapsed2 / dur2 * 100)) : 0;
+        return { durationSec: dur2, elapsedSec: elapsed2, remainingSec: rem2, progressPct: pct2 };
+      }
+      const cur = (payload == null ? void 0 : payload.current_track) || (liveSession == null ? void 0 : liveSession.currentTrack) || {};
+      const dur = Math.max(0, Number(cur.duration_sec) || 0);
+      const baseElapsed = Math.max(0, Number(cur.elapsed_sec) || 0);
+      const driftSec = (payload == null ? void 0 : payload.fetchedAt) ? Math.max(0, (tickNow - payload.fetchedAt) / 1e3) : 0;
+      const elapsed = dur > 0 ? Math.min(dur, baseElapsed + driftSec) : baseElapsed + driftSec;
+      const rem = dur > 0 ? Math.max(0, dur - elapsed) : Math.max(0, (Number(cur.remaining_sec) || 0) - driftSec);
+      const pct = dur > 0 ? Math.min(100, Math.max(0, elapsed / dur * 100)) : 0;
+      return { durationSec: dur, elapsedSec: elapsed, remainingSec: rem, progressPct: pct };
+    }, [isOpen, getLiveTiming, payload, liveSession, tickNow]);
+    if (!isOpen) return null;
+    const currentInfo = (payload == null ? void 0 : payload.current_track) || (liveSession == null ? void 0 : liveSession.currentTrack) || null;
+    const recommendations = Array.isArray(payload == null ? void 0 : payload.recommendations) ? payload.recommendations.slice(0, 10) : [];
+    const sourceMeta = SOURCE_BADGES[activeSource] || SOURCE_BADGES.APP_DECK;
+    const urgentRemaining = timing.durationSec > 0 && timing.remainingSec <= 45;
+    const currentCover = getValidCover((currentInfo == null ? void 0 : currentInfo.cover) || ((currentInfo == null ? void 0 : currentInfo.path) ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : ""));
+    return /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: "fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2 sm:p-4",
+        style: { zIndex: 9999 },
+        role: "dialog",
+        "aria-modal": "true",
+        "aria-label": "Recomendador en vivo",
+        onClick: (e) => {
+          if (e.target === e.currentTarget) onClose();
+        }
+      },
+      /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "border border-cyan-500/40 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col",
+          style: { backgroundColor: "#0a0a11", maxHeight: "92vh" }
+        },
+        /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex items-center justify-between gap-3 shrink-0", style: { backgroundColor: "#10101a" } }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300" }, /* @__PURE__ */ React.createElement(Icons.Compass, { size: 17 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("h2", { className: "font-syne font-bold text-white text-sm sm:text-base tracking-wide truncate" }, "Recomendador en Vivo"), /* @__PURE__ */ React.createElement("span", { className: `inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border font-mono text-[10px] font-bold ${sourceMeta.cls}` }, /* @__PURE__ */ React.createElement("span", { className: "h-1.5 w-1.5 rounded-full animate-pulse", style: { backgroundColor: "currentColor" } }), sourceMeta.label)), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-zinc-400 truncate" }, "Top 10 temas compatibles con la mezcla actual y punto exacto donde ubicarlos"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0" }, /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: () => fetchRecommendations(true),
+            disabled: loading,
+            className: "inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-xs font-mono text-cyan-300 cursor-pointer disabled:opacity-50",
+            title: "Recalcular top 10 recomendaciones"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Refresh, { size: 13, className: loading ? "animate-spin" : "" }),
+          /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Refrescar")
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onClose,
+            className: "p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-white cursor-pointer",
+            "aria-label": "Cerrar recomendador"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Close, { size: 16 })
+        ))),
+        currentInfo ? /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 shrink-0", style: { backgroundColor: "#0d0d16" } }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col sm:flex-row sm:items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-14 w-14 rounded-xl overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow-lg" }, /* @__PURE__ */ React.createElement(
+          "img",
+          {
+            src: currentCover,
+            alt: currentInfo.title || "Car\xE1tula actual",
+            className: "h-full w-full object-cover",
+            onError: (e) => {
+              e.target.onerror = null;
+              e.target.src = DEFAULT_VINYL_SVG2;
+            }
+          }
+        ), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-400 border border-black animate-pulse" })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[10px] border border-white/5" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-sm sm:text-base truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2 text-xs font-mono text-zinc-400 mt-0.5" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[200px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "\u2022"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)} BPM` : "-- BPM"), /* @__PURE__ */ React.createElement(
+          "span",
+          {
+            className: "px-1.5 py-0.5 rounded font-bold text-[11px] bg-black/60 border",
+            style: {
+              color: currentInfo.camelot_color || "#22d3ee",
+              borderColor: `${currentInfo.camelot_color || "#22d3ee"}55`
+            }
+          },
+          currentInfo.camelot || "--"
+        ), currentInfo.mood && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[10px]" }, currentInfo.mood), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-amber-300" }, "E ", (_a = currentInfo.energy) != null ? _a : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] text-cyan-300" }, "D ", (_b = currentInfo.danceability) != null ? _b : "--", "%")))), /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            className: "flex sm:flex-col items-center sm:items-end justify-between gap-2 shrink-0 px-3 py-2 rounded-xl bg-black/50 border border-white/10",
+            style: { minWidth: "165px" }
+          },
+          /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-zinc-400" }, /* @__PURE__ */ React.createElement(Icons.Clock, { size: 12, className: urgentRemaining ? "text-amber-400" : "text-cyan-400" }), /* @__PURE__ */ React.createElement("span", null, "Tiempo restante")),
+          /* @__PURE__ */ React.createElement("div", { className: `font-mono font-black text-xl tabular-nums leading-none ${urgentRemaining ? "text-amber-400" : "text-emerald-300"}` }, "-", formatTimeSec(timing.remainingSec)),
+          /* @__PURE__ */ React.createElement("div", { className: "hidden sm:block text-[10px] font-mono text-zinc-500 tabular-nums" }, formatTimeSec(timing.elapsedSec), " / ", timing.durationSec > 0 ? formatTimeSec(timing.durationSec) : "--:--")
+        )), /* @__PURE__ */ React.createElement("div", { className: "mt-2.5 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden" }, /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            className: `h-full transition-all duration-500 ${urgentRemaining ? "bg-amber-400" : "bg-gradient-to-r from-cyan-400 to-emerald-400"}`,
+            style: { width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }
+          }
+        ))) : /* @__PURE__ */ React.createElement("div", { className: "px-4 py-4 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#0d0d16" } }, "Esperando detecci\xF3n de pista activa en reproducci\xF3n..."),
+        /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-3 sm:p-4 space-y-2 bg-[#05050a]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 px-1 pb-1" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[11px] uppercase tracking-wider text-zinc-400 font-bold" }, "Listado en vivo (", recommendations.length, " / 10 temas)"), /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono text-zinc-500 hidden sm:inline" }, "Ordenados por compatibilidad arm\xF3nica, BPM, energ\xEDa y comentario DJ")), error && /* @__PURE__ */ React.createElement("div", { className: "p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300" }, error), loading && recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center font-mono text-xs text-cyan-300" }, "Analizando sesi\xF3n en vivo y calculando Top 10 recomendaciones...") : recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center font-mono text-xs text-zinc-500" }, "No hay suficientes pistas locales en tu colecci\xF3n o carpeta cargada para recomendar. Carga una colecci\xF3n o carpeta para ver sugerencias.") : recommendations.map((rec, idx) => {
+          var _a2, _b2, _c;
+          const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ""));
+          const camColor = rec.camelot_color || "#22d3ee";
+          const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${(_a2 = rec.pitch_pct) != null ? _a2 : 0}%`;
+          return /* @__PURE__ */ React.createElement(
+            "div",
+            {
+              key: rec.id || rec.path || `${rec.title}-${idx}`,
+              className: "rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-2"
+            },
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-6 text-center font-mono text-xs font-black text-cyan-300 shrink-0" }, "#", idx + 1), /* @__PURE__ */ React.createElement(
+              "img",
+              {
+                src: recCover,
+                alt: rec.title || "Car\xE1tula",
+                loading: "lazy",
+                decoding: "async",
+                className: "h-11 w-11 rounded-lg object-cover border border-white/15 bg-black shrink-0",
+                onError: (e) => {
+                  e.target.onerror = null;
+                  e.target.src = DEFAULT_VINYL_SVG2;
+                }
+              }
+            ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white text-xs sm:text-sm truncate" }, rec.title), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300" }, rec.match_score, "%")), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 truncate" }, rec.artist))), onPlayTrack && rec.path && /* @__PURE__ */ React.createElement(
+              "button",
+              {
+                type: "button",
+                onClick: () => onPlayTrack(rec, 0, true),
+                className: "shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[11px] font-bold cursor-pointer",
+                title: "Preescuchar pista en deck de cabina"
+              },
+              /* @__PURE__ */ React.createElement(Icons.Play, { size: 12 }),
+              /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Escuchar")
+            )),
+            /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 font-mono text-[11px]" }, /* @__PURE__ */ React.createElement(
+              "span",
+              {
+                className: "px-2 py-0.5 rounded-md bg-black/70 border font-bold",
+                style: { color: camColor, borderColor: `${camColor}66` },
+                title: rec.harmonic_badge || "Compatibilidad arm\xF3nica"
+              },
+              rec.camelot || "--",
+              rec.harmonic_badge ? ` \xB7 ${rec.harmonic_badge}` : ""
+            ), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[10px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c = rec.danceability) != null ? _c : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove")),
+            /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[11px] font-mono text-zinc-200 flex items-start gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "shrink-0 text-emerald-400 font-bold uppercase text-[10px] mt-0.5" }, "D\xF3nde ponerla:"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 leading-snug" }, rec.dj_placement))
+          );
+        })),
+        /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2.5 border-t border-white/10 flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#10101a" } }, /* @__PURE__ */ React.createElement("span", { className: "truncate" }, (payload == null ? void 0 : payload.total_candidates) ? `${payload.total_candidates} pistas locales evaluadas` : "Listo para mezcla en cabina"), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onClose,
+            className: "px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold cursor-pointer shrink-0"
+          },
+          "Cerrar (ESC)"
+        ))
+      )
+    );
+  };
+
   // web/js/modals/UnifiedLibraryBrowserModal.jsx
-  var { useState: useState18, useEffect: useEffect19 } = React;
+  var { useState: useState19, useEffect: useEffect20 } = React;
   var UnifiedLibraryBrowserModal = ({
     isOpen = false,
     onClose = () => {
@@ -11146,15 +11492,15 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     isAppendMode = false
   }) => {
     if (!isOpen) return null;
-    const [currentPath, setCurrentPath] = useState18(initialPath || "");
-    const [parentPath, setParentPath] = useState18("");
-    const [folders, setFolders] = useState18([]);
-    const [files, setFiles] = useState18([]);
-    const [loading, setLoading] = useState18(false);
-    const [activeTab, setActiveTab] = useState18("folders");
-    const [stagedFolders, setStagedFolders] = useState18([]);
-    const [stagedFiles, setStagedFiles] = useState18([]);
-    const [selectedLibId, setSelectedLibId] = useState18(() => {
+    const [currentPath, setCurrentPath] = useState19(initialPath || "");
+    const [parentPath, setParentPath] = useState19("");
+    const [folders, setFolders] = useState19([]);
+    const [files, setFiles] = useState19([]);
+    const [loading, setLoading] = useState19(false);
+    const [activeTab, setActiveTab] = useState19("folders");
+    const [stagedFolders, setStagedFolders] = useState19([]);
+    const [stagedFiles, setStagedFiles] = useState19([]);
+    const [selectedLibId, setSelectedLibId] = useState19(() => {
       if (activeCustomLibId) return activeCustomLibId;
       if (customLibraries && customLibraries.length > 0) return customLibraries[0].id;
       return "";
@@ -11188,7 +11534,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       }
       setLoading(false);
     };
-    useEffect19(() => {
+    useEffect20(() => {
       fetchDirectoryListing(initialPath);
     }, [initialPath]);
     const handleAbrirFinder = async () => {
@@ -11424,7 +11770,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
   };
 
   // web/js/workspaces/AuditWorkspace.jsx
-  var { useState: useState19, useEffect: useEffect20, useRef: useRef17, useCallback: useCallback6, useMemo: useMemo5 } = React;
+  var { useState: useState20, useEffect: useEffect21, useRef: useRef18, useCallback: useCallback7, useMemo: useMemo6 } = React;
   var CompactHotCuesSummary = ({ track, cues = NV2_COLORS2, onOpenStudio, onSelectCue, selectedCueId = 1, t = (k) => k }) => {
     const activeCues = cues && Array.isArray(cues) && cues.length > 0 ? cues.filter((c) => c && !c.is_empty && (c.pos_ms !== void 0 && c.pos_ms !== null || c.pct !== void 0 && c.pct !== null)) : [];
     return /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950/90 border border-djzinc-800 rounded-lg p-2.5 flex flex-col gap-2 shadow-md" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-djzinc-800 pb-1.5" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djcyan-400 shadow-[0_0_6px_#06b6d4]" }), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-bold text-djcyan-300 uppercase tracking-wider font-mono" }, "8 Hot Cues (Resumen)")), onOpenStudio && /* @__PURE__ */ React.createElement(
@@ -11492,31 +11838,31 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     onOpenBeatgridStudio
   }) => {
     var _a;
-    const [localRutaOrigen, setLocalRutaOrigen] = useState19("");
+    const [localRutaOrigen, setLocalRutaOrigen] = useState20("");
     const rutaOrigen = currentFolder || localRutaOrigen;
     const setRutaOrigen = setCurrentFolder || setLocalRutaOrigen;
-    const [selectedLooseFiles, setSelectedLooseFiles] = useState19([]);
-    const [isAuditing, setIsAuditing] = useState19(false);
-    const [isLoadingDir, setIsLoadingDir] = useState19(false);
-    const [isExporting, setIsExporting] = useState19(false);
-    const [isInjecting, setIsInjecting] = useState19(false);
-    const [metrics, setMetrics] = useState19({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
-    const [filtro, setFiltro] = useState19("todos");
-    const [busqueda, setBusqueda] = useState19("");
-    const [filterHeaderAcousticRole, setFilterHeaderAcousticRole] = useState19("ALL");
-    const [batchModalOpen, setBatchModalOpen] = useState19(false);
-    const [duplicateModalOpen, setDuplicateModalOpen] = useState19(false);
-    const [batchProgress, setBatchProgress] = useState19(0);
-    const [batchStatusMsg, setBatchStatusMsg] = useState19("");
-    const [saveFeedback, setSaveFeedback] = useState19("");
-    const [sidebarOpen, setSidebarOpen] = useState19(false);
+    const [selectedLooseFiles, setSelectedLooseFiles] = useState20([]);
+    const [isAuditing, setIsAuditing] = useState20(false);
+    const [isLoadingDir, setIsLoadingDir] = useState20(false);
+    const [isExporting, setIsExporting] = useState20(false);
+    const [isInjecting, setIsInjecting] = useState20(false);
+    const [metrics, setMetrics] = useState20({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
+    const [filtro, setFiltro] = useState20("todos");
+    const [busqueda, setBusqueda] = useState20("");
+    const [filterHeaderAcousticRole, setFilterHeaderAcousticRole] = useState20("ALL");
+    const [batchModalOpen, setBatchModalOpen] = useState20(false);
+    const [duplicateModalOpen, setDuplicateModalOpen] = useState20(false);
+    const [batchProgress, setBatchProgress] = useState20(0);
+    const [batchStatusMsg, setBatchStatusMsg] = useState20("");
+    const [saveFeedback, setSaveFeedback] = useState20("");
+    const [sidebarOpen, setSidebarOpen] = useState20(false);
     const { width: inspectorWidth, onPointerDown: onInspectorResizeDown, resetWidth: onInspectorResetWidth } = useDrawerResize("bw_inspector_drawer_width", 540);
     const { width: columnsDrawerWidth, onPointerDown: onColumnsResizeDown, resetWidth: onColumnsResetWidth } = useDrawerResize("bw_columns_drawer_width", 540);
-    const [exportDropdownOpen, setExportDropdownOpen] = useState19(false);
-    const [mobileWorkflowTab, setMobileWorkflowTab] = useState19("analizar");
-    const [batchConfigured, setBatchConfigured] = useState19(false);
-    const [isAppendMode, setIsAppendMode] = useState19(false);
-    const [batchConfigOpts, setBatchConfigOpts] = useState19({
+    const [exportDropdownOpen, setExportDropdownOpen] = useState20(false);
+    const [mobileWorkflowTab, setMobileWorkflowTab] = useState20("analizar");
+    const [batchConfigured, setBatchConfigured] = useState20(false);
+    const [isAppendMode, setIsAppendMode] = useState20(false);
+    const [batchConfigOpts, setBatchConfigOpts] = useState20({
       fftLossless: true,
       trimSilences: true,
       beatgrid: true,
@@ -11532,12 +11878,12 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       stripWhitespace: true,
       onlyIncomplete: false
     });
-    const [mixOracleOpen, setMixOracleOpen] = useState19(false);
-    const [mixOracleTargetTrack, setMixOracleTargetTrack] = useState19(null);
-    const [selectedAuditIds, setSelectedAuditIds] = useState19(/* @__PURE__ */ new Set());
-    const [isSearchingSpotifyHD, setIsSearchingSpotifyHD] = useState19(false);
-    const [deleteModalState, setDeleteModalState] = useState19({ open: false, tracks: [], mode: "trash" });
-    const [saveModalState, setSaveModalState] = useState19({
+    const [mixOracleOpen, setMixOracleOpen] = useState20(false);
+    const [mixOracleTargetTrack, setMixOracleTargetTrack] = useState20(null);
+    const [selectedAuditIds, setSelectedAuditIds] = useState20(/* @__PURE__ */ new Set());
+    const [isSearchingSpotifyHD, setIsSearchingSpotifyHD] = useState20(false);
+    const [deleteModalState, setDeleteModalState] = useState20({ open: false, tracks: [], mode: "trash" });
+    const [saveModalState, setSaveModalState] = useState20({
       open: false,
       tracks: [],
       fields: {
@@ -11549,37 +11895,37 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         cover: true
       }
     });
-    const [deleteOriginalsOnUpgrade, setDeleteOriginalsOnUpgrade] = useState19(() => {
+    const [deleteOriginalsOnUpgrade, setDeleteOriginalsOnUpgrade] = useState20(() => {
       try {
         return localStorage.getItem("dj_metatagger_delete_originals") === "true";
       } catch (e) {
         return false;
       }
     });
-    const [internalTracks, setInternalTracks] = useState19([]);
+    const [internalTracks, setInternalTracks] = useState20([]);
     const tracks = externalTracks !== void 0 ? externalTracks : internalTracks;
     const setTracks = setExternalTracks !== void 0 ? setExternalTracks : setInternalTracks;
-    const [fftModalOpen, setFftModalOpen] = useState19(false);
-    const [fftAnalysisData, setFftAnalysisData] = useState19(null);
-    const [isAnalyzingFft, setIsAnalyzingFft] = useState19(false);
-    const [fsBrowserOpen, setFsBrowserOpen] = useState19(false);
-    const [fsCurrentPath, setFsCurrentPath] = useState19("");
-    const [fsParentPath, setFsParentPath] = useState19("");
-    const [fsFolders, setFsFolders] = useState19([]);
-    const [fsFiles, setFsFiles] = useState19([]);
-    const [selectedFsFiles, setSelectedFsFiles] = useState19([]);
-    const [stagedFolders, setStagedFolders] = useState19([]);
-    const [stagedFiles, setStagedFiles] = useState19([]);
-    const [fsActiveTab, setFsActiveTab] = useState19("folders");
-    const [fsLoading, setFsLoading] = useState19(false);
-    const [camelotModalOpen, setCamelotModalOpen] = useState19(false);
-    const tapTimesRef = useRef17([]);
-    const tableScrollRef = useRef17(null);
-    const isProcessCancelledRef = useRef17(false);
-    const activeAbortControllerRef = useRef17(null);
-    const activeLocalJobRef = useRef17(false);
-    const lastProgressChangeRef = useRef17(Date.now());
-    const [metricsCollapsed, setMetricsCollapsed] = useState19(() => {
+    const [fftModalOpen, setFftModalOpen] = useState20(false);
+    const [fftAnalysisData, setFftAnalysisData] = useState20(null);
+    const [isAnalyzingFft, setIsAnalyzingFft] = useState20(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState20(false);
+    const [fsCurrentPath, setFsCurrentPath] = useState20("");
+    const [fsParentPath, setFsParentPath] = useState20("");
+    const [fsFolders, setFsFolders] = useState20([]);
+    const [fsFiles, setFsFiles] = useState20([]);
+    const [selectedFsFiles, setSelectedFsFiles] = useState20([]);
+    const [stagedFolders, setStagedFolders] = useState20([]);
+    const [stagedFiles, setStagedFiles] = useState20([]);
+    const [fsActiveTab, setFsActiveTab] = useState20("folders");
+    const [fsLoading, setFsLoading] = useState20(false);
+    const [camelotModalOpen, setCamelotModalOpen] = useState20(false);
+    const tapTimesRef = useRef18([]);
+    const tableScrollRef = useRef18(null);
+    const isProcessCancelledRef = useRef18(false);
+    const activeAbortControllerRef = useRef18(null);
+    const activeLocalJobRef = useRef18(false);
+    const lastProgressChangeRef = useRef18(Date.now());
+    const [metricsCollapsed, setMetricsCollapsed] = useState20(() => {
       try {
         return localStorage.getItem("bw_metrics_collapsed") !== "false";
       } catch (e) {
@@ -11596,20 +11942,20 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         return next;
       });
     };
-    useEffect20(() => {
+    useEffect21(() => {
       const handleToggleEvent = () => toggleMetricsCollapsed();
       window.addEventListener("bw:toggle-metrics", handleToggleEvent);
       return () => window.removeEventListener("bw:toggle-metrics", handleToggleEvent);
     }, []);
-    useEffect20(() => {
+    useEffect21(() => {
       if (tracks && tracks.length > 0) {
         setMetricsCollapsed(false);
       }
     }, [tracks && tracks.length > 0]);
-    const [selectedCueId, setSelectedCueId] = useState19(1);
-    const [snapToGrid, setSnapToGrid] = useState19(true);
-    const [showBeatgrid, setShowBeatgrid] = useState19(true);
-    const [cueStudioModalOpen, setCueStudioModalOpen] = useState19(false);
+    const [selectedCueId, setSelectedCueId] = useState20(1);
+    const [snapToGrid, setSnapToGrid] = useState20(true);
+    const [showBeatgrid, setShowBeatgrid] = useState20(true);
+    const [cueStudioModalOpen, setCueStudioModalOpen] = useState20(false);
     const currentTrack = tracks.find((t2) => t2.id === selectedTrack) || tracks[0] || {};
     const resetAuditWorkspace = (keepFolder = false) => {
       if (!keepFolder) {
@@ -11651,7 +11997,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         onAuditProgressChange({ isAuditing: false, progress: 0, statusMsg: "" });
       }
     };
-    useEffect20(() => {
+    useEffect21(() => {
       const handleAuditEvt = (e) => {
         if (!e.detail) return;
         if (!activeLocalJobRef.current) return;
@@ -11830,7 +12176,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       );
       setTimeout(() => setSaveFeedback(""), 4e3);
     };
-    useEffect20(() => {
+    useEffect21(() => {
       if (typeof onAuditProgressChange === "function") {
         onAuditProgressChange({
           isAuditing,
@@ -11839,7 +12185,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         });
       }
     }, [isAuditing, batchProgress, batchStatusMsg, onAuditProgressChange]);
-    useEffect20(() => {
+    useEffect21(() => {
       if (!tracks || tracks.length === 0) {
         setMetrics({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
       } else {
@@ -12022,28 +12368,28 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       }
       return false;
     };
-    const badQualityTracks = useMemo5(() => {
+    const badQualityTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => isBadQualityTrack(t2));
     }, [tracks]);
-    const flacUpgradeTracks = useMemo5(() => {
+    const flacUpgradeTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => isFlacUpgradeCandidate(t2));
     }, [tracks]);
-    const missingMetaTracks = useMemo5(() => {
+    const missingMetaTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => !(t2 == null ? void 0 : t2.title) || !(t2 == null ? void 0 : t2.t) || String((t2 == null ? void 0 : t2.title) || (t2 == null ? void 0 : t2.t)).toLowerCase().trim() === "untitled" || !(t2 == null ? void 0 : t2.artist) || !(t2 == null ? void 0 : t2.a) || String((t2 == null ? void 0 : t2.artist) || (t2 == null ? void 0 : t2.a)).toLowerCase().trim() === "desconocido");
     }, [tracks]);
-    const missingCuesTracks = useMemo5(() => {
+    const missingCuesTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => !(t2 == null ? void 0 : t2.cues) || Array.isArray(t2 == null ? void 0 : t2.cues) && (t2 == null ? void 0 : t2.cues.length) === 0 || !(t2 == null ? void 0 : t2.hotcues));
     }, [tracks]);
-    const trimmedSilenceTracks = useMemo5(() => {
+    const trimmedSilenceTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => Boolean((t2 == null ? void 0 : t2.trim_start_ms) && (t2 == null ? void 0 : t2.trim_start_ms) > 0 || (t2 == null ? void 0 : t2.silence_trimmed) || (t2 == null ? void 0 : t2.zero_cross_trim)));
     }, [tracks]);
-    const excellentQualityTracks = useMemo5(() => {
+    const excellentQualityTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => !isBadQualityTrack(t2) && ((t2 == null ? void 0 : t2.format) === "FLAC" || (t2 == null ? void 0 : t2.format) === "WAV" || (t2 == null ? void 0 : t2.format) === "AIFF" || (t2 == null ? void 0 : t2.bitrate_kbps) && (t2 == null ? void 0 : t2.bitrate_kbps) >= 320));
     }, [tracks]);
-    const highEnergyTracks = useMemo5(() => {
+    const highEnergyTracks = useMemo6(() => {
       return (tracks || []).filter((t2) => Number((t2 == null ? void 0 : t2.e) || (t2 == null ? void 0 : t2.energy) || 0) >= 75);
     }, [tracks]);
-    const gridIssueTracks = useMemo5(() => {
+    const gridIssueTracks = useMemo6(() => {
       const badStates = /* @__PURE__ */ new Set(["corrupt", "offgrid", "offbeat", "drift", "low_confidence"]);
       return (tracks || []).filter((t2) => Boolean((t2 == null ? void 0 : t2.grid_status) && badStates.has(t2.grid_status)));
     }, [tracks]);
@@ -13342,7 +13688,7 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         }, 1400);
       }
     };
-    const [isAuditPaused, setIsAuditPaused] = useState19(false);
+    const [isAuditPaused, setIsAuditPaused] = useState20(false);
     const handleTogglePausaProceso = async () => {
       const nextState = !isAuditPaused;
       setIsAuditPaused(nextState);
@@ -13400,28 +13746,28 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         }
       }, 2e3);
     };
-    const [auditSortField, setAuditSortField] = useState19("id");
-    const [auditSortDir, setAuditSortDir] = useState19("asc");
-    const [filterHeaderSearch, setFilterHeaderSearch] = useState19("");
-    const [filterHeaderArtist, setFilterHeaderArtist] = useState19("");
-    const [filterHeaderFormat, setFilterHeaderFormat] = useState19("ALL");
-    const [filterHeaderKhz, setFilterHeaderKhz] = useState19("ALL");
-    const [filterHeaderKbps, setFilterHeaderKbps] = useState19("ALL");
-    const [filterHeaderQuality, setFilterHeaderQuality] = useState19("ALL");
-    const [filterHeaderLoss, setFilterHeaderLoss] = useState19("ALL");
-    const [filterHeaderCutoff, setFilterHeaderCutoff] = useState19("ALL");
-    const [filterHeaderLufs, setFilterHeaderLufs] = useState19("ALL");
-    const [filterHeaderDuration, setFilterHeaderDuration] = useState19("");
-    const [filterHeaderBpm, setFilterHeaderBpm] = useState19("");
-    const [filterHeaderKey, setFilterHeaderKey] = useState19("");
-    const [filterHeaderCues, setFilterHeaderCues] = useState19("ALL");
-    const [filterHeaderStatus, setFilterHeaderStatus] = useState19("ALL");
-    const [filterHeaderEnergy, setFilterHeaderEnergy] = useState19("ALL");
-    const [filterHeaderDance, setFilterHeaderDance] = useState19("ALL");
-    const [filterHeaderPhase, setFilterHeaderPhase] = useState19("ALL");
-    const [filterHeaderGenre, setFilterHeaderGenre] = useState19("");
-    const [filterHeaderSubgenre, setFilterHeaderSubgenre] = useState19("");
-    const [filterHeaderComment, setFilterHeaderComment] = useState19("");
+    const [auditSortField, setAuditSortField] = useState20("id");
+    const [auditSortDir, setAuditSortDir] = useState20("asc");
+    const [filterHeaderSearch, setFilterHeaderSearch] = useState20("");
+    const [filterHeaderArtist, setFilterHeaderArtist] = useState20("");
+    const [filterHeaderFormat, setFilterHeaderFormat] = useState20("ALL");
+    const [filterHeaderKhz, setFilterHeaderKhz] = useState20("ALL");
+    const [filterHeaderKbps, setFilterHeaderKbps] = useState20("ALL");
+    const [filterHeaderQuality, setFilterHeaderQuality] = useState20("ALL");
+    const [filterHeaderLoss, setFilterHeaderLoss] = useState20("ALL");
+    const [filterHeaderCutoff, setFilterHeaderCutoff] = useState20("ALL");
+    const [filterHeaderLufs, setFilterHeaderLufs] = useState20("ALL");
+    const [filterHeaderDuration, setFilterHeaderDuration] = useState20("");
+    const [filterHeaderBpm, setFilterHeaderBpm] = useState20("");
+    const [filterHeaderKey, setFilterHeaderKey] = useState20("");
+    const [filterHeaderCues, setFilterHeaderCues] = useState20("ALL");
+    const [filterHeaderStatus, setFilterHeaderStatus] = useState20("ALL");
+    const [filterHeaderEnergy, setFilterHeaderEnergy] = useState20("ALL");
+    const [filterHeaderDance, setFilterHeaderDance] = useState20("ALL");
+    const [filterHeaderPhase, setFilterHeaderPhase] = useState20("ALL");
+    const [filterHeaderGenre, setFilterHeaderGenre] = useState20("");
+    const [filterHeaderSubgenre, setFilterHeaderSubgenre] = useState20("");
+    const [filterHeaderComment, setFilterHeaderComment] = useState20("");
     const DEFAULT_AUDIT_COLUMNS = {
       id: true,
       waveform: true,
@@ -13514,7 +13860,7 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         ]
       }
     ];
-    const [visibleColumns, setVisibleColumns] = useState19(() => {
+    const [visibleColumns, setVisibleColumns] = useState20(() => {
       try {
         const saved = localStorage.getItem("bw_audit_visible_columns");
         if (saved) return { ...DEFAULT_AUDIT_COLUMNS, ...JSON.parse(saved) };
@@ -13522,10 +13868,10 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
       }
       return DEFAULT_AUDIT_COLUMNS;
     });
-    const [columnSelectorOpen, setColumnSelectorOpen] = useState19(false);
-    const [columnSearchText, setColumnSearchText] = useState19("");
-    const [isDragOver, setIsDragOver] = useState19(false);
-    const [libraryFolders, setLibraryFolders] = useState19(() => {
+    const [columnSelectorOpen, setColumnSelectorOpen] = useState20(false);
+    const [columnSearchText, setColumnSearchText] = useState20("");
+    const [isDragOver, setIsDragOver] = useState20(false);
+    const [libraryFolders, setLibraryFolders] = useState20(() => {
       try {
         const saved = localStorage.getItem("bw_library_folders_v2");
         if (saved) {
@@ -13541,10 +13887,10 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         { id: "f_close", name: "04 - Closing & Anthems", color: "cyan", collapsed: false, trackIds: [], subfolders: [] }
       ];
     });
-    const [selectedFolderId, setSelectedFolderId] = useState19("all");
-    const [isFolderSidebarOpen, setIsFolderSidebarOpen] = useState19(true);
-    const [folderMoveMenuOpen, setFolderMoveMenuOpen] = useState19(false);
-    const [cloudSyncStatus, setCloudSyncStatus] = useState19({ isSyncing: false, synced: false, lastSyncText: "" });
+    const [selectedFolderId, setSelectedFolderId] = useState20("all");
+    const [isFolderSidebarOpen, setIsFolderSidebarOpen] = useState20(true);
+    const [folderMoveMenuOpen, setFolderMoveMenuOpen] = useState20(false);
+    const [cloudSyncStatus, setCloudSyncStatus] = useState20({ isSyncing: false, synced: false, lastSyncText: "" });
     const handleCloudMetadataSync = async () => {
       setCloudSyncStatus({ isSyncing: true, synced: false, lastSyncText: "Sincronizando..." });
       try {
@@ -13787,7 +14133,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         }, 800);
       }
     };
-    const foldersFlatList = useMemo5(() => {
+    const foldersFlatList = useMemo6(() => {
       const list = [];
       libraryFolders.forEach((f) => {
         list.push({ id: f.id, name: f.name, color: f.color, isSub: false });
@@ -13799,7 +14145,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       });
       return list;
     }, [libraryFolders]);
-    const activeFolderMeta = useMemo5(() => {
+    const activeFolderMeta = useMemo6(() => {
       if (!selectedFolderId || selectedFolderId === "all") return null;
       const target = findFolderOrSub(libraryFolders, selectedFolderId);
       if (!target || !target.folder) return null;
@@ -13894,7 +14240,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       setFilterHeaderPhase("ALL");
       setFilterHeaderComment("");
     };
-    const searchIndex = useMemo5(() => {
+    const searchIndex = useMemo6(() => {
       if (!tracks || tracks.length === 0) return null;
       const tokenMap = /* @__PURE__ */ new Map();
       const tokenize = (str) => {
@@ -13924,8 +14270,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       }
       return tokenMap;
     }, [tracks]);
-    const searchBenchmarkRef = useRef17(0.2);
-    const tracksFiltrados = useMemo5(() => {
+    const searchBenchmarkRef = useRef18(0.2);
+    const tracksFiltrados = useMemo6(() => {
       const benchStart = performance.now();
       const parsed = busqueda && busqueda.length > 2 ? parseAIDJQuery(busqueda) : null;
       let baseTracks = tracks;
@@ -16221,7 +16567,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
   };
 
   // web/js/shell/CollectionTreeSidebar.jsx
-  var { useState: useState20, useMemo: useMemo6 } = React;
+  var { useState: useState21, useMemo: useMemo7 } = React;
   var getTrackKey = (trk) => {
     var _a, _b, _c, _d, _e, _f;
     return String((_f = (_e = (_d = (_c = (_b = (_a = trk == null ? void 0 : trk.id) != null ? _a : trk == null ? void 0 : trk.path) != null ? _b : trk == null ? void 0 : trk.filepath) != null ? _c : trk == null ? void 0 : trk.file_path) != null ? _d : trk == null ? void 0 : trk.f) != null ? _e : trk == null ? void 0 : trk.filename) != null ? _f : "");
@@ -16259,14 +16605,14 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     onExploreFolder = null,
     className = "w-72"
   }) => {
-    const [search, setSearch] = useState20("");
-    const [collapsedFolders, setCollapsedFolders] = useState20({});
-    const [dragOverFolderId, setDragOverFolderId] = useState20(null);
-    const activeLib = useMemo6(() => {
+    const [search, setSearch] = useState21("");
+    const [collapsedFolders, setCollapsedFolders] = useState21({});
+    const [dragOverFolderId, setDragOverFolderId] = useState21(null);
+    const activeLib = useMemo7(() => {
       if (!Array.isArray(customLibraries) || customLibraries.length === 0) return null;
       return customLibraries.find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries[0];
     }, [customLibraries, activeCustomLibId]);
-    const { rootFolders, totalTracksCount, isLibraryBacked } = useMemo6(() => {
+    const { rootFolders, totalTracksCount, isLibraryBacked } = useMemo7(() => {
       if (activeLib && Array.isArray(activeLib.folders) && activeLib.folders.length > 0) {
         return {
           rootFolders: activeLib.folders,
@@ -16453,7 +16799,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
   };
 
   // web/js/workspaces/HotCuesWorkspace.jsx
-  var { useState: useState21, useEffect: useEffect21, useRef: useRef18, useCallback: useCallback7, useMemo: useMemo7 } = React;
+  var { useState: useState22, useEffect: useEffect22, useRef: useRef19, useCallback: useCallback8, useMemo: useMemo8 } = React;
   var HotCuesWorkspace = ({
     tracks = [],
     setTracks,
@@ -16479,13 +16825,13 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     onSaveCustomLibraries = null
   }) => {
     var _a;
-    const [studioMode, setStudioMode] = useState21(propsStudioMode || "cues");
-    useEffect21(() => {
+    const [studioMode, setStudioMode] = useState22(propsStudioMode || "cues");
+    useEffect22(() => {
       if (propsStudioMode) setStudioMode(propsStudioMode);
     }, [propsStudioMode]);
-    const [tapTimes, setTapTimes] = useState21([]);
-    const autoLoadedColRef = useRef18(false);
-    useEffect21(() => {
+    const [tapTimes, setTapTimes] = useState22([]);
+    const autoLoadedColRef = useRef19(false);
+    useEffect22(() => {
       var _a2;
       if (autoLoadedColRef.current) return;
       if (tracks && tracks.length > 0) {
@@ -16515,8 +16861,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     const isSameTrackLoaded = Boolean(
       currentTrack && nowPlayingTrack && (String(nowPlayingTrack.id) === String(currentTrack.id) || nowPlayingTrack.path && nowPlayingTrack.path === currentTrack.path || nowPlayingTrack.f && nowPlayingTrack.f === currentTrack.f)
     );
-    const [playProgress, setLocalPlayProgress] = useState21(playProgressProp || 0);
-    useEffect21(() => {
+    const [playProgress, setLocalPlayProgress] = useState22(playProgressProp || 0);
+    useEffect22(() => {
       const onProgress = (ev) => {
         const detail = (ev == null ? void 0 : ev.detail) || {};
         const p = typeof detail.pct === "number" ? detail.pct : detail.progress;
@@ -16529,7 +16875,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       window.addEventListener("bw:progress", onProgress);
       return () => window.removeEventListener("bw:progress", onProgress);
     }, [currentTrack == null ? void 0 : currentTrack.id]);
-    useEffect21(() => {
+    useEffect22(() => {
       if (!currentTrack) return;
       if (!isSameTrackLoaded) {
         setLocalPlayProgress(0);
@@ -16556,34 +16902,34 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         setSelectedTrack(remaining.length > 0 ? remaining[0].id : null);
       }
     };
-    const [zoom, setZoom] = useState21(4);
-    const [snapToGrid, setSnapToGrid] = useState21(true);
-    const [showBeatgrid, setShowBeatgrid] = useState21(true);
-    const [followPlayhead, setFollowPlayhead] = useState21(true);
-    const [selectedCueId, setSelectedCueId] = useState21(1);
-    const [isRegeneratingMood, setIsRegeneratingMood] = useState21(false);
-    const [saveStatus, setSaveStatus] = useState21("");
-    const [isSavingBatch, setIsSavingBatch] = useState21(false);
-    const [filterQuery, setFilterQuery] = useState21("");
-    const [fsBrowserOpen, setFsBrowserOpen] = useState21(false);
-    const [carpetasSistema, setCarpetasSistema] = useState21([]);
-    const [rutaNavegacion, setRutaNavegacion] = useState21(currentFolder || "");
-    const [isLoadingDir, setIsLoadingDir] = useState21(false);
-    const [showTrackListDrawer, setShowTrackListDrawer] = useState21(false);
-    const [pitchPercent, setPitchPercent] = useState21(0);
-    const [pitchRange, setPitchRange] = useState21(8);
-    const [eqBass, setEqBass] = useState21(0);
-    const [eqMid, setEqMid] = useState21(0);
-    const [eqTreble, setEqTreble] = useState21(0);
-    const [mobileDeckMode, setMobileDeckMode] = useState21("pads");
-    const [autoMappingStatus, setAutoMappingStatus] = useState21("");
-    const [isCalibratingGrid, setIsCalibratingGrid] = useState21(false);
-    const [cuesVersionMode, setCuesVersionMode] = useState21("estandar");
-    const [cuesEstandar, setCuesEstandar] = useState21(null);
-    const [cuesAcustico, setCuesAcustico] = useState21(null);
-    const [isLoadingComparative, setIsLoadingComparative] = useState21(false);
-    const [showDiferenciasModal, setShowDiferenciasModal] = useState21(false);
-    const [diferenciasData, setDiferenciasData] = useState21(null);
+    const [zoom, setZoom] = useState22(4);
+    const [snapToGrid, setSnapToGrid] = useState22(true);
+    const [showBeatgrid, setShowBeatgrid] = useState22(true);
+    const [followPlayhead, setFollowPlayhead] = useState22(true);
+    const [selectedCueId, setSelectedCueId] = useState22(1);
+    const [isRegeneratingMood, setIsRegeneratingMood] = useState22(false);
+    const [saveStatus, setSaveStatus] = useState22("");
+    const [isSavingBatch, setIsSavingBatch] = useState22(false);
+    const [filterQuery, setFilterQuery] = useState22("");
+    const [fsBrowserOpen, setFsBrowserOpen] = useState22(false);
+    const [carpetasSistema, setCarpetasSistema] = useState22([]);
+    const [rutaNavegacion, setRutaNavegacion] = useState22(currentFolder || "");
+    const [isLoadingDir, setIsLoadingDir] = useState22(false);
+    const [showTrackListDrawer, setShowTrackListDrawer] = useState22(false);
+    const [pitchPercent, setPitchPercent] = useState22(0);
+    const [pitchRange, setPitchRange] = useState22(8);
+    const [eqBass, setEqBass] = useState22(0);
+    const [eqMid, setEqMid] = useState22(0);
+    const [eqTreble, setEqTreble] = useState22(0);
+    const [mobileDeckMode, setMobileDeckMode] = useState22("pads");
+    const [autoMappingStatus, setAutoMappingStatus] = useState22("");
+    const [isCalibratingGrid, setIsCalibratingGrid] = useState22(false);
+    const [cuesVersionMode, setCuesVersionMode] = useState22("estandar");
+    const [cuesEstandar, setCuesEstandar] = useState22(null);
+    const [cuesAcustico, setCuesAcustico] = useState22(null);
+    const [isLoadingComparative, setIsLoadingComparative] = useState22(false);
+    const [showDiferenciasModal, setShowDiferenciasModal] = useState22(false);
+    const [diferenciasData, setDiferenciasData] = useState22(null);
     const handleCargarComparativa = async (targetMode = "comparativa") => {
       if (!currentTrack) return;
       setIsLoadingComparative(true);
@@ -16947,15 +17293,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       };
     });
     const currentCue = activeCues.find((c) => (c.id !== void 0 ? c.id : 1) === selectedCueId) || activeCues[0] || {};
-    const [cueNameInput, setCueNameInput] = useState21(currentCue.name || "");
-    const [cueTimeInput, setCueTimeInput] = useState21(currentCue.time || "00:00.00");
-    const [tacticalComment, setTacticalComment] = useState21((currentTrack == null ? void 0 : currentTrack.comment) || "");
-    useEffect21(() => {
+    const [cueNameInput, setCueNameInput] = useState22(currentCue.name || "");
+    const [cueTimeInput, setCueTimeInput] = useState22(currentCue.time || "00:00.00");
+    const [tacticalComment, setTacticalComment] = useState22((currentTrack == null ? void 0 : currentTrack.comment) || "");
+    useEffect22(() => {
       if (currentTrack) {
         setTacticalComment(currentTrack.comment || "");
       }
     }, [currentTrack == null ? void 0 : currentTrack.id, currentTrack == null ? void 0 : currentTrack.comment]);
-    useEffect21(() => {
+    useEffect22(() => {
       setCueNameInput(currentCue.name || currentCue.short_name || `Cue ${selectedCueId}`);
       setCueTimeInput(currentCue.time || "00:00.00");
     }, [selectedCueId, currentCue.time, currentCue.name]);
@@ -18270,7 +18616,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
   };
 
   // web/js/workspaces/SpotifyWorkspace.jsx
-  var { useState: useState22, useEffect: useEffect22, useRef: useRef19, useCallback: useCallback8, useMemo: useMemo8 } = React;
+  var { useState: useState23, useEffect: useEffect23, useRef: useRef20, useCallback: useCallback9, useMemo: useMemo9 } = React;
   var SpotifyWorkspace = ({
     tracks: externalTracks,
     setTracks: externalSetTracks,
@@ -18285,7 +18631,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     onSaveCustomLibraries = null
   }) => {
     var _a, _b;
-    const [internalTracks, setInternalTracks] = useState22([]);
+    const [internalTracks, setInternalTracks] = useState23([]);
     const tracks = externalTracks !== void 0 ? externalTracks : internalTracks;
     const setTracks = externalSetTracks !== void 0 ? externalSetTracks : setInternalTracks;
     const handleCargarColeccion = (targetLibId = null) => {
@@ -18315,10 +18661,10 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         setTracks(colTracks);
       }
     };
-    const [spotifyUrl, setSpotifyUrl] = useState22("");
-    const [isAnalyzing, setIsAnalyzing] = useState22(false);
-    const [destDir, setDestDir] = useState22("/Users/admin/Music/mi musica");
-    useEffect22(() => {
+    const [spotifyUrl, setSpotifyUrl] = useState23("");
+    const [isAnalyzing, setIsAnalyzing] = useState23(false);
+    const [destDir, setDestDir] = useState23("/Users/admin/Music/mi musica");
+    useEffect23(() => {
       fetch("/api/directorio_descarga").then((r) => r.json()).then((data) => {
         if (data && data.path && typeof data.path === "string" && data.path.startsWith("/") && !data.path.includes('"') && !data.path.includes(":")) {
           setDestDir(data.path);
@@ -18326,23 +18672,23 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }).catch(() => {
       });
     }, []);
-    const [selectedFormat, setSelectedFormat] = useState22("flac");
-    const [downloadingMsg, setDownloadingMsg] = useState22("");
-    const [downloadProgress, setDownloadProgress] = useState22(0);
-    const [isDownloading, setIsDownloading] = useState22(false);
-    const [isAuditingFft, setIsAuditingFft] = useState22(false);
-    const [fftProgress, setFftProgress] = useState22(0);
-    const [fftMsg, setFftMsg] = useState22("");
-    const [selectedId, setSelectedId] = useState22(null);
-    const [spInspectorOpen, setSpInspectorOpen] = useState22(false);
+    const [selectedFormat, setSelectedFormat] = useState23("flac");
+    const [downloadingMsg, setDownloadingMsg] = useState23("");
+    const [downloadProgress, setDownloadProgress] = useState23(0);
+    const [isDownloading, setIsDownloading] = useState23(false);
+    const [isAuditingFft, setIsAuditingFft] = useState23(false);
+    const [fftProgress, setFftProgress] = useState23(0);
+    const [fftMsg, setFftMsg] = useState23("");
+    const [selectedId, setSelectedId] = useState23(null);
+    const [spInspectorOpen, setSpInspectorOpen] = useState23(false);
     const { width: spInspectorWidth, onPointerDown: onSpResizeDown, resetWidth: onSpResetWidth } = useDrawerResize("bw_sp_inspector_drawer_width", 540);
     const { width: poolColumnsDrawerWidth, onPointerDown: onPoolColumnsResizeDown, resetWidth: onPoolColumnsResetWidth } = useDrawerResize("bw_pool_columns_drawer_width", 540);
-    const [downloadSession, setDownloadSession] = useState22({ downloaded: [], failed: [] });
-    const [spSubView, setSpSubView] = useState22("catalog");
-    const [selectedDownloadedIds, setSelectedDownloadedIds] = useState22(/* @__PURE__ */ new Set());
-    const [isExportingXls, setIsExportingXls] = useState22(false);
-    const [xlsToast, setXlsToast] = useState22("");
-    const [deleteOriginalsOnUpgrade, setDeleteOriginalsOnUpgrade] = useState22(() => {
+    const [downloadSession, setDownloadSession] = useState23({ downloaded: [], failed: [] });
+    const [spSubView, setSpSubView] = useState23("catalog");
+    const [selectedDownloadedIds, setSelectedDownloadedIds] = useState23(/* @__PURE__ */ new Set());
+    const [isExportingXls, setIsExportingXls] = useState23(false);
+    const [xlsToast, setXlsToast] = useState23("");
+    const [deleteOriginalsOnUpgrade, setDeleteOriginalsOnUpgrade] = useState23(() => {
       try {
         return localStorage.getItem("dj_metatagger_delete_originals") === "true";
       } catch (e) {
@@ -18356,7 +18702,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       } catch (e) {
       }
     };
-    const [candidateModal, setCandidateModal] = useState22({
+    const [candidateModal, setCandidateModal] = useState23({
       open: false,
       targetTrack: null,
       candidates: [],
@@ -18447,12 +18793,12 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }));
       setCandidateModal((prev) => ({ ...prev, open: false }));
     };
-    const [fsBrowserOpen, setFsBrowserOpen] = useState22(false);
-    const [fsCurrentPath, setFsCurrentPath] = useState22("");
-    const [fsParentPath, setFsParentPath] = useState22("");
-    const [fsFolders, setFsFolders] = useState22([]);
-    const [fsLoading, setFsLoading] = useState22(false);
-    useEffect22(() => {
+    const [fsBrowserOpen, setFsBrowserOpen] = useState23(false);
+    const [fsCurrentPath, setFsCurrentPath] = useState23("");
+    const [fsParentPath, setFsParentPath] = useState23("");
+    const [fsFolders, setFsFolders] = useState23([]);
+    const [fsLoading, setFsLoading] = useState23(false);
+    useEffect23(() => {
       if (true) {
         const updateDownload = (pct, msg) => {
           if (!msg || msg.includes("detenid") || msg.includes("cancelad") || msg.includes("CANCELAD")) {
@@ -18763,7 +19109,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       } catch (_) {
       }
     };
-    const [poolVisibleColumns, setPoolVisibleColumns] = useState22(() => {
+    const [poolVisibleColumns, setPoolVisibleColumns] = useState23(() => {
       try {
         const saved = localStorage.getItem("bw_pool_visible_columns");
         if (saved) return { ...DEFAULT_POOL_COLUMNS, ...JSON.parse(saved) };
@@ -18771,9 +19117,9 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       }
       return DEFAULT_POOL_COLUMNS;
     });
-    const [poolColumnSelectorOpen, setPoolColumnSelectorOpen] = useState22(false);
-    const [poolColumnSearchText, setPoolColumnSearchText] = useState22("");
-    useEffect22(() => {
+    const [poolColumnSelectorOpen, setPoolColumnSelectorOpen] = useState23(false);
+    const [poolColumnSearchText, setPoolColumnSearchText] = useState23("");
+    useEffect23(() => {
       if (!poolColumnSelectorOpen) return;
       const handleKeyDown = (e) => {
         if (e.key === "Escape") {
@@ -18836,27 +19182,27 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         return next;
       });
     };
-    const [spSortField, setSpSortField] = useState22("title");
-    const [spSortDir, setSpSortDir] = useState22("asc");
-    const [spFilterSearch, setSpFilterSearch] = useState22("");
-    const [spFilterArtist, setSpFilterArtist] = useState22("");
-    const [spFilterGenre, setSpFilterGenre] = useState22("ALL");
-    const [spFilterSubgenre, setSpFilterSubgenre] = useState22("");
-    const [spFilterOrigin, setSpFilterOrigin] = useState22("ALL");
-    const [spFilterMatch, setSpFilterMatch] = useState22("ALL");
-    const [spFilterPreQuality, setSpFilterPreQuality] = useState22("ALL");
-    const [spFilterFormat, setSpFilterFormat] = useState22("ALL");
-    const [spFilterKhz, setSpFilterKhz] = useState22("ALL");
-    const [spFilterKbps, setSpFilterKbps] = useState22("ALL");
-    const [spFilterQuality, setSpFilterQuality] = useState22("ALL");
-    const [spFilterCutoff, setSpFilterCutoff] = useState22("ALL");
-    const [spFilterDuration, setSpFilterDuration] = useState22("");
-    const [spFilterBpm, setSpFilterBpm] = useState22("");
-    const [spFilterKey, setSpFilterKey] = useState22("ALL");
-    const [spFilterEnergy, setSpFilterEnergy] = useState22("ALL");
-    const [spFilterDance, setSpFilterDance] = useState22("ALL");
-    const [spFilterStatus, setSpFilterStatus] = useState22("ALL");
-    const poolUniqueGenres = useMemo8(() => {
+    const [spSortField, setSpSortField] = useState23("title");
+    const [spSortDir, setSpSortDir] = useState23("asc");
+    const [spFilterSearch, setSpFilterSearch] = useState23("");
+    const [spFilterArtist, setSpFilterArtist] = useState23("");
+    const [spFilterGenre, setSpFilterGenre] = useState23("ALL");
+    const [spFilterSubgenre, setSpFilterSubgenre] = useState23("");
+    const [spFilterOrigin, setSpFilterOrigin] = useState23("ALL");
+    const [spFilterMatch, setSpFilterMatch] = useState23("ALL");
+    const [spFilterPreQuality, setSpFilterPreQuality] = useState23("ALL");
+    const [spFilterFormat, setSpFilterFormat] = useState23("ALL");
+    const [spFilterKhz, setSpFilterKhz] = useState23("ALL");
+    const [spFilterKbps, setSpFilterKbps] = useState23("ALL");
+    const [spFilterQuality, setSpFilterQuality] = useState23("ALL");
+    const [spFilterCutoff, setSpFilterCutoff] = useState23("ALL");
+    const [spFilterDuration, setSpFilterDuration] = useState23("");
+    const [spFilterBpm, setSpFilterBpm] = useState23("");
+    const [spFilterKey, setSpFilterKey] = useState23("ALL");
+    const [spFilterEnergy, setSpFilterEnergy] = useState23("ALL");
+    const [spFilterDance, setSpFilterDance] = useState23("ALL");
+    const [spFilterStatus, setSpFilterStatus] = useState23("ALL");
+    const poolUniqueGenres = useMemo9(() => {
       const set = /* @__PURE__ */ new Set();
       (tracks || []).forEach((t2) => {
         if (t2.genre && typeof t2.genre === "string") set.add(t2.genre.trim());
@@ -18902,7 +19248,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
       if (spSortField !== field) return /* @__PURE__ */ React.createElement("span", { className: "text-gray-600 ml-1 text-[9px]" }, "\u2195");
       return /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 ml-1 font-bold text-[10px]" }, spSortDir === "asc" ? "\u25B2" : "\u25BC");
     };
-    const tracksFiltradosSp = useMemo8(() => {
+    const tracksFiltradosSp = useMemo9(() => {
       let result = tracks.filter((t2) => {
         if (spFilterSearch) {
           const term = spFilterSearch.toLowerCase();
@@ -20550,7 +20896,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
   };
 
   // web/js/workspaces/TaxonomyWorkspace.jsx
-  var { useState: useState23, useEffect: useEffect23, useRef: useRef20, useMemo: useMemo9, useCallback: useCallback9 } = React;
+  var { useState: useState24, useEffect: useEffect24, useRef: useRef21, useMemo: useMemo10, useCallback: useCallback10 } = React;
   var TaxonomyWorkspace = ({
     tracks = [],
     onTracksUpdated,
@@ -20566,21 +20912,21 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     onAddTracksToSpotify,
     onRemoveTrack
   }) => {
-    const [activeSubView, setActiveSubView] = useState23("search");
-    const [searchScope, setSearchScope] = useState23("all");
-    const [isSearchingOnline, setIsSearchingOnline] = useState23(false);
-    const [onlineResults, setOnlineResults] = useState23([]);
-    const [searchLocalResults, setSearchLocalResults] = useState23([]);
-    const [hasExecutedSearch, setHasExecutedSearch] = useState23(false);
-    const [selectedTaxIds, setSelectedTaxIds] = useState23(/* @__PURE__ */ new Set());
-    const [displayMode, setDisplayMode] = useState23("table");
-    const [taxSortField, setTaxSortField] = useState23("matchScore");
-    const [taxSortDir, setTaxSortDir] = useState23("desc");
-    const [taxFilterSearch, setTaxFilterSearch] = useState23("");
-    const [taxFilterGenre, setTaxFilterGenre] = useState23("ALL");
-    const [taxFilterOrigin, setTaxFilterOrigin] = useState23("ALL");
-    const [taxFilterEnergy, setTaxFilterEnergy] = useState23("ALL");
-    const [taxFilterDance, setTaxFilterDance] = useState23("ALL");
+    const [activeSubView, setActiveSubView] = useState24("search");
+    const [searchScope, setSearchScope] = useState24("all");
+    const [isSearchingOnline, setIsSearchingOnline] = useState24(false);
+    const [onlineResults, setOnlineResults] = useState24([]);
+    const [searchLocalResults, setSearchLocalResults] = useState24([]);
+    const [hasExecutedSearch, setHasExecutedSearch] = useState24(false);
+    const [selectedTaxIds, setSelectedTaxIds] = useState24(/* @__PURE__ */ new Set());
+    const [displayMode, setDisplayMode] = useState24("table");
+    const [taxSortField, setTaxSortField] = useState24("matchScore");
+    const [taxSortDir, setTaxSortDir] = useState24("desc");
+    const [taxFilterSearch, setTaxFilterSearch] = useState24("");
+    const [taxFilterGenre, setTaxFilterGenre] = useState24("ALL");
+    const [taxFilterOrigin, setTaxFilterOrigin] = useState24("ALL");
+    const [taxFilterEnergy, setTaxFilterEnergy] = useState24("ALL");
+    const [taxFilterDance, setTaxFilterDance] = useState24("ALL");
     const handleSortTax = (field) => {
       setTaxSortDir((prev) => taxSortField === field && prev === "asc" ? "desc" : "asc");
       setTaxSortField(field);
@@ -20589,18 +20935,18 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       if (taxSortField !== field) return /* @__PURE__ */ React.createElement("span", { className: "text-gray-600 ml-1 text-[9px]" }, "\u2195");
       return /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 ml-1 font-bold text-[10px]" }, taxSortDir === "asc" ? "\u25B2" : "\u25BC");
     };
-    const [aiQuery, setAiQuery] = useState23("");
-    const [selectedGenreFilter, setSelectedGenreFilter] = useState23("ALL");
-    const [selectedSubgenreFilterUI, setSelectedSubgenreFilterUI] = useState23("ALL");
-    const [selectedVersionFilter, setSelectedVersionFilter] = useState23("ALL");
-    const [selectedBpmFilter, setSelectedBpmFilter] = useState23("ALL");
-    const [selectedKeyFilter, setSelectedKeyFilter] = useState23("ALL");
-    const [selectedMoodFilter, setSelectedMoodFilter] = useState23("ALL");
-    const [isCamelotModalOpen, setIsCamelotModalOpen] = useState23(false);
-    const [showAdvancedFilters, setShowAdvancedFilters] = useState23(false);
-    const [feedbackMsg, setFeedbackMsg2] = useState23("");
-    const [isAddTagMenuOpen, setIsAddTagMenuOpen] = useState23(false);
-    const [activeTagTab, setActiveTagTab] = useState23("bpm");
+    const [aiQuery, setAiQuery] = useState24("");
+    const [selectedGenreFilter, setSelectedGenreFilter] = useState24("ALL");
+    const [selectedSubgenreFilterUI, setSelectedSubgenreFilterUI] = useState24("ALL");
+    const [selectedVersionFilter, setSelectedVersionFilter] = useState24("ALL");
+    const [selectedBpmFilter, setSelectedBpmFilter] = useState24("ALL");
+    const [selectedKeyFilter, setSelectedKeyFilter] = useState24("ALL");
+    const [selectedMoodFilter, setSelectedMoodFilter] = useState24("ALL");
+    const [isCamelotModalOpen, setIsCamelotModalOpen] = useState24(false);
+    const [showAdvancedFilters, setShowAdvancedFilters] = useState24(false);
+    const [feedbackMsg, setFeedbackMsg2] = useState24("");
+    const [isAddTagMenuOpen, setIsAddTagMenuOpen] = useState24(false);
+    const [activeTagTab, setActiveTagTab] = useState24("bpm");
     const handleRemoveToken = (tok) => {
       if (!tok) return;
       let newQuery = aiQuery;
@@ -20621,20 +20967,20 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       setIsAddTagMenuOpen(false);
       handleEjecutarBusqueda(newQuery);
     };
-    const [rutaBase, setRutaBase] = useState23("/Users/admin/Music/mi musica");
-    const [modo, setModo] = useState23("copy");
-    const [isRouting, setIsRouting] = useState23(false);
-    const [routeProgress, setRouteProgress] = useState23(0);
-    const [routeStatusMsg, setRouteStatusMsg] = useState23("");
-    const [resultSummary, setResultSummary] = useState23(null);
-    const [expandedGenre, setExpandedGenre] = useState23("Techno");
-    const [searchTerm, setSearchTerm] = useState23("");
-    const [selectedSubgenreFilter, setSelectedSubgenreFilter] = useState23(null);
-    useEffect23(() => {
+    const [rutaBase, setRutaBase] = useState24("/Users/admin/Music/mi musica");
+    const [modo, setModo] = useState24("copy");
+    const [isRouting, setIsRouting] = useState24(false);
+    const [routeProgress, setRouteProgress] = useState24(0);
+    const [routeStatusMsg, setRouteStatusMsg] = useState24("");
+    const [resultSummary, setResultSummary] = useState24(null);
+    const [expandedGenre, setExpandedGenre] = useState24("Techno");
+    const [searchTerm, setSearchTerm] = useState24("");
+    const [selectedSubgenreFilter, setSelectedSubgenreFilter] = useState24(null);
+    useEffect24(() => {
       handleEjecutarBusqueda("");
     }, []);
-    const parsedQuery = useMemo9(() => parseAIDJQuery(aiQuery), [aiQuery]);
-    const localTracks = useMemo9(() => {
+    const parsedQuery = useMemo10(() => parseAIDJQuery(aiQuery), [aiQuery]);
+    const localTracks = useMemo10(() => {
       return (Array.isArray(tracks) ? tracks : []).map((t) => ({
         ...t,
         isLocal: true,
@@ -20650,7 +20996,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         displayCover: t.cover || (t.path ? `/cover?path=${encodeURIComponent(t.path)}` : null)
       }));
     }, [tracks]);
-    const catalogTracks = useMemo9(() => {
+    const catalogTracks = useMemo10(() => {
       return DJ_CURATED_CATALOG.map((t) => ({
         ...t,
         isCatalog: true,
@@ -20666,7 +21012,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         displayCover: t.cover
       }));
     }, []);
-    const allPoolTracks = useMemo9(() => {
+    const allPoolTracks = useMemo10(() => {
       const combinedLocals = searchLocalResults.length > 0 ? searchLocalResults : localTracks;
       const combinedOnline = onlineResults.length > 0 ? onlineResults : catalogTracks;
       if (searchScope === "local") {
@@ -20734,7 +21080,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         setTimeout(() => setFeedbackMsg2(""), 4500);
       }
     };
-    const searchResults = useMemo9(() => {
+    const searchResults = useMemo10(() => {
       const hasTextQuery = Boolean(aiQuery && aiQuery.trim().length > 0);
       const qLower = (aiQuery || "").toLowerCase().trim();
       const queryWords = qLower.split(/\s+/).filter((w) => w.length >= 2 && !["para", "con", "del", "the", "los", "las", "por", "and"].includes(w));
@@ -22140,7 +22486,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
   };
 
   // web/js/workspaces/ShazamWorkspace.jsx
-  var { useState: useState24, useEffect: useEffect24, useRef: useRef21, useCallback: useCallback10 } = React;
+  var { useState: useState25, useEffect: useEffect25, useRef: useRef22, useCallback: useCallback11 } = React;
   var MAX_UPLOAD_BYTES = 45 * 1024 * 1024;
   var ShazamWorkspace = ({
     onSendToSpotify,
@@ -22151,56 +22497,56 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     onSaveCustomLibraries = null
   }) => {
     var _a, _b;
-    const [isListening, setIsListening] = useState24(false);
-    const [countdown, setCountdown] = useState24(10);
-    const [isAnalyzing, setIsAnalyzing] = useState24(false);
-    const [statusMsg, setStatusMsg] = useState24("");
-    const [identifiedTrack, setIdentifiedTrack] = useState24(null);
-    const [history, setHistory] = useState24([]);
-    const [previewPlaying, setPreviewPlaying] = useState24(false);
-    const [micLevel, setMicLevel] = useState24(0);
-    const audioRef = useRef21(new Audio());
-    const mediaRecorderRef = useRef21(null);
-    const audioStreamRef = useRef21(null);
-    const fileInputRef = useRef21(null);
-    const [fsBrowserOpen, setFsBrowserOpen] = useState24(false);
-    const timerRef = useRef21(null);
-    const animFrameRef = useRef21(null);
-    const audioCtxRef = useRef21(null);
-    const [dragOver, setDragOver] = useState24(false);
-    const [selectedEngine, setSelectedEngine] = useState24(() => {
+    const [isListening, setIsListening] = useState25(false);
+    const [countdown, setCountdown] = useState25(10);
+    const [isAnalyzing, setIsAnalyzing] = useState25(false);
+    const [statusMsg, setStatusMsg] = useState25("");
+    const [identifiedTrack, setIdentifiedTrack] = useState25(null);
+    const [history, setHistory] = useState25([]);
+    const [previewPlaying, setPreviewPlaying] = useState25(false);
+    const [micLevel, setMicLevel] = useState25(0);
+    const audioRef = useRef22(new Audio());
+    const mediaRecorderRef = useRef22(null);
+    const audioStreamRef = useRef22(null);
+    const fileInputRef = useRef22(null);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState25(false);
+    const timerRef = useRef22(null);
+    const animFrameRef = useRef22(null);
+    const audioCtxRef = useRef22(null);
+    const [dragOver, setDragOver] = useState25(false);
+    const [selectedEngine, setSelectedEngine] = useState25(() => {
       try {
         return localStorage.getItem("bw_radar_engine") || "hybrid";
       } catch (e) {
         return "hybrid";
       }
     });
-    const [radarEnvironment, setRadarEnvironment] = useState24(() => {
+    const [radarEnvironment, setRadarEnvironment] = useState25(() => {
       try {
         return localStorage.getItem("bw_radar_env") || "club";
       } catch (e) {
         return "club";
       }
     });
-    const [radarEvent, setRadarEvent] = useState24(null);
-    const recognizerRef = useRef21(null);
-    const [auddToken, setAuddToken] = useState24(() => {
+    const [radarEvent, setRadarEvent] = useState25(null);
+    const recognizerRef = useRef22(null);
+    const [auddToken, setAuddToken] = useState25(() => {
       try {
         return localStorage.getItem("bw_audd_token") || "";
       } catch (e) {
         return "";
       }
     });
-    const [showConfig, setShowConfig] = useState24(false);
-    const [micCaptureMode, setMicCaptureMode] = useState24("auto");
-    const [micPermissionError, setMicPermissionError] = useState24(null);
-    useEffect24(() => {
+    const [showConfig, setShowConfig] = useState25(false);
+    const [micCaptureMode, setMicCaptureMode] = useState25("auto");
+    const [micPermissionError, setMicPermissionError] = useState25(null);
+    useEffect25(() => {
       try {
         localStorage.setItem("bw_radar_engine", selectedEngine);
       } catch (e) {
       }
     }, [selectedEngine]);
-    useEffect24(() => {
+    useEffect25(() => {
       try {
         localStorage.setItem("bw_radar_env", radarEnvironment);
       } catch (e) {
@@ -22209,7 +22555,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         recognizerRef.current.setEnvironment(radarEnvironment);
       }
     }, [radarEnvironment]);
-    useEffect24(() => {
+    useEffect25(() => {
       recognizerRef.current = new Phase1FastRecognizer({
         workerGatewayUrl: "https://beatwave-radar-gateway.workers.dev",
         environment: radarEnvironment,
@@ -22257,13 +22603,13 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         }
       });
     }, []);
-    useEffect24(() => {
+    useEffect25(() => {
       try {
         localStorage.setItem("bw_audd_token", auddToken);
       } catch (e) {
       }
     }, [auddToken]);
-    const [notebookTracks, setNotebookTracks] = useState24(() => {
+    const [notebookTracks, setNotebookTracks] = useState25(() => {
       try {
         const saved = localStorage.getItem("beatwave_shazam_notebook");
         return saved ? JSON.parse(saved) : [];
@@ -22271,8 +22617,8 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         return [];
       }
     });
-    const [notebookFeedback, setNotebookFeedback] = useState24("");
-    useEffect24(() => {
+    const [notebookFeedback, setNotebookFeedback] = useState25("");
+    useEffect25(() => {
       try {
         localStorage.setItem("beatwave_shazam_notebook", JSON.stringify(notebookTracks));
       } catch (e) {
@@ -22381,7 +22727,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
       setNotebookFeedback(`\u2713 Archivo TXT descargado: ${filename}`);
       setTimeout(() => setNotebookFeedback(""), 4e3);
     };
-    useEffect24(() => {
+    useEffect25(() => {
       const audio = audioRef.current;
       const handleEnded = () => setPreviewPlaying(false);
       const handlePause = () => setPreviewPlaying(false);
@@ -22421,7 +22767,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         }
       };
     }, []);
-    const togglePlayPreview = useCallback10((url) => {
+    const togglePlayPreview = useCallback11((url) => {
       if (!url) return;
       const audio = audioRef.current;
       if (previewPlaying && audio.src === url) {
@@ -22432,7 +22778,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         audio.play().then(() => setPreviewPlaying(true)).catch((e) => console.error("Error reproduciendo preview:", e));
       }
     }, [previewPlaying]);
-    const handleRecognitionResponse = useCallback10((res, elapsedMs = null) => {
+    const handleRecognitionResponse = useCallback11((res, elapsedMs = null) => {
       setIsAnalyzing(false);
       if (res && res.status === "ok") {
         const engineTag = res.motor_usado ? ` [v\xEDa ${res.motor_usado}]` : "";
@@ -23445,12 +23791,12 @@ ${text}`);
   };
 
   // web/js/workspaces/LogsWorkspace.jsx
-  var { useState: useState25 } = React;
+  var { useState: useState26 } = React;
 
   // web/js/workspaces/TrendsWorkspace.jsx
-  var { useState: useState26, useEffect: useEffect25, useMemo: useMemo10 } = React;
+  var { useState: useState27, useEffect: useEffect26, useMemo: useMemo11 } = React;
   var TrendsWorkspace = ({ lang = "es" }) => {
-    const [trendsData, setTrendsData] = useState26({
+    const [trendsData, setTrendsData] = useState27({
       last_crawled_at: "Sincronizando...",
       next_scheduled_run: "Martes 23:00",
       items: [],
@@ -23462,14 +23808,14 @@ ${text}`);
       dj_gear: [],
       trends_radar: []
     });
-    const [loading, setLoading] = useState26(true);
-    const [isCrawling, setIsCrawling] = useState26(false);
-    const [selectedCategory, setSelectedCategory] = useState26("todas");
-    const [selectedCity, setSelectedCity] = useState26("Madrid");
-    const [searchQuery, setSearchQuery] = useState26("");
-    const [dateFilter, setDateFilter] = useState26("all");
-    const [readingArticle, setReadingArticle] = useState26(null);
-    const [copiedRef, setCopiedRef] = useState26(false);
+    const [loading, setLoading] = useState27(true);
+    const [isCrawling, setIsCrawling] = useState27(false);
+    const [selectedCategory, setSelectedCategory] = useState27("todas");
+    const [selectedCity, setSelectedCity] = useState27("Madrid");
+    const [searchQuery, setSearchQuery] = useState27("");
+    const [dateFilter, setDateFilter] = useState27("all");
+    const [readingArticle, setReadingArticle] = useState27(null);
+    const [copiedRef, setCopiedRef] = useState27(false);
     const categories = [
       { id: "todas", label: lang === "en" ? "All Trends" : "Todas las Novedades", icon: "\u{1F310}" },
       { id: "Festivales & Eventos", label: lang === "en" ? "Events (Time To House)" : "Eventos & Clubs (Time To House)", icon: "\u{1F3AA}" },
@@ -23501,7 +23847,7 @@ ${text}`);
         setLoading(false);
       }
     };
-    useEffect25(() => {
+    useEffect26(() => {
       fetchTrends();
     }, []);
     const handleRunCrawler = async () => {
@@ -23532,7 +23878,7 @@ ${text}`);
       } catch (_) {
       }
     };
-    const filteredItems = useMemo10(() => {
+    const filteredItems = useMemo11(() => {
       const items = trendsData.items || [];
       return items.filter((item) => {
         const matchCat = selectedCategory === "todas" || item.category === selectedCategory;
@@ -23555,7 +23901,7 @@ ${text}`);
         return true;
       });
     }, [trendsData, selectedCategory, searchQuery, dateFilter]);
-    const festivals = useMemo10(() => {
+    const festivals = useMemo11(() => {
       let list = trendsData.festivals_calendar || [];
       if (selectedCity && selectedCity !== "Todas") {
         list = list.filter((f) => (f.city || "").toLowerCase() === selectedCity.toLowerCase());
@@ -23566,7 +23912,7 @@ ${text}`);
         (f) => (f.name || "").toLowerCase().includes(q) || (f.city || "").toLowerCase().includes(q) || (f.venue || "").toLowerCase().includes(q) || (f.headliners || []).some((h) => h.toLowerCase().includes(q))
       );
     }, [trendsData, selectedCity, searchQuery]);
-    const setBreakdowns = useMemo10(() => {
+    const setBreakdowns = useMemo11(() => {
       const list = trendsData.set_breakdowns || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -23574,7 +23920,7 @@ ${text}`);
         (s) => (s.artist || "").toLowerCase().includes(q) || (s.event || "").toLowerCase().includes(q) || (s.tactical_breakdown || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const interviews = useMemo10(() => {
+    const interviews = useMemo11(() => {
       const list = trendsData.interviews || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -23582,7 +23928,7 @@ ${text}`);
         (it) => (it.artist || "").toLowerCase().includes(q) || (it.headline || "").toLowerCase().includes(q) || (it.quote || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const controllers = useMemo10(() => {
+    const controllers = useMemo11(() => {
       const list = trendsData.controllers || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -23590,7 +23936,7 @@ ${text}`);
         (c) => (c.name || "").toLowerCase().includes(q) || (c.brand || "").toLowerCase().includes(q) || (c.description || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const gadgets = useMemo10(() => {
+    const gadgets = useMemo11(() => {
       const list = trendsData.gadgets || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -23598,7 +23944,7 @@ ${text}`);
         (g) => (g.name || "").toLowerCase().includes(q) || (g.category || "").toLowerCase().includes(q) || (g.utility || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const djGear = useMemo10(() => {
+    const djGear = useMemo11(() => {
       const list = trendsData.dj_gear || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -23606,7 +23952,7 @@ ${text}`);
         (dg) => (dg.name || "").toLowerCase().includes(q) || (dg.brand || "").toLowerCase().includes(q) || (dg.type || "").toLowerCase().includes(q) || (dg.description || "").toLowerCase().includes(q)
       );
     }, [trendsData, searchQuery]);
-    const radarItems = useMemo10(() => {
+    const radarItems = useMemo11(() => {
       const list = trendsData.trends_radar || [];
       const q = searchQuery.toLowerCase().trim();
       if (!q) return list;
@@ -23911,7 +24257,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/SetBuilderWorkspace.jsx
-  var { useState: useState27, useEffect: useEffect26, useRef: useRef22, useMemo: useMemo11, useCallback: useCallback11 } = React;
+  var { useState: useState28, useEffect: useEffect27, useRef: useRef23, useMemo: useMemo12, useCallback: useCallback12 } = React;
   function parseCamelotKey(keyStr) {
     if (!keyStr || keyStr === "--" || keyStr === "?") return null;
     const match = String(keyStr).trim().toUpperCase().match(/^(\d{1,2})([AB])$/);
@@ -24106,24 +24452,24 @@ Respuesta: ${qa.a}`).join("\n\n"),
     activeCustomLibId = null,
     onSaveCustomLibraries = null
   }) => {
-    const [setName, setSetName] = useState27("BeatWave_Mainstage_Set");
-    const [selectedTrackIdx, setSelectedTrackIdx] = useState27(null);
-    const [isAddDrawerOpen, setIsAddDrawerOpen] = useState27(false);
-    const [fsBrowserOpen, setFsBrowserOpen] = useState27(false);
-    const [searchAddQuery, setSearchAddQuery] = useState27("");
-    const [exportStatus, setExportStatus] = useState27(null);
-    const [isExporting, setIsExporting] = useState27(false);
-    const [isAuditingSet, setIsAuditingSet] = useState27(false);
-    const [auditSetProgress, setAuditSetProgress] = useState27(0);
-    const [folderLoading, setFolderLoading] = useState27(false);
-    const [folderProgress, setFolderProgress] = useState27({ pct: 0, msg: "" });
-    const [viewMode, setViewMode] = useState27("list");
-    const [graphData, setGraphData] = useState27({ nodes: [], edges: [] });
-    const [isLoadingGraph, setIsLoadingGraph] = useState27(false);
-    const [aiAuditResult, setAiAuditResult] = useState27(null);
-    const [isLoadingAiAudit, setIsLoadingAiAudit] = useState27(false);
-    const [hoveredFlowIdx, setHoveredFlowIdx] = useState27(null);
-    useEffect26(() => {
+    const [setName, setSetName] = useState28("BeatWave_Mainstage_Set");
+    const [selectedTrackIdx, setSelectedTrackIdx] = useState28(null);
+    const [isAddDrawerOpen, setIsAddDrawerOpen] = useState28(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState28(false);
+    const [searchAddQuery, setSearchAddQuery] = useState28("");
+    const [exportStatus, setExportStatus] = useState28(null);
+    const [isExporting, setIsExporting] = useState28(false);
+    const [isAuditingSet, setIsAuditingSet] = useState28(false);
+    const [auditSetProgress, setAuditSetProgress] = useState28(0);
+    const [folderLoading, setFolderLoading] = useState28(false);
+    const [folderProgress, setFolderProgress] = useState28({ pct: 0, msg: "" });
+    const [viewMode, setViewMode] = useState28("list");
+    const [graphData, setGraphData] = useState28({ nodes: [], edges: [] });
+    const [isLoadingGraph, setIsLoadingGraph] = useState28(false);
+    const [aiAuditResult, setAiAuditResult] = useState28(null);
+    const [isLoadingAiAudit, setIsLoadingAiAudit] = useState28(false);
+    const [hoveredFlowIdx, setHoveredFlowIdx] = useState28(null);
+    useEffect27(() => {
       if (!auditTracks || auditTracks.length === 0 || !setTracks || setTracks.length === 0) return;
       let hasChanges = false;
       const updated = setTracks.map((st) => {
@@ -24156,7 +24502,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setSetTracks(updated);
       }
     }, [auditTracks]);
-    const stats = useMemo11(() => {
+    const stats = useMemo12(() => {
       if (!setTracks || setTracks.length === 0) {
         return { totalDurationSec: 0, minBpm: 0, maxBpm: 0, avgBpm: 0, avgLufs: 0, harmonicScore: 100, pendingAuditCount: 0 };
       }
@@ -24192,7 +24538,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const harmonicScore = setTracks.length <= 1 ? 100 : Math.round(totalScore / transitionsCount);
       return { totalDurationSec: totalSec, minBpm, maxBpm, avgBpm, avgLufs, harmonicScore, pendingAuditCount: pendingAudit };
     }, [setTracks]);
-    const formattedDuration = useMemo11(() => {
+    const formattedDuration = useMemo12(() => {
       const s = stats.totalDurationSec;
       const hrs = Math.floor(s / 3600);
       const mins = Math.floor(s % 3600 / 60);
@@ -25525,7 +25871,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/MapWorkspace.jsx
-  var { useState: useState28, useEffect: useEffect27, useRef: useRef23, useMemo: useMemo12, useCallback: useCallback12 } = React;
+  var { useState: useState29, useEffect: useEffect28, useRef: useRef24, useMemo: useMemo13, useCallback: useCallback13 } = React;
   var MAP_CAMELOT_COLORS2 = {
     "1A": "#00e5ff",
     "1B": "#00b4d8",
@@ -25656,9 +26002,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     onSaveCustomLibraries = null
   }) => {
     const isWorkspaceActive = useWorkspaceActive();
-    const [useDemo, setUseDemo] = useState28(false);
+    const [useDemo, setUseDemo] = useState29(false);
     const activeTracks = rawTracks && rawTracks.length > 0 ? rawTracks : useDemo ? DEMO_MAP_TRACKS2 : [];
-    const [fsBrowserOpen, setFsBrowserOpen] = useState28(false);
+    const [fsBrowserOpen, setFsBrowserOpen] = useState29(false);
     const handleCargarColeccion = (targetLibId = null) => {
       const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
       const colTracks = [];
@@ -25702,35 +26048,35 @@ Respuesta: ${qa.a}`).join("\n\n"),
         onSelectDirectory(targetPath);
       }
     };
-    const [projectionMode, setProjectionMode] = useState28("energy_dance");
-    const [colorMode, setColorMode] = useState28("genre");
-    const [toolMode, setToolMode] = useState28("pan");
-    const [searchQuery, setSearchQuery] = useState28("");
-    const [selectedKeyFilter, setSelectedKeyFilter] = useState28("ALL");
-    const [showHarmonicPaths, setShowHarmonicPaths] = useState28(true);
-    const [selectedTrack, setSelectedTrack] = useState28(null);
-    const [selectedMapTracks, setSelectedMapTracks] = useState28([]);
-    const [hoveredTrack, setHoveredTrack] = useState28(null);
-    const tooltipRef = useRef23(null);
-    const mousePosRef = useRef23({ x: -100, y: -100 });
-    const zoomThrottleRef = useRef23(null);
-    const zoomTrailingRef = useRef23(null);
-    const [isCamelotWheelOpen, setIsCamelotWheelOpen] = useState28(true);
-    const [isNavOverlayOpen, setIsNavOverlayOpen] = useState28(true);
-    const [zoomDisplay, setZoomDisplay] = useState28(1);
-    const [isPanning, setIsPanning] = useState28(false);
-    const [isMapConsoleOpen, setIsMapConsoleOpen] = useState28(true);
+    const [projectionMode, setProjectionMode] = useState29("energy_dance");
+    const [colorMode, setColorMode] = useState29("genre");
+    const [toolMode, setToolMode] = useState29("pan");
+    const [searchQuery, setSearchQuery] = useState29("");
+    const [selectedKeyFilter, setSelectedKeyFilter] = useState29("ALL");
+    const [showHarmonicPaths, setShowHarmonicPaths] = useState29(true);
+    const [selectedTrack, setSelectedTrack] = useState29(null);
+    const [selectedMapTracks, setSelectedMapTracks] = useState29([]);
+    const [hoveredTrack, setHoveredTrack] = useState29(null);
+    const tooltipRef = useRef24(null);
+    const mousePosRef = useRef24({ x: -100, y: -100 });
+    const zoomThrottleRef = useRef24(null);
+    const zoomTrailingRef = useRef24(null);
+    const [isCamelotWheelOpen, setIsCamelotWheelOpen] = useState29(true);
+    const [isNavOverlayOpen, setIsNavOverlayOpen] = useState29(true);
+    const [zoomDisplay, setZoomDisplay] = useState29(1);
+    const [isPanning, setIsPanning] = useState29(false);
+    const [isMapConsoleOpen, setIsMapConsoleOpen] = useState29(true);
     const {
       width: mapConsoleWidth,
       onPointerDown: onMapConsoleResizeDown,
       resetWidth: onResetMapConsoleWidth
     } = useDrawerResize("bw_map_console_width", 270, 220, 520, true);
-    const [filterMinEnergy, setFilterMinEnergy] = useState28(0);
-    const [filterMinDance, setFilterMinDance] = useState28(0);
-    const [filterMinIntensity, setFilterMinIntensity] = useState28(0);
-    const [filterMinValence, setFilterMinValence] = useState28(0);
-    const [filterQualityMode, setFilterQualityMode] = useState28("ALL");
-    const handleResetAcousticFilters = useCallback12(() => {
+    const [filterMinEnergy, setFilterMinEnergy] = useState29(0);
+    const [filterMinDance, setFilterMinDance] = useState29(0);
+    const [filterMinIntensity, setFilterMinIntensity] = useState29(0);
+    const [filterMinValence, setFilterMinValence] = useState29(0);
+    const [filterQualityMode, setFilterQualityMode] = useState29("ALL");
+    const handleResetAcousticFilters = useCallback13(() => {
       setFilterMinEnergy(0);
       setFilterMinDance(0);
       setFilterMinIntensity(0);
@@ -25738,23 +26084,23 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setFilterQualityMode("ALL");
       setSelectedKeyFilter("ALL");
     }, []);
-    useEffect27(() => {
+    useEffect28(() => {
       return () => {
         if (zoomThrottleRef.current) clearTimeout(zoomThrottleRef.current);
         if (zoomTrailingRef.current) clearTimeout(zoomTrailingRef.current);
       };
     }, []);
     const hasActiveFilters = filterMinEnergy > 0 || filterMinDance > 0 || filterMinIntensity > 0 || filterMinValence > 0 || filterQualityMode !== "ALL" || selectedKeyFilter !== "ALL" || Boolean(searchQuery);
-    const canvasRef = useRef23(null);
-    const containerRef = useRef23(null);
-    const animRef = useRef23(null);
-    const imageCacheRef = useRef23(/* @__PURE__ */ new Map());
-    const panTimerRef = useRef23(null);
-    const spatialGridRef = useRef23(/* @__PURE__ */ new Map());
-    const mouseRafRef = useRef23(null);
-    const activeLoadingCountRef = useRef23(0);
-    const pendingLoadQueueRef = useRef23([]);
-    const pendingLoadSetRef = useRef23(/* @__PURE__ */ new Set());
+    const canvasRef = useRef24(null);
+    const containerRef = useRef24(null);
+    const animRef = useRef24(null);
+    const imageCacheRef = useRef24(/* @__PURE__ */ new Map());
+    const panTimerRef = useRef24(null);
+    const spatialGridRef = useRef24(/* @__PURE__ */ new Map());
+    const mouseRafRef = useRef24(null);
+    const activeLoadingCountRef = useRef24(0);
+    const pendingLoadQueueRef = useRef24([]);
+    const pendingLoadSetRef = useRef24(/* @__PURE__ */ new Set());
     const processCoverQueue = () => {
       const MAX_CONCURRENT = 12;
       while (activeLoadingCountRef.current < MAX_CONCURRENT && pendingLoadQueueRef.current.length > 0) {
@@ -25803,7 +26149,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       processCoverQueue();
     };
     const radialView = projectionMode === "camelot_wheel" || projectionMode === "acoustic_clusters";
-    const transformRef = useRef23({
+    const transformRef = useRef24({
       scale: 1,
       panX: 0,
       panY: 0,
@@ -25843,7 +26189,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setZoomDisplay(clamped);
       }
     };
-    const handleAutoFrame = useCallback12((targetZoom = null) => {
+    const handleAutoFrame = useCallback13((targetZoom = null) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
@@ -25918,13 +26264,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
       tr.isContinuousPanning = false;
       setZoomDisplay(finalScale);
     }, [radialView, selectedKeyFilter, searchQuery, filterMinEnergy, filterMinDance, filterMinIntensity, filterMinValence, filterQualityMode]);
-    const selectionRef = useRef23({
+    const selectionRef = useRef24({
       isSelecting: false,
       points: [],
       boxStart: null
     });
-    const nodesRef = useRef23([]);
-    useEffect27(() => {
+    const nodesRef = useRef24([]);
+    useEffect28(() => {
       const bpms = activeTracks.map((t) => parseFloat(t.bpm || t.b) || 126).filter((b) => b > 40 && b < 250);
       const minBpm = bpms.length > 0 ? Math.min(...bpms) : 120;
       const maxBpm = bpms.length > 0 ? Math.max(...bpms) : 150;
@@ -26018,7 +26364,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       spatialGridRef.current = grid;
       nodesRef.current = updatedNodes;
     }, [activeTracks, projectionMode]);
-    useEffect27(() => {
+    useEffect28(() => {
       if (!isWorkspaceActive) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -26574,7 +26920,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         selectionRef.current.boxStart = null;
       }
     };
-    const handleWheel = useCallback12((e) => {
+    const handleWheel = useCallback13((e) => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
@@ -26605,7 +26951,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }, 80);
       }
     }, []);
-    useEffect27(() => {
+    useEffect28(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const onWheelNative = (e) => {
@@ -26629,13 +26975,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const handleResetZoom = () => {
       handleAutoFrame(1);
     };
-    useEffect27(() => {
+    useEffect28(() => {
       const timer = setTimeout(() => {
         handleAutoFrame();
       }, 120);
       return () => clearTimeout(timer);
     }, [projectionMode, activeTracks.length, handleAutoFrame]);
-    const mapStats = useMemo12(() => {
+    const mapStats = useMemo13(() => {
       const q = searchQuery.trim().toLowerCase();
       const vis = activeTracks.filter((t) => {
         const k = (t.key || t.k || "8A").toUpperCase();
@@ -27081,20 +27427,20 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/KnowledgeWorkspace.jsx
-  var { useState: useState29, useEffect: useEffect28, useRef: useRef24, useMemo: useMemo13 } = React;
+  var { useState: useState30, useEffect: useEffect29, useRef: useRef25, useMemo: useMemo14 } = React;
   var KnowledgeWorkspace = ({ lang = "es" }) => {
-    const [activeSection, setActiveSection] = useState29("courses");
-    const [knowledgeData, setKnowledgeData] = useState29({
+    const [activeSection, setActiveSection] = useState30("courses");
+    const [knowledgeData, setKnowledgeData] = useState30({
       courses: [],
       videos: [],
       manuals: [],
       tricks: [],
       glossary: []
     });
-    const [loading, setLoading] = useState29(true);
-    const [expandedCourseId, setExpandedCourseId] = useState29("course_01");
-    const [glossarySearch, setGlossarySearch] = useState29("");
-    const [glossaryCategory, setGlossaryCategory] = useState29("all");
+    const [loading, setLoading] = useState30(true);
+    const [expandedCourseId, setExpandedCourseId] = useState30("course_01");
+    const [glossarySearch, setGlossarySearch] = useState30("");
+    const [glossaryCategory, setGlossaryCategory] = useState30("all");
     const fetchKnowledge = async () => {
       try {
         setLoading(true);
@@ -27114,10 +27460,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setLoading(false);
       }
     };
-    useEffect28(() => {
+    useEffect29(() => {
       fetchKnowledge();
     }, []);
-    const filteredGlossary = useMemo13(() => {
+    const filteredGlossary = useMemo14(() => {
       const dynamicItems = knowledgeData.glossary || [];
       const combined = [...BEATWAVE_MASTER_GLOSSARY];
       dynamicItems.forEach((d) => {
@@ -27654,7 +28000,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotCenterMixer.jsx
-  var { useState: useState30, useEffect: useEffect29, useRef: useRef25, useMemo: useMemo14, memo: memo4 } = React;
+  var { useState: useState31, useEffect: useEffect30, useRef: useRef26, useMemo: useMemo15, memo: memo4 } = React;
   var HardwareKnob = memo4(({
     value = 0.5,
     color = "#00F0FF",
@@ -27746,12 +28092,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
   }) => {
     var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p;
     const isWorkspaceActive = useWorkspaceActive();
-    const [d1ActiveHito, setD1ActiveHito] = useState30(0);
-    const [d2ActiveHito, setD2ActiveHito] = useState30(2);
-    const [pflState, setPflState] = useState30({ ch1: false, ch2: true });
-    const [currentBeat, setCurrentBeat] = useState30(1);
+    const [d1ActiveHito, setD1ActiveHito] = useState31(0);
+    const [d2ActiveHito, setD2ActiveHito] = useState31(2);
+    const [pflState, setPflState] = useState31({ ch1: false, ch2: true });
+    const [currentBeat, setCurrentBeat] = useState31(1);
     const anyDeckPlaying = Boolean((deck1 == null ? void 0 : deck1.is_playing) || (deck2 == null ? void 0 : deck2.is_playing));
-    useEffect29(() => {
+    useEffect30(() => {
       if (!isWorkspaceActive || !anyDeckPlaying) return;
       const bpm = Number((deck1 == null ? void 0 : deck1.bpm) || (deck2 == null ? void 0 : deck2.bpm) || 136);
       const beatMs = Math.round(60 / bpm * 1e3);
@@ -27760,7 +28106,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }, beatMs);
       return () => clearInterval(interval);
     }, [isWorkspaceActive, anyDeckPlaying, deck1 == null ? void 0 : deck1.bpm, deck2 == null ? void 0 : deck2.bpm]);
-    const hitosD1 = useMemo14(() => {
+    const hitosD1 = useMemo15(() => {
       if ((deck1 == null ? void 0 : deck1.cues) && deck1.cues.length >= 4) {
         return deck1.cues.map((c, i) => {
           var _a2, _b2, _c2, _d2;
@@ -27775,7 +28121,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return DEFAULT_HITOS_D1;
     }, [deck1 == null ? void 0 : deck1.cues]);
-    const hitosD2 = useMemo14(() => {
+    const hitosD2 = useMemo15(() => {
       if ((deck2 == null ? void 0 : deck2.cues) && deck2.cues.length >= 4) {
         return deck2.cues.map((c, i) => {
           var _a2, _b2, _c2, _d2;
@@ -27798,19 +28144,19 @@ Respuesta: ${qa.a}`).join("\n\n"),
     };
     const d1Duration = Number(deck1 == null ? void 0 : deck1.duration_sec) || 240;
     const d2Duration = Number(deck2 == null ? void 0 : deck2.duration_sec) || 240;
-    const [d1PlayPos, setD1PlayPos] = useState30(() => (typeof (deck1 == null ? void 0 : deck1.play_progress) === "number" ? deck1.play_progress : 0.15) * d1Duration);
-    const [d2PlayPos, setD2PlayPos] = useState30(() => (typeof (deck2 == null ? void 0 : deck2.play_progress) === "number" ? deck2.play_progress : 0) * d2Duration);
-    useEffect29(() => {
+    const [d1PlayPos, setD1PlayPos] = useState31(() => (typeof (deck1 == null ? void 0 : deck1.play_progress) === "number" ? deck1.play_progress : 0.15) * d1Duration);
+    const [d2PlayPos, setD2PlayPos] = useState31(() => (typeof (deck2 == null ? void 0 : deck2.play_progress) === "number" ? deck2.play_progress : 0) * d2Duration);
+    useEffect30(() => {
       if (typeof (deck1 == null ? void 0 : deck1.play_progress) === "number") {
         setD1PlayPos(deck1.play_progress * d1Duration);
       }
     }, [deck1 == null ? void 0 : deck1.play_progress, d1Duration]);
-    useEffect29(() => {
+    useEffect30(() => {
       if (typeof (deck2 == null ? void 0 : deck2.play_progress) === "number") {
         setD2PlayPos(deck2.play_progress * d2Duration);
       }
     }, [deck2 == null ? void 0 : deck2.play_progress, d2Duration]);
-    useEffect29(() => {
+    useEffect30(() => {
       if (!isAppOpen || !isWorkspaceActive) return;
       const interval = setInterval(() => {
         if (deck1 == null ? void 0 : deck1.is_playing) {
@@ -27826,7 +28172,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const d2Bpm = Number(deck2 == null ? void 0 : deck2.bpm) || 136;
     const d1BarSec = 60 / d1Bpm * 4;
     const d2BarSec = 60 / d2Bpm * 4;
-    const d1NextHito = useMemo14(() => {
+    const d1NextHito = useMemo15(() => {
       const upcoming = hitosD1.find((h) => h.pos_sec > d1PlayPos + 0.5);
       return upcoming || hitosD1[d1ActiveHito] || hitosD1[0];
     }, [hitosD1, d1PlayPos, d1ActiveHito]);
@@ -27835,7 +28181,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const d1IsPlaying = Boolean(deck1 == null ? void 0 : deck1.is_playing);
     const d1IsAlert = d1IsPlaying && d1RemainingSec <= 5 && d1RemainingSec > 0;
     const d1ProgressPct = Math.min(100, Math.max(0, Math.round((d1NextHito.pos_sec - d1RemainingSec) / (d1NextHito.pos_sec || 1) * 100)));
-    const d2NextHito = useMemo14(() => {
+    const d2NextHito = useMemo15(() => {
       const upcoming = hitosD2.find((h) => h.pos_sec > d2PlayPos + 0.5);
       return upcoming || hitosD2[d2ActiveHito] || hitosD2[2] || hitosD2[0];
     }, [hitosD2, d2PlayPos, d2ActiveHito]);
@@ -28003,7 +28349,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   });
 
   // web/js/workspaces/CopilotWorkspace.jsx
-  var { useState: useState31, useEffect: useEffect30, useRef: useRef26, useMemo: useMemo15, useCallback: useCallback13 } = React;
+  var { useState: useState32, useEffect: useEffect31, useRef: useRef27, useMemo: useMemo16, useCallback: useCallback14 } = React;
   var MASTER_TRACKS_POOL = [
     {
       id: "rec_1",
@@ -28463,7 +28809,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   ];
   var CopilotDeckCard = ({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, onSetMaster = null, onTogglePlay = null, isAppOpen = true, isCompact = false }) => {
     if (!deck) return null;
-    const cabinaHotCues = useMemo15(() => {
+    const cabinaHotCues = useMemo16(() => {
       if ((deck == null ? void 0 : deck.cues) && deck.cues.length > 0) {
         return deck.cues.slice(0, 8).map((c, i) => {
           var _a, _b;
@@ -28610,17 +28956,17 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
   var CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
     const isWorkspaceActive = useWorkspaceActive();
-    const [state, setState] = useState31(DEFAULT_COPILOT_STATE);
-    const [clock, setClock] = useState31("");
-    const [latency, setLatency] = useState31(2);
-    const [visibleCount, setVisibleCount] = useState31(4);
-    const [tracksList, setTracksList] = useState31(DEFAULT_COPILOT_STATE.recommendations);
-    const [draggedIdx, setDraggedIdx] = useState31(null);
-    const [transitionAnalysis, setTransitionAnalysis] = useState31(null);
-    const [lowEqApplied, setLowEqApplied] = useState31(false);
-    const [manualPickerOpen, setManualPickerOpen] = useState31(false);
-    const [manualSearchQuery, setManualSearchQuery] = useState31("");
-    const wsRef = useRef26(null);
+    const [state, setState] = useState32(DEFAULT_COPILOT_STATE);
+    const [clock, setClock] = useState32("");
+    const [latency, setLatency] = useState32(2);
+    const [visibleCount, setVisibleCount] = useState32(4);
+    const [tracksList, setTracksList] = useState32(DEFAULT_COPILOT_STATE.recommendations);
+    const [draggedIdx, setDraggedIdx] = useState32(null);
+    const [transitionAnalysis, setTransitionAnalysis] = useState32(null);
+    const [lowEqApplied, setLowEqApplied] = useState32(false);
+    const [manualPickerOpen, setManualPickerOpen] = useState32(false);
+    const [manualSearchQuery, setManualSearchQuery] = useState32("");
+    const wsRef = useRef27(null);
     const handleApplyCorrection = () => {
       setLowEqApplied((prev) => {
         const next = !prev;
@@ -28666,14 +29012,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setVisibleCount((v) => Math.max(v, Math.min(8, tracksList.length + 1)));
       setManualPickerOpen(false);
     };
-    const [controllerState, setControllerState] = useState31({
+    const [controllerState, setControllerState] = useState32({
       detected: false,
       name: "",
       status: "SIN CONEXI\xD3N"
     });
-    const [testDisconnectSkin, setTestDisconnectSkin] = useState31(false);
-    const [forceLiveStage, setForceLiveStage] = useState31(false);
-    useEffect30(() => {
+    const [testDisconnectSkin, setTestDisconnectSkin] = useState32(false);
+    const [forceLiveStage, setForceLiveStage] = useState32(false);
+    useEffect31(() => {
       if (typeof navigator !== "undefined" && navigator.requestMIDIAccess) {
         navigator.requestMIDIAccess({ sysex: false }).then((access) => {
           const checkDevices = () => {
@@ -28710,7 +29056,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         });
       }
     }, []);
-    useEffect30(() => {
+    useEffect31(() => {
       if (!isWorkspaceActive) return;
       const timer = setInterval(() => {
         const now = /* @__PURE__ */ new Date();
@@ -28718,7 +29064,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }, 1e3);
       return () => clearInterval(timer);
     }, [isWorkspaceActive]);
-    useEffect30(() => {
+    useEffect31(() => {
       if (!isWorkspaceActive) {
         if (wsRef.current) {
           try {
@@ -28875,7 +29221,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         };
       });
     };
-    const toggleDeckPlay = useCallback13(async (deckTarget) => {
+    const toggleDeckPlay = useCallback14(async (deckTarget) => {
       const deckNum = deckTarget === "2" || deckTarget === 2 ? 2 : 1;
       const dKey = deckNum === 1 ? "deck_1" : "deck_2";
       setState((prev) => {
@@ -28905,7 +29251,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       } catch (_) {
       }
     }, []);
-    const cueDeck = useCallback13(async (deckTarget) => {
+    const cueDeck = useCallback14(async (deckTarget) => {
       const deckNum = deckTarget === "2" || deckTarget === 2 ? 2 : 1;
       const dKey = deckNum === 1 ? "deck_1" : "deck_2";
       setState((prev) => {
@@ -28939,7 +29285,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       } catch (_) {
       }
     }, []);
-    useEffect30(() => {
+    useEffect31(() => {
       const handleKeyDown = (e) => {
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable)) return;
         if (e.key === "m" || e.key === "M") {
@@ -28965,7 +29311,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       window.addEventListener("keydown", handleKeyDown);
       return () => window.removeEventListener("keydown", handleKeyDown);
     }, [setMasterDeck, toggleDeckPlay, cueDeck, state]);
-    useEffect30(() => {
+    useEffect31(() => {
       const isLocalHost = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
       if (isLocalHost) return;
       if (typeof navigator === "undefined" || !navigator.requestMIDIAccess) return;
@@ -29125,8 +29471,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const isStandby = state.source && state.source.endsWith("_STANDBY");
     const displayRecommendations = tracksList.length > 0 ? tracksList : state.recommendations || [];
     const isAnyDeckPlaying = Boolean((deck_1 == null ? void 0 : deck_1.is_playing) || (deck_2 == null ? void 0 : deck_2.is_playing));
-    const [liveStageSticky, setLiveStageSticky] = useState31(false);
-    useEffect30(() => {
+    const [liveStageSticky, setLiveStageSticky] = useState32(false);
+    useEffect31(() => {
       if (isAnyDeckPlaying) {
         setLiveStageSticky(true);
         return;
@@ -29365,10 +29711,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
     })))));
   };
   var CopilotLaunchModal = ({ isOpen, onClose, onSelectEmbedded }) => {
-    const [copilotInfo, setCopilotInfo] = useState31({ local_ip: "127.0.0.1", companion_url: "/copilot.html", simulation_mode: false, platform_mode: "auto", platforms: [] });
-    const [copied, setCopied] = useState31(false);
-    const [qrShown, setQrShown] = useState31(false);
-    useEffect30(() => {
+    const [copilotInfo, setCopilotInfo] = useState32({ local_ip: "127.0.0.1", companion_url: "/copilot.html", simulation_mode: false, platform_mode: "auto", platforms: [] });
+    const [copied, setCopied] = useState32(false);
+    const [qrShown, setQrShown] = useState32(false);
+    useEffect31(() => {
       if (isOpen) {
         fetch("/api/copilot/info").then((r) => r.json()).then((data) => setCopilotInfo(data)).catch(() => {
         });
@@ -29597,18 +29943,18 @@ Respuesta: ${qa.a}`).join("\n\n"),
   ];
   var GLYPHS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&*+/<>[]=";
   var CleanLineKineticStudioStage = () => {
-    const [currentIndex, setCurrentIndex] = useState31(0);
-    const [isHovered, setIsHovered] = useState31(false);
-    const slideRef = useRef26(null);
-    const titleRef = useRef26(null);
-    const subtitleRef = useRef26(null);
-    const badgeRef = useRef26(null);
-    const trailRef = useRef26(null);
-    const timersRef = useRef26([]);
-    const intervalsRef = useRef26([]);
-    const isHoveredRef = useRef26(false);
+    const [currentIndex, setCurrentIndex] = useState32(0);
+    const [isHovered, setIsHovered] = useState32(false);
+    const slideRef = useRef27(null);
+    const titleRef = useRef27(null);
+    const subtitleRef = useRef27(null);
+    const badgeRef = useRef27(null);
+    const trailRef = useRef27(null);
+    const timersRef = useRef27([]);
+    const intervalsRef = useRef27([]);
+    const isHoveredRef = useRef27(false);
     isHoveredRef.current = isHovered;
-    const isTransitioningRef = useRef26(false);
+    const isTransitioningRef = useRef27(false);
     const clearAsync = () => {
       timersRef.current.forEach((t) => clearTimeout(t));
       intervalsRef.current.forEach((i) => clearInterval(i));
@@ -29735,7 +30081,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         transitionToSlide(nextIdx, false);
       }, 4200);
     };
-    useEffect30(() => {
+    useEffect31(() => {
       transitionToSlide(0, true);
       return () => clearAsync();
     }, []);
@@ -29810,7 +30156,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
   var AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister, onOpenTour, onOpenPricing }) => {
     if (!isOpen) return null;
-    const [phase, setPhase] = useState31(() => {
+    const [phase, setPhase] = useState32(() => {
       try {
         const p = new URLSearchParams(window.location.search);
         if (p.get("portal") === "1" || p.get("phase") === "portal") return "portal";
@@ -29818,20 +30164,20 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return "video";
     });
-    const [videoOpacity, setVideoOpacity] = useState31(1);
-    const [isTransitioning, setIsTransitioning] = useState31(false);
-    const [selectedAlpha, setSelectedAlpha] = useState31(0.85);
-    const [isMuted, setIsMuted] = useState31(false);
-    const [isBassShaking, setIsBassShaking] = useState31(false);
-    const videoRef = useRef26(null);
-    const canvasRef = useRef26(null);
-    useEffect30(() => {
+    const [videoOpacity, setVideoOpacity] = useState32(1);
+    const [isTransitioning, setIsTransitioning] = useState32(false);
+    const [selectedAlpha, setSelectedAlpha] = useState32(0.85);
+    const [isMuted, setIsMuted] = useState32(false);
+    const [isBassShaking, setIsBassShaking] = useState32(false);
+    const videoRef = useRef27(null);
+    const canvasRef = useRef27(null);
+    useEffect31(() => {
       const timer = setTimeout(() => {
         setVideoOpacity(1);
       }, 50);
       return () => clearTimeout(timer);
     }, []);
-    useEffect30(() => {
+    useEffect31(() => {
       const vid = videoRef.current;
       if (!vid) return;
       vid.currentTime = 0;
@@ -29913,7 +30259,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         onClose();
       }
     };
-    useEffect30(() => {
+    useEffect31(() => {
       if (phase !== "portal" && !isTransitioning) return;
       const canvas = canvasRef.current;
       if (!canvas) return;
@@ -31073,8 +31419,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/workspaces/AutoDJWorkspace.jsx
-  var { useState: useState32, useEffect: useEffect31, useMemo: useMemo16, useRef: useRef27, useCallback: useCallback14 } = React;
-  function formatTimeSec(sec) {
+  var { useState: useState33, useEffect: useEffect32, useMemo: useMemo17, useRef: useRef28, useCallback: useCallback15 } = React;
+  function formatTimeSec2(sec) {
     if (sec === null || sec === void 0 || !Number.isFinite(sec) || sec < 0) return "0:00";
     const whole = Math.floor(sec);
     const h = Math.floor(whole / 3600);
@@ -31544,9 +31890,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const transStartPct = track ? clampVal((track.transition_start_sec || 0) / duration * 100, 0, 100) : 0;
     const cueOutPct = track ? clampVal((track.cue_out_sec || duration) / duration * 100, 0, 100) : 100;
     const eqSwapPct = track && track.eq_low_swap_sec !== null && track.eq_low_swap_sec !== void 0 ? clampVal(track.eq_low_swap_sec / duration * 100, 0, 100) : null;
-    const barBoxRef = useRef27(null);
-    const [barWidthPx, setBarWidthPx] = useState32(520);
-    useEffect31(() => {
+    const barBoxRef = useRef28(null);
+    const [barWidthPx, setBarWidthPx] = useState33(520);
+    useEffect32(() => {
       const el = barBoxRef.current;
       if (!el) return;
       const syncWidth = () => {
@@ -31559,7 +31905,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       ro.observe(el);
       return () => ro.disconnect();
     }, [Boolean(track)]);
-    const { hotCues, pinMarkers, maxRow, entryCueId, exitCueId } = useMemo16(
+    const { hotCues, pinMarkers, maxRow, entryCueId, exitCueId } = useMemo17(
       () => resolveDeckCueMarkers(track, duration, barWidthPx),
       [track, duration, barWidthPx]
     );
@@ -31647,7 +31993,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           const isNearHead = Math.abs(currentTime - cue.pos_sec) <= 1.25;
           const roleLabel = isCueIn ? "ENTRADA" : isCueOut ? "SALIDA" : isMixStart ? "MEZCLA" : null;
           const bottomPx = 2 + cue.row * 17;
-          const titleText = cue.isSurgical ? `${cue.badgeText} \xB7 ${cue.name} (${formatTimeSec(cue.pos_sec)}) \u2014 Clic para saltar` : `Cue ${cue.id} \xB7 ${cue.name} (${formatTimeSec(cue.pos_sec)})${roleLabel ? ` \xB7 ${roleLabel}` : ""} \u2014 Clic para saltar`;
+          const titleText = cue.isSurgical ? `${cue.badgeText} \xB7 ${cue.name} (${formatTimeSec2(cue.pos_sec)}) \u2014 Clic para saltar` : `Cue ${cue.id} \xB7 ${cue.name} (${formatTimeSec2(cue.pos_sec)})${roleLabel ? ` \xB7 ${roleLabel}` : ""} \u2014 Clic para saltar`;
           return /* @__PURE__ */ React.createElement(React.Fragment, { key: cue.key }, /* @__PURE__ */ React.createElement(
             "span",
             {
@@ -31710,7 +32056,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           {
             className: "absolute inset-y-0 bg-amber-500/25 pointer-events-none",
             style: { left: `${transStartPct}%`, width: `${Math.max(0, cueOutPct - transStartPct)}%` },
-            title: `Zona de mezcla (${formatTimeSec(track.transition_start_sec)} \u2192 ${formatTimeSec(track.cue_out_sec)})`
+            title: `Zona de mezcla (${formatTimeSec2(track.transition_start_sec)} \u2192 ${formatTimeSec2(track.cue_out_sec)})`
           }
         ),
         /* @__PURE__ */ React.createElement(
@@ -31733,7 +32079,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           {
             className: "absolute inset-y-0 w-[2.5px] bg-emerald-400 z-20 pointer-events-none",
             style: { left: `${cueInPct}%` },
-            title: `Cue In: ${formatTimeSec(track.cue_in_sec)}`
+            title: `Cue In: ${formatTimeSec2(track.cue_in_sec)}`
           }
         ),
         /* @__PURE__ */ React.createElement(
@@ -31741,7 +32087,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           {
             className: "absolute inset-y-0 w-[2.5px] bg-amber-400 z-20 pointer-events-none",
             style: { left: `${transStartPct}%` },
-            title: `Mix Start: ${formatTimeSec(track.transition_start_sec)}`
+            title: `Mix Start: ${formatTimeSec2(track.transition_start_sec)}`
           }
         ),
         eqSwapPct !== null && /* @__PURE__ */ React.createElement(
@@ -31749,7 +32095,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           {
             className: "absolute inset-y-0 w-[1.5px] bg-violet-400/90 z-20 pointer-events-none",
             style: { left: `${eqSwapPct}%` },
-            title: `Swap Graves: ${formatTimeSec(track.eq_low_swap_sec)}`
+            title: `Swap Graves: ${formatTimeSec2(track.eq_low_swap_sec)}`
           }
         ),
         /* @__PURE__ */ React.createElement(
@@ -31757,7 +32103,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           {
             className: "absolute inset-y-0 w-[2px] bg-rose-400/90 z-20 pointer-events-none",
             style: { left: `${cueOutPct}%` },
-            title: `Cue Out: ${formatTimeSec(track.cue_out_sec)}`
+            title: `Cue Out: ${formatTimeSec2(track.cue_out_sec)}`
           }
         ),
         /* @__PURE__ */ React.createElement(
@@ -31767,7 +32113,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
             style: { left: `${pct}%` }
           }
         )
-      ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300 font-semibold shrink-0" }, entryCueId ? `C${entryCueId} ` : "", "IN ", formatTimeSec(track.cue_in_sec)), track.cue_in_label ? /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500 truncate" }, "(", track.cue_in_label, ")") : null, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "\xB7"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300 font-semibold shrink-0" }, "Mix ", formatTimeSec(track.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "\xB7"), /* @__PURE__ */ React.createElement("span", { className: "text-rose-300 font-semibold shrink-0" }, exitCueId ? `C${exitCueId} ` : "", "Out ", formatTimeSec(track.cue_out_sec || duration)), track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500 shrink-0" }, `\xB7 Pitch ${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%`) : null), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 shrink-0" }, `C.${(deckState == null ? void 0 : deckState.barNumber) || 1}.${(deckState == null ? void 0 : deckState.beatInBar) || 1} \xB7 `, formatTimeSec(currentTime), " / ", formatTimeSec(duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista...")
+      ), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300 font-semibold shrink-0" }, entryCueId ? `C${entryCueId} ` : "", "IN ", formatTimeSec2(track.cue_in_sec)), track.cue_in_label ? /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500 truncate" }, "(", track.cue_in_label, ")") : null, /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "\xB7"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300 font-semibold shrink-0" }, "Mix ", formatTimeSec2(track.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, "\xB7"), /* @__PURE__ */ React.createElement("span", { className: "text-rose-300 font-semibold shrink-0" }, exitCueId ? `C${exitCueId} ` : "", "Out ", formatTimeSec2(track.cue_out_sec || duration)), track.tempo_adjust_pct !== null && track.tempo_adjust_pct !== void 0 ? /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500 shrink-0" }, `\xB7 Pitch ${track.tempo_adjust_pct >= 0 ? "+" : ""}${track.tempo_adjust_pct}%`) : null), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 shrink-0" }, `C.${(deckState == null ? void 0 : deckState.barNumber) || 1}.${(deckState == null ? void 0 : deckState.beatInBar) || 1} \xB7 `, formatTimeSec2(currentTime), " / ", formatTimeSec2(duration))))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-xs text-zinc-500 font-mono" }, "Esperando pista...")
     );
   };
   var EQ_BANDS = [
@@ -31842,46 +32188,48 @@ Respuesta: ${qa.a}`).join("\n\n"),
     activeCustomLibId = "",
     auditTracks = [],
     currentFolder = "",
-    lang = "es"
+    lang = "es",
+    onLivePlaybackChange = null,
+    liveTimingRef = null
   }) => {
     var _a;
-    const [remoteLibraries, setRemoteLibraries] = useState32(null);
-    const libraries2 = useMemo16(() => {
+    const [remoteLibraries, setRemoteLibraries] = useState33(null);
+    const libraries2 = useMemo17(() => {
       if (Array.isArray(remoteLibraries) && remoteLibraries.length > 0) return remoteLibraries;
       return Array.isArray(customLibraries) ? customLibraries : [];
     }, [remoteLibraries, customLibraries]);
-    const [sourceType, setSourceType] = useState32("collection");
-    const [selectedLibId, setSelectedLibId] = useState32(() => activeCustomLibId || "__ALL_LIBS__");
-    const [selectedFolderId, setSelectedFolderId] = useState32("__ALL__");
-    const [selectionMode, setSelectionMode] = useState32("all");
-    const [selectedPaths, setSelectedPaths] = useState32(() => /* @__PURE__ */ new Set());
-    const [trackSearch, setTrackSearch] = useState32("");
-    const [genreFilterMode, setGenreFilterMode] = useState32("all");
-    const [selectedGenreTag, setSelectedGenreTag] = useState32("");
-    const [setupExpanded, setSetupExpanded] = useState32(true);
-    const [dragIndex, setDragIndex] = useState32(null);
-    const [dragOverIndex, setDragOverIndex] = useState32(null);
-    const [folderPathInput, setFolderPathInput] = useState32(currentFolder || "");
-    const [folderRecords, setFolderRecords] = useState32([]);
-    const [folderLoading, setFolderLoading] = useState32(false);
-    const [folderStatusMsg, setFolderStatusMsg] = useState32("");
-    const [fsBrowserOpen, setFsBrowserOpen] = useState32(false);
-    const [fsCurrentPath, setFsCurrentPath] = useState32("");
-    const [fsParentPath, setFsParentPath] = useState32("");
-    const [fsFolders, setFsFolders] = useState32([]);
-    const [fsLoading, setFsLoading] = useState32(false);
-    const [genres, setGenres] = useState32([]);
-    const [selectedGenre, setSelectedGenre] = useState32("techno");
-    const [mixMode, setMixMode] = useState32("club");
-    const [targetCount, setTargetCount] = useState32(25);
-    const [masterBpmOverride, setMasterBpmOverride] = useState32("");
-    const [reorderHarmonic, setReorderHarmonic] = useState32(true);
-    const [planning, setPlanning] = useState32(false);
-    const [planError, setPlanError] = useState32("");
-    const [sessionPlan, setSessionPlan] = useState32(null);
-    const engineRef = useRef27(null);
-    const [deckSnapshot, setDeckSnapshot] = useState32(null);
-    useEffect31(() => {
+    const [sourceType, setSourceType] = useState33("collection");
+    const [selectedLibId, setSelectedLibId] = useState33(() => activeCustomLibId || "__ALL_LIBS__");
+    const [selectedFolderId, setSelectedFolderId] = useState33("__ALL__");
+    const [selectionMode, setSelectionMode] = useState33("all");
+    const [selectedPaths, setSelectedPaths] = useState33(() => /* @__PURE__ */ new Set());
+    const [trackSearch, setTrackSearch] = useState33("");
+    const [genreFilterMode, setGenreFilterMode] = useState33("all");
+    const [selectedGenreTag, setSelectedGenreTag] = useState33("");
+    const [setupExpanded, setSetupExpanded] = useState33(true);
+    const [dragIndex, setDragIndex] = useState33(null);
+    const [dragOverIndex, setDragOverIndex] = useState33(null);
+    const [folderPathInput, setFolderPathInput] = useState33(currentFolder || "");
+    const [folderRecords, setFolderRecords] = useState33([]);
+    const [folderLoading, setFolderLoading] = useState33(false);
+    const [folderStatusMsg, setFolderStatusMsg] = useState33("");
+    const [fsBrowserOpen, setFsBrowserOpen] = useState33(false);
+    const [fsCurrentPath, setFsCurrentPath] = useState33("");
+    const [fsParentPath, setFsParentPath] = useState33("");
+    const [fsFolders, setFsFolders] = useState33([]);
+    const [fsLoading, setFsLoading] = useState33(false);
+    const [genres, setGenres] = useState33([]);
+    const [selectedGenre, setSelectedGenre] = useState33("techno");
+    const [mixMode, setMixMode] = useState33("club");
+    const [targetCount, setTargetCount] = useState33(25);
+    const [masterBpmOverride, setMasterBpmOverride] = useState33("");
+    const [reorderHarmonic, setReorderHarmonic] = useState33(true);
+    const [planning, setPlanning] = useState33(false);
+    const [planError, setPlanError] = useState33("");
+    const [sessionPlan, setSessionPlan] = useState33(null);
+    const engineRef = useRef28(null);
+    const [deckSnapshot, setDeckSnapshot] = useState33(null);
+    useEffect32(() => {
       const engine = new AutoDjAudioEngine((snap) => setDeckSnapshot(snap));
       engineRef.current = engine;
       setDeckSnapshot(engine.getSnapshot());
@@ -31890,12 +32238,48 @@ Respuesta: ${qa.a}`).join("\n\n"),
         engineRef.current = null;
       };
     }, []);
-    useEffect31(() => {
+    useEffect32(() => {
+      if (!liveTimingRef) return;
+      liveTimingRef.current = () => {
+        var _a2, _b;
+        const snap = (_a2 = engineRef.current) == null ? void 0 : _a2.getSnapshot();
+        if (!snap || !snap.isPlaying || !snap.currentTrack) return null;
+        const deck = (_b = snap.decks) == null ? void 0 : _b[snap.activeDeckId];
+        const dur = Number((deck == null ? void 0 : deck.duration) || snap.currentTrack.duration_sec || 0);
+        const elapsed = Number((deck == null ? void 0 : deck.currentTime) || 0);
+        const rem = dur > 0 ? Math.max(0, dur - elapsed) : 0;
+        return { elapsedSec: elapsed, durationSec: dur, remainingSec: rem };
+      };
+      return () => {
+        if (liveTimingRef) liveTimingRef.current = null;
+      };
+    }, [liveTimingRef]);
+    const liveTrackSig = (deckSnapshot == null ? void 0 : deckSnapshot.isPlaying) && (deckSnapshot == null ? void 0 : deckSnapshot.currentTrack) ? `${deckSnapshot.activeDeckId}|${deckSnapshot.currentTrack.path || ""}|${deckSnapshot.currentTrack.title || deckSnapshot.currentTrack.name || ""}|${deckSnapshot.phase || ""}` : "IDLE";
+    useEffect32(() => {
+      var _a2, _b;
+      if (typeof onLivePlaybackChange !== "function") return;
+      const activeSnap = (_a2 = engineRef.current) == null ? void 0 : _a2.getSnapshot();
+      const isLive = Boolean((activeSnap == null ? void 0 : activeSnap.isPlaying) && (activeSnap == null ? void 0 : activeSnap.currentTrack));
+      const cur = isLive ? activeSnap.currentTrack : null;
+      const activeDeck = isLive ? (_b = activeSnap.decks) == null ? void 0 : _b[activeSnap.activeDeckId] : null;
+      onLivePlaybackChange({
+        isPlaying: isLive,
+        phase: (activeSnap == null ? void 0 : activeSnap.phase) || "IDLE",
+        currentTrack: cur ? {
+          ...cur,
+          title: cur.title || cur.name || "",
+          duration_sec: Number((activeDeck == null ? void 0 : activeDeck.duration) || cur.duration_sec || 0),
+          elapsed_sec: Number((activeDeck == null ? void 0 : activeDeck.currentTime) || 0),
+          remaining_sec: Math.max(0, Number((activeDeck == null ? void 0 : activeDeck.duration) || cur.duration_sec || 0) - Number((activeDeck == null ? void 0 : activeDeck.currentTime) || 0))
+        } : null
+      });
+    }, [liveTrackSig]);
+    useEffect32(() => {
       if (activeCustomLibId && selectedLibId === "__ALL_LIBS__") {
         setSelectedLibId(activeCustomLibId);
       }
     }, [activeCustomLibId]);
-    useEffect31(() => {
+    useEffect32(() => {
       let active = true;
       fetch("/api/autodj/genres").then((r) => r.ok ? r.json() : null).then((data) => {
         if (!active || !data) return;
@@ -31924,18 +32308,18 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setPlanError(`No se pudo refrescar la colecci\xF3n: ${(err == null ? void 0 : err.message) || err}`);
       }
     };
-    const currentLibrary = useMemo16(() => {
+    const currentLibrary = useMemo17(() => {
       if (selectedLibId === "__ALL_LIBS__") return null;
       return libraries2.find((l) => l.id === selectedLibId) || libraries2[0] || null;
     }, [libraries2, selectedLibId]);
-    const folderOptions = useMemo16(() => {
+    const folderOptions = useMemo17(() => {
       if (!currentLibrary) return [];
       return flattenFolderTree(currentLibrary.folders || []);
     }, [currentLibrary]);
-    useEffect31(() => {
+    useEffect32(() => {
       setSelectedFolderId("__ALL__");
     }, [selectedLibId]);
-    const rawSourceRecords = useMemo16(() => {
+    const rawSourceRecords = useMemo17(() => {
       if (sourceType === "folder") {
         return folderRecords;
       }
@@ -31951,16 +32335,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return collectLibraryRecords(currentLibrary, selectedFolderId);
     }, [sourceType, folderRecords, auditTracks, selectedLibId, libraries2, currentLibrary, selectedFolderId]);
-    const { items: dedupedTracks, invalidCount } = useMemo16(
+    const { items: dedupedTracks, invalidCount } = useMemo17(
       () => dedupeRecordsByPath(rawSourceRecords),
       [rawSourceRecords]
     );
-    const validTracks = useMemo16(() => dedupedTracks.filter((t) => t.valid), [dedupedTracks]);
-    const activeGenreMeta = useMemo16(
+    const validTracks = useMemo17(() => dedupedTracks.filter((t) => t.valid), [dedupedTracks]);
+    const activeGenreMeta = useMemo17(
       () => genres.find((g) => g.value === selectedGenre) || genres[0] || null,
       [genres, selectedGenre]
     );
-    const availableGenreTags = useMemo16(() => {
+    const availableGenreTags = useMemo17(() => {
       const counts = /* @__PURE__ */ new Map();
       const display = /* @__PURE__ */ new Map();
       for (const t of validTracks) {
@@ -31975,7 +32359,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return Array.from(counts.entries()).sort((a, b) => b[1] - a[1]).map(([norm, count]) => ({ norm, label: display.get(norm) || norm, count }));
     }, [validTracks]);
-    const matchesActiveGenreFilter = useCallback14((track) => {
+    const matchesActiveGenreFilter = useCallback15((track) => {
       if (genreFilterMode === "all") return true;
       const gNorm = normalizeGenreText(track.genre);
       const sgNorm = normalizeGenreText(track.subgenre);
@@ -31992,14 +32376,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return true;
     }, [genreFilterMode, selectedGenreTag, activeGenreMeta]);
-    const validGenreFilteredTracks = useMemo16(
+    const validGenreFilteredTracks = useMemo17(
       () => validTracks.filter(matchesActiveGenreFilter),
       [validTracks, matchesActiveGenreFilter]
     );
-    useEffect31(() => {
+    useEffect32(() => {
       setSelectedPaths(new Set(validTracks.map((t) => t.path)));
     }, [sourceType, selectedLibId, selectedFolderId, folderRecords]);
-    const filteredTracks = useMemo16(() => {
+    const filteredTracks = useMemo17(() => {
       const q = trackSearch.trim().toLowerCase();
       return dedupedTracks.filter((t) => {
         if (genreFilterMode !== "all" && !matchesActiveGenreFilter(t)) return false;
@@ -32077,7 +32461,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         setFsLoading(false);
       }
     };
-    const recordsToSubmit = useMemo16(() => {
+    const recordsToSubmit = useMemo17(() => {
       const base = selectionMode === "manual" ? validGenreFilteredTracks.filter((t) => selectedPaths.has(t.path)) : validGenreFilteredTracks;
       return base.slice(0, 5e3).map((t) => t.raw);
     }, [selectionMode, validGenreFilteredTracks, selectedPaths]);
@@ -32128,7 +32512,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     };
     const lockedUntilIndex = (_a = deckSnapshot == null ? void 0 : deckSnapshot.lockedUntilIndex) != null ? _a : -1;
-    const handleReorderSessionTrack = useCallback14((fromIdx, toIdx) => {
+    const handleReorderSessionTrack = useCallback15((fromIdx, toIdx) => {
       if (fromIdx === toIdx || fromIdx === null || toIdx === null) return;
       if (!sessionPlan || !Array.isArray(sessionPlan.tracks)) return;
       if (fromIdx <= lockedUntilIndex || toIdx <= lockedUntilIndex) return;
@@ -32207,7 +32591,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         },
         /* @__PURE__ */ React.createElement(ShellIcons.Stop, { size: 14 }),
         /* @__PURE__ */ React.createElement("span", null, "Detener")
-      )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== null && (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== void 0 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs" }, deckSnapshot.isTransitioning ? /* @__PURE__ */ React.createElement("span", { className: "text-amber-300 font-bold" }, "TRANSICI\xD3N EN CURSO (", deckSnapshot.eqSwapped ? "EQ SWAP OK" : "BLEND", ")") : /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, "Pr\xF3xima mezcla en ", /* @__PURE__ */ React.createElement("strong", { className: "text-cyan-300" }, formatTimeSec(deckSnapshot.countdownSec)))), /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-2 text-xs font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Volume, { size: 14 }), /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-4" }, (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== null && (deckSnapshot == null ? void 0 : deckSnapshot.countdownSec) !== void 0 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-1.5 rounded-lg bg-[#09090b] border border-white/10 font-mono text-xs" }, deckSnapshot.isTransitioning ? /* @__PURE__ */ React.createElement("span", { className: "text-amber-300 font-bold" }, "TRANSICI\xD3N EN CURSO (", deckSnapshot.eqSwapped ? "EQ SWAP OK" : "BLEND", ")") : /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, "Pr\xF3xima mezcla en ", /* @__PURE__ */ React.createElement("strong", { className: "text-cyan-300" }, formatTimeSec2(deckSnapshot.countdownSec)))), /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-2 text-xs font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement(ShellIcons.Volume, { size: 14 }), /* @__PURE__ */ React.createElement(
         "input",
         {
           type: "range",
@@ -32454,7 +32838,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center", title: getHarmonicKeyDisplay(t.camelot) }, /* @__PURE__ */ React.createElement(CamelotKeyBadge, { value: t.camelot })),
         /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center hidden sm:table-cell" }, /* @__PURE__ */ React.createElement(EnergyBar, { value: t.energy, compact: true })),
         /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center hidden md:table-cell" }, /* @__PURE__ */ React.createElement(DanceBar, { value: t.danceability, compact: true })),
-        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center font-mono text-gray-400" }, t.valid ? formatTimeSec(t.durationSec) : "0:00")
+        /* @__PURE__ */ React.createElement("td", { className: "py-1.5 px-2 text-center font-mono text-gray-400" }, t.valid ? formatTimeSec2(t.durationSec) : "0:00")
       );
     }))), filteredTracks.length > 300 && /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2 text-[11px] font-mono text-zinc-500 text-center border-t border-white/5" }, "Mostrando 300 de ", filteredTracks.length, " pistas (todas se incluyen en la sesi\xF3n)."))), /* @__PURE__ */ React.createElement("section", { className: "xl:col-span-6 rounded-2xl bg-[#101014] border border-djzinc-800 p-4 flex flex-col gap-3.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-semibold text-white" }, "2. G\xE9nero y estructura de mezcla profesional"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400" }, "Cada g\xE9nero define compases de fraseo, ventana de mezcla, ecualizaci\xF3n y curva de crossfade.")), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 sm:grid-cols-3 gap-2" }, genres.map((g) => {
       const active = g.value === selectedGenre;
@@ -32637,7 +33021,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(DanceBar, { value: t.danceability, compact: true })),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(IntensityBar, { value: t.intensity })),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2 text-center" }, /* @__PURE__ */ React.createElement(PositivityBar, { value: t.valence })),
-          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center text-[10.5px] gap-0.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300" }, formatTimeSec(t.cue_in_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, formatTimeSec(t.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, formatTimeSec(t.cue_out_sec))), (t.cue_in_label || t.cue_out_label) && /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-cyan-300/90 max-w-[180px] truncate" }, t.cue_in_label || "Inicio", " \u2192 ", t.cue_out_label || "Salida"), Array.isArray(t.hot_cues) && t.hot_cues.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-0.5 pt-0.5" }, t.hot_cues.slice(0, 8).map((hc) => {
+          /* @__PURE__ */ React.createElement("td", { className: "py-2 px-2.5 text-center font-mono whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center text-[10.5px] gap-0.5" }, /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-300" }, formatTimeSec2(t.cue_in_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-amber-300" }, formatTimeSec2(t.transition_start_sec)), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-600" }, " \u2192 "), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-300" }, formatTimeSec2(t.cue_out_sec))), (t.cue_in_label || t.cue_out_label) && /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-cyan-300/90 max-w-[180px] truncate" }, t.cue_in_label || "Inicio", " \u2192 ", t.cue_out_label || "Salida"), Array.isArray(t.hot_cues) && t.hot_cues.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-center gap-0.5 pt-0.5" }, t.hot_cues.slice(0, 8).map((hc) => {
             const fb = NV2_COLORS2[(Number(hc.id) - 1) % NV2_COLORS2.length] || { color: "#06b6d4" };
             const bg = hc.color || fb.color;
             return /* @__PURE__ */ React.createElement(
@@ -32646,11 +33030,11 @@ Respuesta: ${qa.a}`).join("\n\n"),
                 key: `${t.path}-hc-${hc.id}`,
                 style: { backgroundColor: bg },
                 className: `inline-flex items-center justify-center w-3.5 h-3.5 rounded-[3px] text-[8.5px] font-black text-[#050509] leading-none ${hc.role === "cue_in" ? "ring-1 ring-emerald-400" : hc.role === "cue_out" ? "ring-1 ring-rose-400" : ""}`,
-                title: `Cue ${hc.id} \xB7 ${hc.name} (${formatTimeSec(hc.pos_sec)})`
+                title: `Cue ${hc.id} \xB7 ${hc.name} (${formatTimeSec2(hc.pos_sec)})`
               },
               hc.id
             );
-          })), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
+          })), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec2(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3 text-right whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5" }, isLive && canMove && idx > lockedUntilIndex + 1 && /* @__PURE__ */ React.createElement(
             "button",
             {
@@ -32672,7 +33056,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         );
       })))));
     };
-    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("div", { className: "shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0" }, /* @__PURE__ */ React.createElement(ShellIcons.Disc, { size: 19 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h2", { className: "text-base sm:text-lg font-bold text-white tracking-tight truncate" }, "AutoDJ Quir\xFArgico"), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot == null ? void 0 : deckSnapshot.phase)}` }, (deckSnapshot == null ? void 0 : deckSnapshot.phase) || "IDLE")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400 truncate" }, "Sincron\xEDa BPM, fraseo estructurado por g\xE9nero, relevo de graves y ordenaci\xF3n Camelot."))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, sessionPlan && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300" }, "MASTER ", sessionPlan.master_bpm, " BPM"), /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300" }, sessionPlan.returned_count, " pistas \xB7 ", formatTimeSec(sessionPlan.total_est_sec))))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto" }, renderDecksSection(), renderSetupSection(), renderEscaletaSection()), fsBrowserOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[1300] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" }, /* @__PURE__ */ React.createElement("div", { className: "w-full max-w-lg rounded-2xl bg-[#121216] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white" }, "Seleccionar carpeta de audio local"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setFsBrowserOpen(false), className: "bw-icon-btn", "aria-label": "Cerrar" }, /* @__PURE__ */ React.createElement(ShellIcons.Close, { size: 16 }))), /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-[#09090b] border-b border-white/10 flex items-center gap-2 font-mono text-xs text-cyan-300" }, fsParentPath && /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "flex flex-col w-full h-full min-h-0 bg-[#09090b] text-zinc-200 overflow-y-auto bw-scroll-thin" }, /* @__PURE__ */ React.createElement("div", { className: "shrink-0 px-4 sm:px-6 py-3.5 border-b border-white/10 bg-[#0c0c10] flex flex-wrap items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "h-9 w-9 rounded-xl bg-cyan-500/15 border border-cyan-400/40 flex items-center justify-center text-cyan-400 shrink-0" }, /* @__PURE__ */ React.createElement(ShellIcons.Disc, { size: 19 })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("h2", { className: "text-base sm:text-lg font-bold text-white tracking-tight truncate" }, "AutoDJ Quir\xFArgico"), /* @__PURE__ */ React.createElement("span", { className: `px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${phaseBadgeClass(deckSnapshot == null ? void 0 : deckSnapshot.phase)}` }, (deckSnapshot == null ? void 0 : deckSnapshot.phase) || "IDLE")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-zinc-400 truncate" }, "Sincron\xEDa BPM, fraseo estructurado por g\xE9nero, relevo de graves y ordenaci\xF3n Camelot."))), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-2" }, sessionPlan && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-cyan-300" }, "MASTER ", sessionPlan.master_bpm, " BPM"), /* @__PURE__ */ React.createElement("div", { className: "px-2.5 py-1 rounded-lg bg-[#141418] border border-white/10 font-mono text-xs text-zinc-300" }, sessionPlan.returned_count, " pistas \xB7 ", formatTimeSec2(sessionPlan.total_est_sec))))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 p-4 sm:p-6 flex flex-col gap-5 max-w-[1600px] w-full mx-auto" }, renderDecksSection(), renderSetupSection(), renderEscaletaSection()), fsBrowserOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-[1300] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" }, /* @__PURE__ */ React.createElement("div", { className: "w-full max-w-lg rounded-2xl bg-[#121216] border border-white/15 shadow-2xl overflow-hidden flex flex-col max-h-[80vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-white/10 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-sm font-semibold text-white" }, "Seleccionar carpeta de audio local"), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: () => setFsBrowserOpen(false), className: "bw-icon-btn", "aria-label": "Cerrar" }, /* @__PURE__ */ React.createElement(ShellIcons.Close, { size: 16 }))), /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-[#09090b] border-b border-white/10 flex items-center gap-2 font-mono text-xs text-cyan-300" }, fsParentPath && /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -32710,7 +33094,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
   };
 
   // web/js/app.jsx
-  var { useState: useState33, useEffect: useEffect32, useRef: useRef28, useMemo: useMemo17, useCallback: useCallback15, createContext: createContext2, useContext: useContext2 } = React;
+  var { useState: useState34, useEffect: useEffect33, useRef: useRef29, useMemo: useMemo18, useCallback: useCallback16, createContext: createContext2, useContext: useContext2 } = React;
   var PlayerContext = createContext2({
     playProgressRef: { current: 0 },
     isPlaying: false,
@@ -32724,10 +33108,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
     return null;
   };
   var App = () => {
-    const [pricingOpen, setPricingOpen] = useState33(false);
-    const [registerModalOpen, setRegisterModalOpen] = useState33(false);
-    const [selectedPlanForRegister, setSelectedPlanForRegister] = useState33("pro");
-    const [cinematicIntroOpen, setCinematicIntroOpen] = useState33(() => {
+    const [pricingOpen, setPricingOpen] = useState34(false);
+    const [registerModalOpen, setRegisterModalOpen] = useState34(false);
+    const [selectedPlanForRegister, setSelectedPlanForRegister] = useState34("pro");
+    const [cinematicIntroOpen, setCinematicIntroOpen] = useState34(() => {
       try {
         const p = new URLSearchParams(window.location.search);
         if (p.get("intro") === "1" || p.get("portal") === "1") return true;
@@ -32737,7 +33121,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         return false;
       }
     });
-    const [lang, setLang] = useState33(() => {
+    const [lang, setLang] = useState34(() => {
       try {
         return localStorage.getItem("beatwave_lang") || "es";
       } catch (e) {
@@ -32752,7 +33136,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     };
     const t = (k) => I18N_TRANSLATIONS[lang] && I18N_TRANSLATIONS[lang][k] || I18N_TRANSLATIONS["es"][k] || k;
-    const [activeTab, setActiveTab] = useState33(() => {
+    const [activeTab, setActiveTab] = useState34(() => {
       try {
         const p = new URLSearchParams(window.location.search);
         const q = p.get("tab") || window.location.hash.replace("#", "");
@@ -32791,18 +33175,18 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       return "library";
     });
-    const [isSimulationMode, setIsSimulationMode] = useState33(false);
-    const [currentFolder, setCurrentFolder] = useState33("");
-    const [studioMode, setStudioMode] = useState33("cues");
-    const [auditTracks, setAuditTracks] = useState33([]);
-    const [setBuilderTracks, setSetBuilderTracks] = useState33([]);
-    const [spotifyTracks, setSpotifyTracks] = useState33([]);
-    const [selectedTrack, setSelectedTrack] = useState33(null);
+    const [isSimulationMode, setIsSimulationMode] = useState34(false);
+    const [currentFolder, setCurrentFolder] = useState34("");
+    const [studioMode, setStudioMode] = useState34("cues");
+    const [auditTracks, setAuditTracks] = useState34([]);
+    const [setBuilderTracks, setSetBuilderTracks] = useState34([]);
+    const [spotifyTracks, setSpotifyTracks] = useState34([]);
+    const [selectedTrack, setSelectedTrack] = useState34(null);
     const currentTrack = selectedTrack ? auditTracks.find((t2) => t2.id === selectedTrack) || null : null;
-    const [nowPlayingTrack, setNowPlayingTrack] = useState33(null);
-    const [isPlaying, setIsPlaying] = useState33(false);
-    const [loadTrackMenuOpen, setLoadTrackMenuOpen] = useState33(false);
-    const localAudioInputRef = useRef28(null);
+    const [nowPlayingTrack, setNowPlayingTrack] = useState34(null);
+    const [isPlaying, setIsPlaying] = useState34(false);
+    const [loadTrackMenuOpen, setLoadTrackMenuOpen] = useState34(false);
+    const localAudioInputRef = useRef29(null);
     const handleLoadLocalAudioFile = (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -32842,28 +33226,28 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       setLoadTrackMenuOpen(false);
     };
-    const playProgressRef = useRef28(0);
-    const setPlayProgress = useCallback15((pct) => {
+    const playProgressRef = useRef29(0);
+    const setPlayProgress = useCallback16((pct) => {
       var _a, _b;
       const safe = Math.max(0, Math.min(1, typeof pct === "number" ? pct : 0));
       playProgressRef.current = safe;
       const trackId = (_b = (_a = window.__bwCurrentTrack) == null ? void 0 : _a.id) != null ? _b : null;
       window.dispatchEvent(new CustomEvent("bw:progress", { detail: { pct: safe, progress: safe, trackId } }));
     }, []);
-    const audioRef = useRef28(null);
-    const [mobileProgress, setMobileProgress] = useState33(0);
-    useEffect32(() => {
+    const audioRef = useRef29(null);
+    const [mobileProgress, setMobileProgress] = useState34(0);
+    useEffect33(() => {
       const onProgress = (e) => setMobileProgress(e.detail.pct);
       window.addEventListener("bw:progress", onProgress);
       return () => window.removeEventListener("bw:progress", onProgress);
     }, []);
     const playProgress = 0;
-    const selectedAuditTrackIds = useMemo17(
+    const selectedAuditTrackIds = useMemo18(
       () => new Set((auditTracks || []).filter((t2) => t2.selected).map((t2) => t2.id)),
       [auditTracks]
     );
-    const [globalAuditInfo, setGlobalAuditInfo] = useState33({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" });
-    useEffect32(() => {
+    const [globalAuditInfo, setGlobalAuditInfo] = useState34({ isAuditing: false, isLoadingDir: false, progress: 0, statusMsg: "" });
+    useEffect33(() => {
       fetch("/api/warmup/status").then((res) => res.json()).then((data) => {
         if (data && data.ready) {
           console.log(`[RAM WARM-UP] Cat\xE1logo precalentado: ${data.total_cached} pistas en memoria RAM.`);
@@ -32871,7 +33255,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }).catch(() => {
       });
     }, []);
-    useEffect32(() => {
+    useEffect33(() => {
       let clearTimer = null;
       const handleGlobalAuditEvt = (e) => {
         if (!e.detail) return;
@@ -32923,14 +33307,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
         window.removeEventListener("bw:audit_progress", handleGlobalAuditEvt);
       };
     }, []);
-    const [tutorialOpen, setTutorialOpen] = useState33(false);
-    const [tutorialInitialMode, setTutorialInitialMode] = useState33("launcher");
-    const [mobileDrawerOpen, setMobileDrawerOpen] = useState33(false);
-    const [railExpanded, setRailExpanded] = useState33(true);
+    const [tutorialOpen, setTutorialOpen] = useState34(false);
+    const [tutorialInitialMode, setTutorialInitialMode] = useState34("launcher");
+    const [mobileDrawerOpen, setMobileDrawerOpen] = useState34(false);
+    const [railExpanded, setRailExpanded] = useState34(true);
     const toggleRailExpanded = () => {
       setRailExpanded((prev) => !prev);
     };
-    useEffect32(() => {
+    useEffect33(() => {
       if (!railExpanded) return;
       const handleAutoCollapse = (e) => {
         const isToggleBtn = e.target && e.target.closest && e.target.closest('[data-rail-toggle="true"]');
@@ -32945,8 +33329,44 @@ Respuesta: ${qa.a}`).join("\n\n"),
         window.removeEventListener("pointerdown", handleAutoCollapse, true);
       };
     }, [railExpanded]);
-    const [copilotModalOpen, setCopilotModalOpen] = useState33(false);
-    const [customLibraries, setCustomLibraries] = useState33(() => {
+    const [copilotModalOpen, setCopilotModalOpen] = useState34(false);
+    const [recommenderOpen, setRecommenderOpen] = useState34(false);
+    const [copilotLiveState, setCopilotLiveState] = useState34({ is_djing: false, source: "IDLE", current_track: null });
+    const [autoDjLiveState, setAutoDjLiveState] = useState34({ isPlaying: false, phase: "IDLE", currentTrack: null });
+    const autoDjTimingRef = useRef29(null);
+    const handleAutoDjLiveChange = useCallback16((next) => {
+      setAutoDjLiveState((prev) => {
+        var _a, _b, _c, _d;
+        const prevSig = (prev == null ? void 0 : prev.isPlaying) ? `${prev.phase}|${((_a = prev.currentTrack) == null ? void 0 : _a.path) || ""}|${((_b = prev.currentTrack) == null ? void 0 : _b.title) || ""}` : "IDLE";
+        const nextSig = (next == null ? void 0 : next.isPlaying) ? `${next.phase}|${((_c = next.currentTrack) == null ? void 0 : _c.path) || ""}|${((_d = next.currentTrack) == null ? void 0 : _d.title) || ""}` : "IDLE";
+        return prevSig === nextSig ? prev : next;
+      });
+    }, []);
+    useEffect33(() => {
+      let active = true;
+      const pollLiveRecommender = async () => {
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        try {
+          const res = await fetch("/api/recommender/status");
+          if (!res.ok || !active) return;
+          const data = await res.json();
+          setCopilotLiveState((prev) => {
+            var _a, _b, _c, _d;
+            const prevSig = `${Boolean(prev == null ? void 0 : prev.is_djing)}|${(prev == null ? void 0 : prev.source) || ""}|${((_a = prev == null ? void 0 : prev.current_track) == null ? void 0 : _a.path) || ""}|${((_b = prev == null ? void 0 : prev.current_track) == null ? void 0 : _b.title) || ""}`;
+            const nextSig = `${Boolean(data == null ? void 0 : data.is_djing)}|${(data == null ? void 0 : data.source) || ""}|${((_c = data == null ? void 0 : data.current_track) == null ? void 0 : _c.path) || ""}|${((_d = data == null ? void 0 : data.current_track) == null ? void 0 : _d.title) || ""}`;
+            return prevSig === nextSig ? prev : data;
+          });
+        } catch (_) {
+        }
+      };
+      pollLiveRecommender();
+      const timer = setInterval(pollLiveRecommender, 3e3);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
+    }, []);
+    const [customLibraries, setCustomLibraries] = useState34(() => {
       try {
         const saved = localStorage.getItem("bw_user_custom_libraries");
         if (saved) {
@@ -32974,14 +33394,14 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       ];
     });
-    const [activeCustomLibId, setActiveCustomLibId] = useState33(() => {
+    const [activeCustomLibId, setActiveCustomLibId] = useState34(() => {
       try {
         return localStorage.getItem("bw_user_active_library_id") || "lib_default";
       } catch (_) {
         return "lib_default";
       }
     });
-    useEffect32(() => {
+    useEffect33(() => {
       const loadSavedLibraryFromBackend = async () => {
         try {
           const r = await fetch("/api/biblioteca/cargar");
@@ -33028,8 +33448,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       };
       loadSavedLibraryFromBackend();
     }, []);
-    const [isLibraryDrawerOpen, setIsLibraryDrawerOpen] = useState33(false);
-    const [activeCrateFilter, setActiveCrateFilter] = useState33(null);
+    const [isLibraryDrawerOpen, setIsLibraryDrawerOpen] = useState34(false);
+    const [activeCrateFilter, setActiveCrateFilter] = useState34(null);
     const handleAuditarCrateDesdeModal = (folder, lib) => {
       if (!folder) return;
       const keys = new Set((folder.tracks || []).map((t2) => t2.id !== void 0 ? t2.id : t2.file_path || t2.filename || t2.path));
@@ -33090,8 +33510,8 @@ ${res.path}`);
         }
       }
     };
-    const [manualModalOpen, setManualModalOpen] = useState33(false);
-    const [manualSection, setManualSection] = useState33("audit");
+    const [manualModalOpen, setManualModalOpen] = useState34(false);
+    const [manualSection, setManualSection] = useState34("audit");
     const handleOpenManual = (section = null) => {
       const secMap = {
         "audit": "audit",
@@ -33117,8 +33537,8 @@ ${res.path}`);
         setManualModalOpen(true);
       }
     };
-    const [userModalOpen, setUserModalOpen] = useState33(false);
-    const [userProfile, setUserProfile] = useState33(() => {
+    const [userModalOpen, setUserModalOpen] = useState34(false);
+    const [userProfile, setUserProfile] = useState34(() => {
       try {
         const saved = localStorage.getItem("bw_user_profile");
         if (saved) return JSON.parse(saved);
@@ -33151,7 +33571,7 @@ ${res.path}`);
         activeTab: "audit"
       }
     ];
-    const [savedSessions, setSavedSessions] = useState33(() => {
+    const [savedSessions, setSavedSessions] = useState34(() => {
       try {
         const saved = localStorage.getItem("bw_saved_sessions");
         if (saved) return JSON.parse(saved);
@@ -33253,8 +33673,8 @@ ${res.path}`);
         status: "\u2713 Sincronizado"
       }
     ];
-    const [bitacoraModalOpen, setBitacoraModalOpen] = useState33(false);
-    const [bitacoraEntries, setBitacoraEntries] = useState33(() => {
+    const [bitacoraModalOpen, setBitacoraModalOpen] = useState34(false);
+    const [bitacoraEntries, setBitacoraEntries] = useState34(() => {
       try {
         const saved = localStorage.getItem("bw_audit_bitacora");
         if (saved) return JSON.parse(saved);
@@ -33269,7 +33689,7 @@ ${res.path}`);
       } catch (e) {
       }
     };
-    useEffect32(() => {
+    useEffect33(() => {
       const handleBitacoraSync = (e) => {
         if (e && e.detail && Array.isArray(e.detail)) {
           setBitacoraEntries(e.detail);
@@ -33278,7 +33698,7 @@ ${res.path}`);
       window.addEventListener("bw_bitacora_updated", handleBitacoraSync);
       return () => window.removeEventListener("bw_bitacora_updated", handleBitacoraSync);
     }, []);
-    useEffect32(() => {
+    useEffect33(() => {
       if (userProfile && userProfile.autoSave !== false) {
         try {
           const autoSession = {
@@ -33292,7 +33712,7 @@ ${res.path}`);
         }
       }
     }, [currentFolder, activeTab, selectedTrack, userProfile]);
-    const [clubMode, setClubMode] = useState33(() => {
+    const [clubMode, setClubMode] = useState34(() => {
       try {
         return localStorage.getItem("bw_club_mode") === "true";
       } catch (e) {
@@ -33309,8 +33729,8 @@ ${res.path}`);
         return next;
       });
     };
-    const [shortcutsModalOpen, setShortcutsModalOpen] = useState33(false);
-    const [speakerLogoMode, setSpeakerLogoMode] = useState33(() => {
+    const [shortcutsModalOpen, setShortcutsModalOpen] = useState34(false);
+    const [speakerLogoMode, setSpeakerLogoMode] = useState34(() => {
       try {
         return localStorage.getItem("cleandjmix_speaker_logo_mode") || "neon";
       } catch (e) {
@@ -33324,15 +33744,15 @@ ${res.path}`);
       } catch (e) {
       }
     };
-    useEffect32(() => {
+    useEffect33(() => {
       window.setSpeakerLogoMode = handleSetSpeakerLogoMode;
       window.toggleSpeakerLogoMode = () => {
         handleSetSpeakerLogoMode(speakerLogoMode === "neon" ? "original" : "neon");
       };
     }, [speakerLogoMode]);
-    const [isLogoTechnoActive, setIsLogoTechnoActive] = useState33(false);
-    const logoTechnoTimerRef = useRef28(null);
-    const initialTechnoPlayedRef = useRef28(false);
+    const [isLogoTechnoActive, setIsLogoTechnoActive] = useState34(false);
+    const logoTechnoTimerRef = useRef29(null);
+    const initialTechnoPlayedRef = useRef29(false);
     const triggerLogoTechno = () => {
       setIsLogoTechnoActive(true);
       if (logoTechnoTimerRef.current) clearTimeout(logoTechnoTimerRef.current);
@@ -33340,13 +33760,13 @@ ${res.path}`);
         setIsLogoTechnoActive(false);
       }, 1e4);
     };
-    useEffect32(() => {
+    useEffect33(() => {
       if (tutorialOpen || copilotModalOpen) {
         if (logoTechnoTimerRef.current) clearTimeout(logoTechnoTimerRef.current);
         setIsLogoTechnoActive(false);
       }
     }, [tutorialOpen, copilotModalOpen]);
-    useEffect32(() => {
+    useEffect33(() => {
       window.abrirIntroCinematica = () => {
         setCinematicIntroOpen(true);
       };
@@ -33416,14 +33836,14 @@ ${res.path}`);
       setActiveTab("spotify");
     };
     const handleAddTrackToSpotify = handleAddTracksToSpotify;
-    const [logs, setLogs] = useState33([
+    const [logs, setLogs] = useState34([
       { type: "info", text: "> CleanDJmix PRO v2.0 - Core Engine Initialized" },
       { type: "divider", text: "--------------------------------------------------" },
       { type: "success", text: "[ OK ] Audio Engine & Stream Router Online." },
       { type: "success", text: "[ OK ] Serato Database XML Link Ready." }
     ]);
-    const synthAudioCtxRef = useRef28(null);
-    const synthIntervalRef = useRef28(null);
+    const synthAudioCtxRef = useRef29(null);
+    const synthIntervalRef = useRef29(null);
     const stopSynthPreview = () => {
       if (synthIntervalRef.current) {
         clearInterval(synthIntervalRef.current);
@@ -33441,7 +33861,7 @@ ${res.path}`);
       stopSynthPreview();
       setIsPlaying(false);
     };
-    useEffect32(() => {
+    useEffect33(() => {
       const audio = new Audio();
       audio.preload = "auto";
       audio.onended = () => {
@@ -33682,7 +34102,7 @@ ${res.path}`);
         apiClient.rpc("cue_audio_mac", trk.path || trk.f || "");
       }
     };
-    useEffect32(() => {
+    useEffect33(() => {
       const handleKeyDown = (e) => {
         const active = document.activeElement;
         const tag = active ? active.tagName.toLowerCase() : "";
@@ -34011,6 +34431,76 @@ ${res.path}`);
       setStudioMode("beatgrid");
       setActiveTab("hotcues");
     };
+    const liveDjSession = useMemo18(() => {
+      if ((autoDjLiveState == null ? void 0 : autoDjLiveState.isPlaying) && (autoDjLiveState == null ? void 0 : autoDjLiveState.currentTrack)) {
+        return {
+          isDjing: true,
+          source: "AUTODJ",
+          currentTrack: autoDjLiveState.currentTrack
+        };
+      }
+      if (isPlaying && nowPlayingTrack) {
+        return {
+          isDjing: true,
+          source: "APP_DECK",
+          currentTrack: nowPlayingTrack
+        };
+      }
+      if ((copilotLiveState == null ? void 0 : copilotLiveState.is_djing) && (copilotLiveState == null ? void 0 : copilotLiveState.current_track)) {
+        return {
+          isDjing: true,
+          source: copilotLiveState.source || "COPILOT",
+          currentTrack: copilotLiveState.current_track
+        };
+      }
+      return { isDjing: false, source: "IDLE", currentTrack: null };
+    }, [autoDjLiveState, isPlaying, nowPlayingTrack, copilotLiveState]);
+    const getLiveRecommenderTiming = useCallback16(() => {
+      if ((autoDjLiveState == null ? void 0 : autoDjLiveState.isPlaying) && typeof autoDjTimingRef.current === "function") {
+        const timing = autoDjTimingRef.current();
+        if (timing) return timing;
+      }
+      if (isPlaying && nowPlayingTrack && audioRef.current) {
+        const audio = audioRef.current;
+        const dur = Number(audio.duration);
+        const cur = Number(audio.currentTime || 0);
+        if (Number.isFinite(dur) && dur > 0) {
+          return {
+            elapsedSec: cur,
+            durationSec: dur,
+            remainingSec: Math.max(0, dur - cur)
+          };
+        }
+      }
+      if ((copilotLiveState == null ? void 0 : copilotLiveState.is_djing) && (copilotLiveState == null ? void 0 : copilotLiveState.current_track)) {
+        return {
+          elapsedSec: Number(copilotLiveState.current_track.elapsed_sec || 0),
+          durationSec: Number(copilotLiveState.current_track.duration_sec || 0),
+          remainingSec: Number(copilotLiveState.current_track.remaining_sec || 0)
+        };
+      }
+      return null;
+    }, [autoDjLiveState, isPlaying, nowPlayingTrack, copilotLiveState]);
+    const recommenderCandidates = useMemo18(() => {
+      const out = [];
+      const seen = /* @__PURE__ */ new Set();
+      const pushTrack = (tr) => {
+        if (!tr || typeof tr !== "object") return;
+        const p = String(tr.path || tr.filepath || tr.f || "").trim().toLowerCase();
+        const key = p || `${String(tr.title || tr.t || "").toLowerCase()}|${String(tr.artist || tr.a || "").toLowerCase()}`;
+        if (!key || seen.has(key)) return;
+        seen.add(key);
+        out.push(tr);
+      };
+      if (Array.isArray(auditTracks)) auditTracks.forEach(pushTrack);
+      if (Array.isArray(customLibraries)) {
+        const activeFirst = [...customLibraries].sort((a, b) => a.id === activeCustomLibId ? -1 : b.id === activeCustomLibId ? 1 : 0);
+        activeFirst.forEach((lib) => {
+          if (Array.isArray(lib == null ? void 0 : lib.tracks)) lib.tracks.forEach(pushTrack);
+        });
+      }
+      return out;
+    }, [auditTracks, customLibraries, activeCustomLibId]);
     if (cinematicIntroOpen) {
       return /* @__PURE__ */ React.createElement(
         AppCinematicIntro,
@@ -34119,6 +34609,9 @@ ${res.path}`);
         clubMode,
         onToggleClubMode: toggleClubMode,
         onOpenCopilot: () => setCopilotModalOpen(true),
+        onOpenRecommender: () => setRecommenderOpen(true),
+        isDjing: liveDjSession.isDjing,
+        onOpenMenu: () => setMobileDrawerOpen(true),
         helpItems: shellHelpItems,
         onOpenBitacora: () => setBitacoraModalOpen(true),
         onOpenUser: () => setUserModalOpen(true),
@@ -34145,6 +34638,15 @@ ${res.path}`);
         trackCount: auditTracks ? auditTracks.length : 0,
         onOpenCopilot: () => {
           setActiveTab("copilot");
+          setRailExpanded(false);
+          try {
+            localStorage.setItem("bw_rail_expanded", "0");
+          } catch (e) {
+          }
+        },
+        isDjing: liveDjSession.isDjing,
+        onOpenRecommender: () => {
+          setRecommenderOpen(true);
           setRailExpanded(false);
           try {
             localStorage.setItem("bw_rail_expanded", "0");
@@ -34371,7 +34873,9 @@ ${res.path}`);
         activeCustomLibId,
         auditTracks,
         currentFolder,
-        lang
+        lang,
+        onLivePlaybackChange: handleAutoDjLiveChange,
+        liveTimingRef: autoDjTimingRef
       }
     )))), /* @__PURE__ */ React.createElement(
       "input",
@@ -34451,6 +34955,8 @@ ${res.path}`);
         activeTab,
         onSelect: setActiveTab,
         onOpenCopilot: () => setCopilotModalOpen(true),
+        onOpenRecommender: () => setRecommenderOpen(true),
+        isDjing: liveDjSession.isDjing,
         helpItems: shellHelpItems,
         clubMode,
         onToggleClubMode: toggleClubMode,
@@ -34489,6 +34995,16 @@ ${res.path}`);
           setActiveTab("copilot");
           setCopilotModalOpen(false);
         }
+      }
+    ), /* @__PURE__ */ React.createElement(
+      RecommenderModal,
+      {
+        isOpen: recommenderOpen,
+        onClose: () => setRecommenderOpen(false),
+        liveSession: liveDjSession,
+        getLiveTiming: getLiveRecommenderTiming,
+        candidateTracks: recommenderCandidates,
+        onPlayTrack: handlePlayTrack
       }
     ), /* @__PURE__ */ React.createElement(
       DJShortcutsModal,

@@ -1,5 +1,5 @@
 import { ShellIcons } from './icons.jsx';
-import { NAV_GROUPS, COPILOT_ITEM, AUTODJ_ITEM, navLabel } from './navigation.js';
+import { NAV_GROUPS, COPILOT_ITEM, AUTODJ_ITEM, RECOMMENDER_ITEM, navLabel } from './navigation.js';
 
 const RailButton = ({ item, isActive, expanded, onSelect, t, badge }) => {
     const Icon = ShellIcons[item.icon] || ShellIcons.Grid;
@@ -30,6 +30,8 @@ export const SideRail = ({
     auditInfo, 
     trackCount, 
     onOpenCopilot,
+    onOpenRecommender,
+    isDjing = false,
     onOpenLibrary,
     libraryCount = 0,
     isLibraryOpen = false
@@ -69,6 +71,39 @@ export const SideRail = ({
                     <ShellIcons.Disc size={18} className={activeTab === 'autodj' ? "text-cyan-400" : "text-gray-400 group-hover:text-white"} />
                     <span className="bw-rail-label">{navLabel(AUTODJ_ITEM, t)}</span>
                     <span className="bw-rail-caption">{navLabel(AUTODJ_ITEM, t)}</span>
+                </button>
+
+                {/* Opción Recomendador: solo se activa cuando se detecta mezcla o reproducción en vivo */}
+                <button
+                    type="button"
+                    disabled={!isDjing}
+                    aria-disabled={!isDjing ? 'true' : undefined}
+                    onClick={() => {
+                        if (isDjing && onOpenRecommender) onOpenRecommender();
+                    }}
+                    title={isDjing
+                        ? 'Recomendador en vivo — Top 10 temas compatibles para la sesión actual'
+                        : 'Recomendador (Inactivo) — Se activa automáticamente al detectar reproducción o sesión en vivo'}
+                    className={`bw-rail-item group ${expanded ? 'is-expanded' : ''} ${
+                        isDjing
+                            ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/20'
+                            : 'opacity-40 cursor-not-allowed pointer-events-auto'
+                    }`}
+                    style={isDjing ? { boxShadow: '0 0 16px rgba(16,185,129,0.2)' } : undefined}
+                >
+                    <span
+                        className="bw-led"
+                        style={isDjing ? { backgroundColor: '#34d399', boxShadow: '0 0 8px #34d399' } : undefined}
+                        aria-hidden="true"
+                    />
+                    <ShellIcons.Compass size={18} className={isDjing ? 'text-emerald-300' : 'text-zinc-500'} />
+                    <span className="bw-rail-label">{RECOMMENDER_ITEM.fallback}</span>
+                    <span className="bw-rail-caption">{RECOMMENDER_ITEM.fallback}</span>
+                    {expanded && (
+                        <span className={`bw-rail-badge ${isDjing ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' : ''}`}>
+                            {isDjing ? 'LIVE' : 'Standby'}
+                        </span>
+                    )}
                 </button>
 
                 {/* Sección de menú Colección */}

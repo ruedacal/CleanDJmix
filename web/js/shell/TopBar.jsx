@@ -86,6 +86,8 @@ export const TopBar = ({
     clubMode,
     onToggleClubMode,
     onOpenCopilot,
+    onOpenRecommender,
+    isDjing = false,
     onOpenMenu,
     helpItems,
     onOpenBitacora,
@@ -145,6 +147,21 @@ export const TopBar = ({
                     <span className="bw-live-dot" aria-hidden="true" />
                     <span>LIVE</span>
                 </button>
+
+                {isDjing && onOpenRecommender && (
+                    <button
+                        type="button"
+                        onClick={onOpenRecommender}
+                        className="bw-btn h-8 px-2.5 text-xs font-mono font-bold bg-emerald-500/15 hover:bg-emerald-500/20 border border-emerald-400/50 text-emerald-200"
+                        style={{ boxShadow: '0 0 14px rgba(16,185,129,0.25)' }}
+                        aria-label="Abrir Recomendador en vivo"
+                        title="Recomendador en vivo: Top 10 pistas para la sesión actual"
+                    >
+                        <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse shrink-0" aria-hidden="true" />
+                        <ShellIcons.Compass size={14} className="text-emerald-300 shrink-0" />
+                        <span className="hidden sm:inline">Recomendador</span>
+                    </button>
+                )}
 
                 <button
                     type="button"

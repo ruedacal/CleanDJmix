@@ -1026,6 +1026,8 @@ export const AutoDJWorkspace = ({
     auditTracks = [],
     currentFolder = '',
     lang = 'es',
+    onLivePlaybackChange = null,
+    liveTimingRef = null,
 }) => {
     const [remoteLibraries, setRemoteLibraries] = useState(null);
     const libraries = useMemo(() => {
@@ -1084,6 +1086,45 @@ export const AutoDJWorkspace = ({
             engineRef.current = null;
         };
     }, []);
+
+    useEffect(() => {
+        if (!liveTimingRef) return;
+        liveTimingRef.current = () => {
+            const snap = engineRef.current?.getSnapshot();
+            if (!snap || !snap.isPlaying || !snap.currentTrack) return null;
+            const deck = snap.decks?.[snap.activeDeckId];
+            const dur = Number(deck?.duration || snap.currentTrack.duration_sec || 0);
+            const elapsed = Number(deck?.currentTime || 0);
+            const rem = dur > 0 ? Math.max(0, dur - elapsed) : 0;
+            return { elapsedSec: elapsed, durationSec: dur, remainingSec: rem };
+        };
+        return () => {
+            if (liveTimingRef) liveTimingRef.current = null;
+        };
+    }, [liveTimingRef]);
+
+    const liveTrackSig = deckSnapshot?.isPlaying && deckSnapshot?.currentTrack
+        ? `${deckSnapshot.activeDeckId}|${deckSnapshot.currentTrack.path || ''}|${deckSnapshot.currentTrack.title || deckSnapshot.currentTrack.name || ''}|${deckSnapshot.phase || ''}`
+        : 'IDLE';
+
+    useEffect(() => {
+        if (typeof onLivePlaybackChange !== 'function') return;
+        const activeSnap = engineRef.current?.getSnapshot();
+        const isLive = Boolean(activeSnap?.isPlaying && activeSnap?.currentTrack);
+        const cur = isLive ? activeSnap.currentTrack : null;
+        const activeDeck = isLive ? activeSnap.decks?.[activeSnap.activeDeckId] : null;
+        onLivePlaybackChange({
+            isPlaying: isLive,
+            phase: activeSnap?.phase || 'IDLE',
+            currentTrack: cur ? {
+                ...cur,
+                title: cur.title || cur.name || '',
+                duration_sec: Number(activeDeck?.duration || cur.duration_sec || 0),
+                elapsed_sec: Number(activeDeck?.currentTime || 0),
+                remaining_sec: Math.max(0, Number(activeDeck?.duration || cur.duration_sec || 0) - Number(activeDeck?.currentTime || 0)),
+            } : null,
+        });
+    }, [liveTrackSig]);
 
     useEffect(() => {
         if (activeCustomLibId && selectedLibId === '__ALL_LIBS__') {

@@ -72,7 +72,8 @@ import {
     DJShortcutsModal, 
     MANUAL_SECTIONS, 
     InteractiveManualModal, 
-    MixOracleModal 
+    MixOracleModal,
+    RecommenderModal 
 } from './modals/index.js';
 const { useState, useEffect, useRef, useMemo, useCallback, createContext, useContext } = React;
 
@@ -345,6 +346,41 @@ const App = () => {
         };
     }, [railExpanded]);
     const [copilotModalOpen, setCopilotModalOpen] = useState(false);
+    const [recommenderOpen, setRecommenderOpen] = useState(false);
+    const [copilotLiveState, setCopilotLiveState] = useState({ is_djing: false, source: 'IDLE', current_track: null });
+    const [autoDjLiveState, setAutoDjLiveState] = useState({ isPlaying: false, phase: 'IDLE', currentTrack: null });
+    const autoDjTimingRef = useRef(null);
+
+    const handleAutoDjLiveChange = useCallback((next) => {
+        setAutoDjLiveState((prev) => {
+            const prevSig = prev?.isPlaying ? `${prev.phase}|${prev.currentTrack?.path || ''}|${prev.currentTrack?.title || ''}` : 'IDLE';
+            const nextSig = next?.isPlaying ? `${next.phase}|${next.currentTrack?.path || ''}|${next.currentTrack?.title || ''}` : 'IDLE';
+            return prevSig === nextSig ? prev : next;
+        });
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        const pollLiveRecommender = async () => {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            try {
+                const res = await fetch('/api/recommender/status');
+                if (!res.ok || !active) return;
+                const data = await res.json();
+                setCopilotLiveState((prev) => {
+                    const prevSig = `${Boolean(prev?.is_djing)}|${prev?.source || ''}|${prev?.current_track?.path || ''}|${prev?.current_track?.title || ''}`;
+                    const nextSig = `${Boolean(data?.is_djing)}|${data?.source || ''}|${data?.current_track?.path || ''}|${data?.current_track?.title || ''}`;
+                    return prevSig === nextSig ? prev : data;
+                });
+            } catch (_) {}
+        };
+        pollLiveRecommender();
+        const timer = setInterval(pollLiveRecommender, 3000);
+        return () => {
+            active = false;
+            clearInterval(timer);
+        };
+    }, []);
 
     // GESTIÓN GLOBAL DE LIBRERÍAS PERSONALIZADAS Y PERSISTENTES (COLUMNA DERECHA)
     const [customLibraries, setCustomLibraries] = useState(() => {
@@ -1477,6 +1513,79 @@ const App = () => {
         setActiveTab('hotcues');
     };
 
+    const liveDjSession = useMemo(() => {
+        if (autoDjLiveState?.isPlaying && autoDjLiveState?.currentTrack) {
+            return {
+                isDjing: true,
+                source: 'AUTODJ',
+                currentTrack: autoDjLiveState.currentTrack,
+            };
+        }
+        if (isPlaying && nowPlayingTrack) {
+            return {
+                isDjing: true,
+                source: 'APP_DECK',
+                currentTrack: nowPlayingTrack,
+            };
+        }
+        if (copilotLiveState?.is_djing && copilotLiveState?.current_track) {
+            return {
+                isDjing: true,
+                source: copilotLiveState.source || 'COPILOT',
+                currentTrack: copilotLiveState.current_track,
+            };
+        }
+        return { isDjing: false, source: 'IDLE', currentTrack: null };
+    }, [autoDjLiveState, isPlaying, nowPlayingTrack, copilotLiveState]);
+
+    const getLiveRecommenderTiming = useCallback(() => {
+        if (autoDjLiveState?.isPlaying && typeof autoDjTimingRef.current === 'function') {
+            const timing = autoDjTimingRef.current();
+            if (timing) return timing;
+        }
+        if (isPlaying && nowPlayingTrack && audioRef.current) {
+            const audio = audioRef.current;
+            const dur = Number(audio.duration);
+            const cur = Number(audio.currentTime || 0);
+            if (Number.isFinite(dur) && dur > 0) {
+                return {
+                    elapsedSec: cur,
+                    durationSec: dur,
+                    remainingSec: Math.max(0, dur - cur),
+                };
+            }
+        }
+        if (copilotLiveState?.is_djing && copilotLiveState?.current_track) {
+            return {
+                elapsedSec: Number(copilotLiveState.current_track.elapsed_sec || 0),
+                durationSec: Number(copilotLiveState.current_track.duration_sec || 0),
+                remainingSec: Number(copilotLiveState.current_track.remaining_sec || 0),
+            };
+        }
+        return null;
+    }, [autoDjLiveState, isPlaying, nowPlayingTrack, copilotLiveState]);
+
+    const recommenderCandidates = useMemo(() => {
+        const out = [];
+        const seen = new Set();
+        const pushTrack = (tr) => {
+            if (!tr || typeof tr !== 'object') return;
+            const p = String(tr.path || tr.filepath || tr.f || '').trim().toLowerCase();
+            const key = p || `${String(tr.title || tr.t || '').toLowerCase()}|${String(tr.artist || tr.a || '').toLowerCase()}`;
+            if (!key || seen.has(key)) return;
+            seen.add(key);
+            out.push(tr);
+        };
+        if (Array.isArray(auditTracks)) auditTracks.forEach(pushTrack);
+        if (Array.isArray(customLibraries)) {
+            const activeFirst = [...customLibraries].sort((a, b) => (a.id === activeCustomLibId ? -1 : b.id === activeCustomLibId ? 1 : 0));
+            activeFirst.forEach((lib) => {
+                if (Array.isArray(lib?.tracks)) lib.tracks.forEach(pushTrack);
+            });
+        }
+        return out;
+    }, [auditTracks, customLibraries, activeCustomLibId]);
+
     // CUANDO LA INTRO ESTÁ ACTIVA: SE RENDERIZA ÚNICA Y EXCLUSIVAMENTE LA INTRO A PANTALLA COMPLETA
     if (cinematicIntroOpen) {
         return (
@@ -1587,6 +1696,9 @@ const App = () => {
                 clubMode={clubMode}
                 onToggleClubMode={toggleClubMode}
                 onOpenCopilot={() => setCopilotModalOpen(true)}
+                onOpenRecommender={() => setRecommenderOpen(true)}
+                isDjing={liveDjSession.isDjing}
+                onOpenMenu={() => setMobileDrawerOpen(true)}
                 helpItems={shellHelpItems}
                 onOpenBitacora={() => setBitacoraModalOpen(true)}
                 onOpenUser={() => setUserModalOpen(true)}
@@ -1610,6 +1722,12 @@ const App = () => {
                     trackCount={auditTracks ? auditTracks.length : 0}
                     onOpenCopilot={() => {
                         setActiveTab('copilot');
+                        setRailExpanded(false);
+                        try { localStorage.setItem('bw_rail_expanded', '0'); } catch (e) {}
+                    }}
+                    isDjing={liveDjSession.isDjing}
+                    onOpenRecommender={() => {
+                        setRecommenderOpen(true);
                         setRailExpanded(false);
                         try { localStorage.setItem('bw_rail_expanded', '0'); } catch (e) {}
                     }}
@@ -1868,6 +1986,8 @@ const App = () => {
                             auditTracks={auditTracks}
                             currentFolder={currentFolder}
                             lang={lang}
+                            onLivePlaybackChange={handleAutoDjLiveChange}
+                            liveTimingRef={autoDjTimingRef}
                         />
                     </FeatureErrorBoundary>
                 </WorkspaceSlot>
@@ -1990,6 +2110,8 @@ const App = () => {
                 activeTab={activeTab}
                 onSelect={setActiveTab}
                 onOpenCopilot={() => setCopilotModalOpen(true)}
+                onOpenRecommender={() => setRecommenderOpen(true)}
+                isDjing={liveDjSession.isDjing}
                 helpItems={shellHelpItems}
                 clubMode={clubMode}
                 onToggleClubMode={toggleClubMode}
@@ -2028,6 +2150,15 @@ const App = () => {
                     setActiveTab('copilot');
                     setCopilotModalOpen(false);
                 }}
+            />
+
+            <RecommenderModal
+                isOpen={recommenderOpen}
+                onClose={() => setRecommenderOpen(false)}
+                liveSession={liveDjSession}
+                getLiveTiming={getLiveRecommenderTiming}
+                candidateTracks={recommenderCandidates}
+                onPlayTrack={handlePlayTrack}
             />
 
             {/* UX CABINA: MODAL DE ATAJOS DE TECLADO DJ PROFESIONAL */}

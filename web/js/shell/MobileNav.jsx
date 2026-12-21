@@ -44,7 +44,7 @@ export const MobileTabBar = ({ activeTab, onSelect, onOpenMore, moreOpen, t }) =
     );
 };
 
-export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
+export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, onOpenRecommender, isDjing = false, helpItems, clubMode, onToggleClubMode, lang, onChangeLang, onOpenBitacora, t }) => {
     const panelRef = useRef(null);
 
     useEffect(() => {
@@ -113,6 +113,37 @@ export const MoreSheet = ({ open, onClose, activeTab, onSelect, onOpenCopilot, h
                             <span className="flex flex-col items-start min-w-0">
                                 <span className="text-sm font-medium text-white truncate">AutoDJ</span>
                                 <span className="text-xs text-zinc-500 leading-snug text-left">Sesión automática quirúrgica por género</span>
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={!isDjing}
+                            aria-disabled={!isDjing ? 'true' : undefined}
+                            onClick={() => {
+                                if (!isDjing || !onOpenRecommender) return;
+                                onClose();
+                                onOpenRecommender();
+                            }}
+                            className={`bw-sheet-tile ${
+                                isDjing
+                                    ? 'border-emerald-500/50 bg-emerald-500/15'
+                                    : 'opacity-40 cursor-not-allowed'
+                            }`}
+                        >
+                            <ShellIcons.Compass size={20} className={isDjing ? 'text-emerald-400' : 'text-zinc-500'} />
+                            <span className="flex flex-col items-start min-w-0 flex-1">
+                                <span className="flex items-center gap-2 text-sm font-medium text-white truncate">
+                                    <span>Recomendador</span>
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+                                        isDjing ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40' : 'bg-zinc-800 text-zinc-400'
+                                    }`}>
+                                        {isDjing ? 'LIVE' : 'STANDBY'}
+                                    </span>
+                                </span>
+                                <span className="text-xs text-zinc-500 leading-snug text-left">
+                                    {isDjing ? 'Top 10 temas en vivo según pista sonando' : 'Pincha o reproduce para activarlo'}
+                                </span>
                             </span>
                         </button>
 

@@ -33,11 +33,12 @@ export const NAV_GROUPS = [
 
 export const COPILOT_ITEM = { id: 'copilot', fallback: 'Copilot', icon: 'Turntable', hint: 'Monitor en vivo de cabina' };
 export const AUTODJ_ITEM = { id: 'autodj', labelKey: 'nav_tab_autodj', fallback: 'AutoDJ', icon: 'Disc', hint: 'Sesión automática quirúrgica por género' };
+export const RECOMMENDER_ITEM = { id: 'recommender', fallback: 'Recomendador', icon: 'Compass', hint: 'Top 10 pistas para tu mezcla en vivo' };
 export const LIBRARY_ITEM = { id: 'library', fallback: 'Colección', icon: 'Library', hint: 'Gestor y explorador de colecciones guardadas' };
 
 export const MOBILE_PRIMARY_TABS = ['audit', 'hotcues', 'shazam', 'setbuilder'];
 
-const ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label }))), { ...COPILOT_ITEM, group: 'En vivo' }, { ...AUTODJ_ITEM, group: 'En vivo' }, { ...LIBRARY_ITEM, group: 'Gestión' }];
+const ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items.map((item) => ({ ...item, group: group.label }))), { ...COPILOT_ITEM, group: 'En vivo' }, { ...AUTODJ_ITEM, group: 'En vivo' }, { ...RECOMMENDER_ITEM, group: 'En vivo' }, { ...LIBRARY_ITEM, group: 'Gestión' }];
 
 export const findNavItem = (id) => ALL_ITEMS.find((item) => item.id === id) || ALL_ITEMS[0];
 
