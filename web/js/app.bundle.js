@@ -11338,7 +11338,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     onPlayTrack,
     onHeaderPointerDown
   }) => {
-    var _a, _b;
+    var _a, _b, _c, _d;
     const sourceMeta = SOURCE_BADGES[activeSource] || SOURCE_BADGES.APP_DECK;
     const urgentRemaining = timing.durationSec > 0 && timing.remainingSec <= 45;
     const currentCover = getValidCover(
@@ -11511,7 +11511,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           }
         },
         currentInfo.camelot || "--"
-      ), !isCollapsed && currentInfo.mood && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[9px]" }, currentInfo.mood), !isCollapsed && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-amber-300" }, "E ", (_a = currentInfo.energy) != null ? _a : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-cyan-300" }, "D ", (_b = currentInfo.danceability) != null ? _b : "--", "%"))))), /* @__PURE__ */ React.createElement(
+      ), !isCollapsed && currentInfo.mood && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-300 border border-purple-500/40 text-[9px]" }, currentInfo.mood), !isCollapsed && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-amber-300" }, "E ", (_b = (_a = currentInfo.energy) != null ? _a : currentInfo.e) != null ? _b : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-cyan-300" }, "D ", (_d = (_c = currentInfo.danceability) != null ? _c : currentInfo.dance) != null ? _d : "--", "%"))))), /* @__PURE__ */ React.createElement(
         "div",
         {
           className: "flex flex-col items-end justify-center shrink-0 px-2.5 py-1.5 rounded-lg bg-black/50 border border-white/10",
@@ -11568,7 +11568,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       )) : (
         /* Modo NORMAL / EXPANDIDO: Listado completo de los 10 temas */
         /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-2.5 sm:p-3 space-y-2 bg-[#05050a]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 px-1" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] uppercase tracking-wider text-zinc-400 font-bold" }, "Listado en vivo (", recommendations.length, " / 10 temas)"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-zinc-500 hidden sm:inline" }, "Ajusta bordes/esquina o pulsa Expandir")), error && /* @__PURE__ */ React.createElement("div", { className: "p-2.5 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300" }, error), loading && recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center font-mono text-xs text-cyan-300" }, "Analizando sesi\xF3n en vivo y calculando Top 10 recomendaciones...") : recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center font-mono text-xs text-zinc-500" }, "No hay suficientes pistas locales en tu colecci\xF3n o carpeta cargada para recomendar.") : recommendations.map((rec, idx) => {
-          var _a2, _b2, _c;
+          var _a2, _b2, _c2;
           const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ""));
           const camColor = rec.camelot_color || "#22d3ee";
           const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${(_a2 = rec.pitch_pct) != null ? _a2 : 0}%`;
@@ -11611,7 +11611,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
               },
               rec.camelot || "--",
               rec.harmonic_badge ? ` \xB7 ${rec.harmonic_badge}` : ""
-            ), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[9px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c = rec.danceability) != null ? _c : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove"), rec.phase_fit && /* @__PURE__ */ React.createElement(
+            ), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[9px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c2 = rec.danceability) != null ? _c2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove"), rec.phase_fit && /* @__PURE__ */ React.createElement(
               "span",
               {
                 className: "px-1.5 py-0.5 rounded font-bold",
@@ -11668,7 +11668,19 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const isPipActive = Boolean(activePipWindow && !activePipWindow.closed);
     const activeSource = ((payload == null ? void 0 : payload.is_djing) && (payload == null ? void 0 : payload.source) || (liveSession == null ? void 0 : liveSession.source) || "APP_DECK").toUpperCase();
     const isExternalLiveSource = !["AUTODJ", "APP_DECK"].includes(activeSource);
-    const activeTrack = isExternalLiveSource && (payload == null ? void 0 : payload.is_djing) && (payload == null ? void 0 : payload.current_track) ? payload.current_track : (liveSession == null ? void 0 : liveSession.currentTrack) || (payload == null ? void 0 : payload.current_track) || null;
+    const activeTrack = (() => {
+      if (isExternalLiveSource && (payload == null ? void 0 : payload.is_djing) && (payload == null ? void 0 : payload.current_track)) {
+        return payload.current_track;
+      }
+      const clientCur = liveSession == null ? void 0 : liveSession.currentTrack;
+      const srvCur = (payload == null ? void 0 : payload.is_djing) ? payload == null ? void 0 : payload.current_track : null;
+      if (clientCur && srvCur) {
+        const clientId = String(clientCur.path || clientCur.filepath || clientCur.f || clientCur.title || clientCur.t || "").toLowerCase();
+        const srvId = String(srvCur.path || srvCur.filepath || srvCur.title || "").toLowerCase();
+        if (clientId && clientId === srvId) return srvCur;
+      }
+      return clientCur || srvCur || null;
+    })();
     const effectiveSessionStartMs = useMemo5(() => {
       var _a;
       const seratoStartSec = (_a = payload == null ? void 0 : payload.session_context) == null ? void 0 : _a.serato_session_started_at;

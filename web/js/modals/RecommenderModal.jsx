@@ -401,8 +401,8 @@ const RecommenderSurface = ({
                                     )}
                                     {!isCollapsed && (
                                         <>
-                                            <span className="text-[10px] text-amber-300">E {currentInfo.energy ?? '--'}%</span>
-                                            <span className="text-[10px] text-cyan-300">D {currentInfo.danceability ?? '--'}%</span>
+                                            <span className="text-[10px] text-amber-300">E {currentInfo.energy ?? currentInfo.e ?? '--'}%</span>
+                                            <span className="text-[10px] text-cyan-300">D {currentInfo.danceability ?? currentInfo.dance ?? '--'}%</span>
                                         </>
                                     )}
                                 </div>
@@ -685,9 +685,19 @@ export const RecommenderModal = ({
 
     const activeSource = ((payload?.is_djing && payload?.source) || liveSession?.source || 'APP_DECK').toUpperCase();
     const isExternalLiveSource = !['AUTODJ', 'APP_DECK'].includes(activeSource);
-    const activeTrack = (isExternalLiveSource && payload?.is_djing && payload?.current_track)
-        ? payload.current_track
-        : (liveSession?.currentTrack || payload?.current_track || null);
+    const activeTrack = (() => {
+        if (isExternalLiveSource && payload?.is_djing && payload?.current_track) {
+            return payload.current_track;
+        }
+        const clientCur = liveSession?.currentTrack;
+        const srvCur = payload?.is_djing ? payload?.current_track : null;
+        if (clientCur && srvCur) {
+            const clientId = String(clientCur.path || clientCur.filepath || clientCur.f || clientCur.title || clientCur.t || '').toLowerCase();
+            const srvId = String(srvCur.path || srvCur.filepath || srvCur.title || '').toLowerCase();
+            if (clientId && clientId === srvId) return srvCur;
+        }
+        return clientCur || srvCur || null;
+    })();
 
     const effectiveSessionStartMs = useMemo(() => {
         const seratoStartSec = payload?.session_context?.serato_session_started_at;
