@@ -14,6 +14,7 @@
   let ws = null;
   let wsConnected = false;
   let reconnectTimer = null;
+  let reconnectDelayMs = 2000;
 
   function initWebSocket() {
     if (typeof window === 'undefined' || !window.location || !window.location.host) return;
@@ -29,6 +30,7 @@
       ws.onopen = function() {
         console.log('[BeatWave Transport Bridge] ⚡ WebSocket telemetry connected.');
         wsConnected = true;
+        reconnectDelayMs = 2000;
         if (reconnectTimer) {
           clearTimeout(reconnectTimer);
           reconnectTimer = null;
@@ -56,7 +58,12 @@
       ws.onclose = function() {
         wsConnected = false;
         if (!reconnectTimer) {
-          reconnectTimer = setTimeout(initWebSocket, 2000);
+          const waitMs = reconnectDelayMs;
+          reconnectDelayMs = Math.min(15000, reconnectDelayMs * 2);
+          reconnectTimer = setTimeout(function() {
+            reconnectTimer = null;
+            initWebSocket();
+          }, waitMs);
         }
       };
 

@@ -444,31 +444,68 @@ const App = () => {
 
     useEffect(() => {
         let active = true;
+        let timer = null;
+        let consecutiveErrors = 0;
+
+        const baseIntervalMs = () => (recommenderModeRef.current !== 'closed' ? 1800 : 3000);
+
+        const scheduleNext = (delayMs) => {
+            if (!active) return;
+            if (timer) clearTimeout(timer);
+            timer = setTimeout(pollLiveRecommender, delayMs);
+        };
+
         const pollLiveRecommender = async () => {
+            if (!active) return;
             if (
                 recommenderModeRef.current === 'closed'
                 && typeof document !== 'undefined'
                 && document.visibilityState === 'hidden'
             ) {
+                scheduleNext(baseIntervalMs());
                 return;
             }
+            let nextDelayMs = baseIntervalMs();
             try {
                 const res = await fetch('/api/recommender/status');
-                if (!res.ok || !active) return;
-                const data = await res.json();
-                setCopilotLiveState((prev) => {
-                    const prevSig = `${Boolean(prev?.is_djing)}|${prev?.source || ''}|${prev?.current_track?.path || ''}|${prev?.current_track?.title || ''}|${prev?.current_track?.deck_num || ''}`;
-                    const nextSig = `${Boolean(data?.is_djing)}|${data?.source || ''}|${data?.current_track?.path || ''}|${data?.current_track?.title || ''}|${data?.current_track?.deck_num || ''}`;
-                    return prevSig === nextSig ? prev : data;
-                });
-            } catch (_) {}
+                if (!active) return;
+                if (res.ok) {
+                    consecutiveErrors = 0;
+                    const data = await res.json();
+                    if (!active) return;
+                    setCopilotLiveState((prev) => {
+                        const prevSig = `${Boolean(prev?.is_djing)}|${prev?.source || ''}|${prev?.current_track?.path || ''}|${prev?.current_track?.title || ''}|${prev?.current_track?.deck_num || ''}`;
+                        const nextSig = `${Boolean(data?.is_djing)}|${data?.source || ''}|${data?.current_track?.path || ''}|${data?.current_track?.title || ''}|${data?.current_track?.deck_num || ''}`;
+                        return prevSig === nextSig ? prev : data;
+                    });
+                } else {
+                    consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
+                    nextDelayMs = Math.min(20000, baseIntervalMs() * Math.pow(2, consecutiveErrors));
+                }
+            } catch (_) {
+                consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
+                nextDelayMs = Math.min(20000, baseIntervalMs() * Math.pow(2, consecutiveErrors));
+            }
+            scheduleNext(nextDelayMs);
         };
+
         pollLiveRecommender();
-        const intervalMs = recommenderMode !== 'closed' ? 1800 : 3000;
-        const timer = setInterval(pollLiveRecommender, intervalMs);
+        const onVisibilityChange = () => {
+            if (active && typeof document !== 'undefined' && document.visibilityState === 'visible') {
+                consecutiveErrors = 0;
+                if (timer) clearTimeout(timer);
+                pollLiveRecommender();
+            }
+        };
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', onVisibilityChange);
+        }
         return () => {
             active = false;
-            clearInterval(timer);
+            if (timer) clearTimeout(timer);
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('visibilitychange', onVisibilityChange);
+            }
         };
     }, [recommenderMode]);
 

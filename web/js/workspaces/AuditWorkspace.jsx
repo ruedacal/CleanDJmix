@@ -708,6 +708,7 @@ export const AuditWorkspace = ({
     const activeLocalJobRef = useRef(false);
     const lastProgressChangeRef = useRef(Date.now());
     const cleanupJobTimerRef = useRef(null);
+    const auditPollTokenRef = useRef(0);
 
     const cancelPendingUiReset = () => {
         if (cleanupJobTimerRef.current) {
@@ -863,23 +864,47 @@ export const AuditWorkspace = ({
     }, [onAuditProgressChange]);
 
     // Polling redundante de alta precisión para barra de progreso (/api/audit/progress)
+    const stopProgressPolling = () => {
+        auditPollTokenRef.current += 1;
+        if (window._bw_audit_poll) {
+            clearTimeout(window._bw_audit_poll);
+            clearInterval(window._bw_audit_poll);
+            window._bw_audit_poll = null;
+        }
+    };
+
     const startProgressPolling = () => {
-        if (window._bw_audit_poll) clearInterval(window._bw_audit_poll);
+        stopProgressPolling();
+        const pollToken = auditPollTokenRef.current;
         isProcessCancelledRef.current = false;
         lastProgressChangeRef.current = Date.now();
         let lastSeenPct = -1;
         let lastSeenMsg = '';
-        window._bw_audit_poll = setInterval(async () => {
+        let consecutiveErrors = 0;
+
+        const scheduleNextPoll = (delayMs) => {
+            if (auditPollTokenRef.current !== pollToken) return;
             if (isProcessCancelledRef.current || !activeLocalJobRef.current) {
                 stopProgressPolling();
                 return;
             }
+            window._bw_audit_poll = setTimeout(runPollTick, delayMs);
+        };
+
+        const runPollTick = async () => {
+            if (auditPollTokenRef.current !== pollToken) return;
+            if (isProcessCancelledRef.current || !activeLocalJobRef.current) {
+                stopProgressPolling();
+                return;
+            }
+            let nextDelayMs = 250;
             try {
                 const res = await fetch('/api/audit/progress');
-                if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
+                if (auditPollTokenRef.current !== pollToken || isProcessCancelledRef.current || !activeLocalJobRef.current) return;
                 if (res.ok) {
+                    consecutiveErrors = 0;
                     const data = await res.json();
-                    if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
+                    if (auditPollTokenRef.current !== pollToken || isProcessCancelledRef.current || !activeLocalJobRef.current) return;
                     if (data && typeof data.pct === 'number') {
                         if (data.pct !== lastSeenPct || (data.msg || '') !== lastSeenMsg) {
                             lastSeenPct = data.pct;
@@ -905,17 +930,34 @@ export const AuditWorkspace = ({
                             if (data.msg) setBatchStatusMsg(data.msg);
                         }
                     }
+                } else {
+                    consecutiveErrors += 1;
+                    nextDelayMs = Math.min(4000, 500 * Math.pow(2, consecutiveErrors - 1));
                 }
-            } catch (_) {}
-        }, 250);
+            } catch (_) {
+                consecutiveErrors += 1;
+                if (consecutiveErrors >= 5) {
+                    // Evitar bucle infinito de ERR_CONNECTION_REFUSED si el servidor se detuvo o reinició
+                    stopProgressPolling();
+                    activeLocalJobRef.current = false;
+                    setIsAuditing(false);
+                    setIsLoadingDir(false);
+                    setIsInjecting(false);
+                    setBatchProgress(0);
+                    setBatchStatusMsg('');
+                    return;
+                }
+                nextDelayMs = Math.min(4000, 500 * Math.pow(2, consecutiveErrors - 1));
+            }
+            scheduleNextPoll(nextDelayMs);
+        };
+
+        scheduleNextPoll(250);
     };
 
-    const stopProgressPolling = () => {
-        if (window._bw_audit_poll) {
-            clearInterval(window._bw_audit_poll);
-            window._bw_audit_poll = null;
-        }
-    };
+    useEffect(() => {
+        return () => stopProgressPolling();
+    }, []);
 
     const isRealFilesystemPath = (val) => {
         if (typeof val !== 'string') return false;

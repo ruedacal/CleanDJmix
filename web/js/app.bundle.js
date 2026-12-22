@@ -13025,6 +13025,7 @@ img,svg{display:block;max-width:100%}
     const activeLocalJobRef = useRef18(false);
     const lastProgressChangeRef = useRef18(Date.now());
     const cleanupJobTimerRef = useRef18(null);
+    const auditPollTokenRef = useRef18(0);
     const cancelPendingUiReset = () => {
       if (cleanupJobTimerRef.current) {
         clearTimeout(cleanupJobTimerRef.current);
@@ -13165,23 +13166,44 @@ img,svg{display:block;max-width:100%}
       }
       return () => window.removeEventListener("bw:audit_progress", handleAuditEvt);
     }, [onAuditProgressChange]);
+    const stopProgressPolling = () => {
+      auditPollTokenRef.current += 1;
+      if (window._bw_audit_poll) {
+        clearTimeout(window._bw_audit_poll);
+        clearInterval(window._bw_audit_poll);
+        window._bw_audit_poll = null;
+      }
+    };
     const startProgressPolling = () => {
-      if (window._bw_audit_poll) clearInterval(window._bw_audit_poll);
+      stopProgressPolling();
+      const pollToken = auditPollTokenRef.current;
       isProcessCancelledRef.current = false;
       lastProgressChangeRef.current = Date.now();
       let lastSeenPct = -1;
       let lastSeenMsg = "";
-      window._bw_audit_poll = setInterval(async () => {
+      let consecutiveErrors = 0;
+      const scheduleNextPoll = (delayMs) => {
+        if (auditPollTokenRef.current !== pollToken) return;
         if (isProcessCancelledRef.current || !activeLocalJobRef.current) {
           stopProgressPolling();
           return;
         }
+        window._bw_audit_poll = setTimeout(runPollTick, delayMs);
+      };
+      const runPollTick = async () => {
+        if (auditPollTokenRef.current !== pollToken) return;
+        if (isProcessCancelledRef.current || !activeLocalJobRef.current) {
+          stopProgressPolling();
+          return;
+        }
+        let nextDelayMs = 250;
         try {
           const res = await fetch("/api/audit/progress");
-          if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
+          if (auditPollTokenRef.current !== pollToken || isProcessCancelledRef.current || !activeLocalJobRef.current) return;
           if (res.ok) {
+            consecutiveErrors = 0;
             const data = await res.json();
-            if (isProcessCancelledRef.current || !activeLocalJobRef.current) return;
+            if (auditPollTokenRef.current !== pollToken || isProcessCancelledRef.current || !activeLocalJobRef.current) return;
             if (data && typeof data.pct === "number") {
               if (data.pct !== lastSeenPct || (data.msg || "") !== lastSeenMsg) {
                 lastSeenPct = data.pct;
@@ -13206,17 +13228,31 @@ img,svg{display:block;max-width:100%}
                 if (data.msg) setBatchStatusMsg(data.msg);
               }
             }
+          } else {
+            consecutiveErrors += 1;
+            nextDelayMs = Math.min(4e3, 500 * Math.pow(2, consecutiveErrors - 1));
           }
         } catch (_) {
+          consecutiveErrors += 1;
+          if (consecutiveErrors >= 5) {
+            stopProgressPolling();
+            activeLocalJobRef.current = false;
+            setIsAuditing(false);
+            setIsLoadingDir(false);
+            setIsInjecting(false);
+            setBatchProgress(0);
+            setBatchStatusMsg("");
+            return;
+          }
+          nextDelayMs = Math.min(4e3, 500 * Math.pow(2, consecutiveErrors - 1));
         }
-      }, 250);
+        scheduleNextPoll(nextDelayMs);
+      };
+      scheduleNextPoll(250);
     };
-    const stopProgressPolling = () => {
-      if (window._bw_audit_poll) {
-        clearInterval(window._bw_audit_poll);
-        window._bw_audit_poll = null;
-      }
-    };
+    useEffect21(() => {
+      return () => stopProgressPolling();
+    }, []);
     const isRealFilesystemPath = (val) => {
       if (typeof val !== "string") return false;
       const s = val.trim();
@@ -34760,29 +34796,61 @@ Respuesta: ${qa.a}`).join("\n\n"),
     }, []);
     useEffect33(() => {
       let active = true;
+      let timer = null;
+      let consecutiveErrors = 0;
+      const baseIntervalMs = () => recommenderModeRef.current !== "closed" ? 1800 : 3e3;
+      const scheduleNext = (delayMs) => {
+        if (!active) return;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(pollLiveRecommender, delayMs);
+      };
       const pollLiveRecommender = async () => {
+        if (!active) return;
         if (recommenderModeRef.current === "closed" && typeof document !== "undefined" && document.visibilityState === "hidden") {
+          scheduleNext(baseIntervalMs());
           return;
         }
+        let nextDelayMs = baseIntervalMs();
         try {
           const res = await fetch("/api/recommender/status");
-          if (!res.ok || !active) return;
-          const data = await res.json();
-          setCopilotLiveState((prev) => {
-            var _a, _b, _c, _d, _e, _f;
-            const prevSig = `${Boolean(prev == null ? void 0 : prev.is_djing)}|${(prev == null ? void 0 : prev.source) || ""}|${((_a = prev == null ? void 0 : prev.current_track) == null ? void 0 : _a.path) || ""}|${((_b = prev == null ? void 0 : prev.current_track) == null ? void 0 : _b.title) || ""}|${((_c = prev == null ? void 0 : prev.current_track) == null ? void 0 : _c.deck_num) || ""}`;
-            const nextSig = `${Boolean(data == null ? void 0 : data.is_djing)}|${(data == null ? void 0 : data.source) || ""}|${((_d = data == null ? void 0 : data.current_track) == null ? void 0 : _d.path) || ""}|${((_e = data == null ? void 0 : data.current_track) == null ? void 0 : _e.title) || ""}|${((_f = data == null ? void 0 : data.current_track) == null ? void 0 : _f.deck_num) || ""}`;
-            return prevSig === nextSig ? prev : data;
-          });
+          if (!active) return;
+          if (res.ok) {
+            consecutiveErrors = 0;
+            const data = await res.json();
+            if (!active) return;
+            setCopilotLiveState((prev) => {
+              var _a, _b, _c, _d, _e, _f;
+              const prevSig = `${Boolean(prev == null ? void 0 : prev.is_djing)}|${(prev == null ? void 0 : prev.source) || ""}|${((_a = prev == null ? void 0 : prev.current_track) == null ? void 0 : _a.path) || ""}|${((_b = prev == null ? void 0 : prev.current_track) == null ? void 0 : _b.title) || ""}|${((_c = prev == null ? void 0 : prev.current_track) == null ? void 0 : _c.deck_num) || ""}`;
+              const nextSig = `${Boolean(data == null ? void 0 : data.is_djing)}|${(data == null ? void 0 : data.source) || ""}|${((_d = data == null ? void 0 : data.current_track) == null ? void 0 : _d.path) || ""}|${((_e = data == null ? void 0 : data.current_track) == null ? void 0 : _e.title) || ""}|${((_f = data == null ? void 0 : data.current_track) == null ? void 0 : _f.deck_num) || ""}`;
+              return prevSig === nextSig ? prev : data;
+            });
+          } else {
+            consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
+            nextDelayMs = Math.min(2e4, baseIntervalMs() * Math.pow(2, consecutiveErrors));
+          }
         } catch (_) {
+          consecutiveErrors = Math.min(consecutiveErrors + 1, 4);
+          nextDelayMs = Math.min(2e4, baseIntervalMs() * Math.pow(2, consecutiveErrors));
         }
+        scheduleNext(nextDelayMs);
       };
       pollLiveRecommender();
-      const intervalMs = recommenderMode !== "closed" ? 1800 : 3e3;
-      const timer = setInterval(pollLiveRecommender, intervalMs);
+      const onVisibilityChange = () => {
+        if (active && typeof document !== "undefined" && document.visibilityState === "visible") {
+          consecutiveErrors = 0;
+          if (timer) clearTimeout(timer);
+          pollLiveRecommender();
+        }
+      };
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", onVisibilityChange);
+      }
       return () => {
         active = false;
-        clearInterval(timer);
+        if (timer) clearTimeout(timer);
+        if (typeof document !== "undefined") {
+          document.removeEventListener("visibilitychange", onVisibilityChange);
+        }
       };
     }, [recommenderMode]);
     const [customLibraries, setCustomLibraries] = useState34(() => {
