@@ -1,4 +1,6 @@
 import json
+import sqlite3
+import time
 from types import SimpleNamespace
 
 from fastapi import FastAPI
@@ -42,6 +44,7 @@ def test_recommender_idle_when_no_deck_playing(tmp_path):
     svc = RecommenderService(
         saved_library_path=str(tmp_path / "missing.json"),
         audit_db_path=str(tmp_path / "missing.db"),
+        serato_db_path=str(tmp_path / "missing_serato.sqlite"),
     )
     eng = CopilotEngine()
     try:
@@ -59,6 +62,7 @@ def test_recommender_app_deck_top_10_fields_and_exclusion(tmp_path):
     svc = RecommenderService(
         saved_library_path=str(tmp_path / "missing.json"),
         audit_db_path=str(tmp_path / "missing.db"),
+        serato_db_path=str(tmp_path / "missing_serato.sqlite"),
     )
     candidates = _make_candidates(15)
     # Incluir la pista actualmente sonando en candidatos para verificar exclusión
@@ -98,6 +102,7 @@ def test_recommender_detects_copilot_deck_and_serato_live(tmp_path):
     svc = RecommenderService(
         saved_library_path=str(tmp_path / "missing.json"),
         audit_db_path=str(tmp_path / "missing.db"),
+        serato_db_path=str(tmp_path / "missing_serato.sqlite"),
     )
     eng = CopilotEngine()
     try:
@@ -197,7 +202,13 @@ def test_recommender_router_endpoints():
 
     live_post = client.post(
         "/api/recommender/live",
-        json={"current_track": current, "candidate_tracks": candidates, "limit": 10},
+        json={
+            "current_track": current,
+            "candidate_tracks": candidates,
+            "limit": 10,
+            "session_elapsed_sec": 4200,
+            "session_duration_min": 120,
+        },
     )
     assert live_post.status_code == 200
     body = live_post.json()
@@ -205,3 +216,177 @@ def test_recommender_router_endpoints():
     assert body["source"] == "AUTODJ"
     assert body["current_track"]["remaining_sec"] == 180.0
     assert len(body["recommendations"]) == 10
+    assert body["session_context"]["phase"] == "explosion"
+    assert body["session_context"]["duration_min"] == 120
+
+
+def test_recommender_replaces_zero_energy_and_unknown_genre(tmp_path):
+    svc = RecommenderService(
+        saved_library_path=str(tmp_path / "missing.json"),
+        audit_db_path=str(tmp_path / "missing.db"),
+        serato_db_path=str(tmp_path / "missing_serato.sqlite"),
+    )
+    norm = svc.normalize_track(
+        {
+            "path": "/Users/admin/Music/La Morocha.mp3",
+            "title": "La Morocha",
+            "artist": "Luck Ra",
+            "bpm": 149.0,
+            "key": "7A",
+            "genre": "Desconocido",
+            "energy": 0,
+            "danceability": 0,
+            "duration_sec": 134.0,
+        }
+    )
+    assert norm is not None
+    assert norm["energy"] >= 50
+    assert norm["danceability"] >= 55
+    assert norm["genre"] == ""
+
+
+def test_recommender_reads_live_serato_sqlite_timing_and_deck_switch(tmp_path):
+    serato_db = tmp_path / "master.sqlite"
+    now = time.time()
+    with sqlite3.connect(serato_db) as conn:
+        conn.execute(
+            """
+            CREATE TABLE history_entry (
+                id INTEGER PRIMARY KEY, deck TEXT, name TEXT, file_name TEXT,
+                artist TEXT, portable_id TEXT, bpm REAL, key TEXT, genre TEXT,
+                length_sec REAL, length_ms INTEGER, start_time REAL, end_time REAL,
+                played INTEGER, session_id INTEGER
+            )
+            """
+        )
+        # Pista anterior de la sesión ya cerrada (marca inicio real de sesión hace ~18 min)
+        conn.execute(
+            "INSERT INTO history_entry VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (100, "1", "Apertura", "Apertura.mp3", "DJ A", "Users/admin/Music/a.mp3", 124.0, "8A", "House", None, 200000, now - 1080, now - 800, 1, 99),
+        )
+        # Deck 1 sonando hace 35s
+        conn.execute(
+            "INSERT INTO history_entry VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (101, "1", "Tema Deck 1", "Tema1.mp3", "Art 1", "Users/admin/Music/1.mp3", 126.0, "8A", "House", None, 200000, now - 35, -1, 1, 99),
+        )
+        # Deck 2 lanzado recién hace 10s (debe ganar por start_time más reciente y played=1)
+        conn.execute(
+            "INSERT INTO history_entry VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (102, "2", "Tema Deck 2 Vivo", "Tema2.mp3", "Art 2", "Users/admin/Music/2.mp3", 127.0, "9A", "Tech House", None, 210000, now - 10, -1, 1, 99),
+        )
+
+    svc = RecommenderService(
+        saved_library_path=str(tmp_path / "missing.json"),
+        audit_db_path=str(tmp_path / "missing.db"),
+        serato_db_path=str(serato_db),
+    )
+    fake_state = {
+        "platform_mode": "serato",
+        "is_app_open": True,
+        "master_deck": 1,
+        "decks": {1: {"title": "Tema Deck 1", "is_playing": False}},
+    }
+    fake_engine = SimpleNamespace(state=SimpleNamespace(decks={1: SimpleNamespace(_serato_entry_id=101, title="Tema Deck 1")}))
+    live = svc.detect_live_state(copilot_state=fake_state, engine_instance=fake_engine)
+
+    assert live["is_djing"] is True
+    assert live["source"] == "SERATO_LIVE"
+    assert live["current_track"]["title"] == "Tema Deck 2 Vivo"
+    assert live["current_track"]["deck_num"] == 2
+    assert 8.5 <= live["current_track"]["elapsed_sec"] <= 14.0
+    assert 195.0 <= live["current_track"]["remaining_sec"] <= 202.0
+    assert live["current_track"]["is_live_clock"] is True
+    assert live["serato_session_started_at"] is not None
+    assert abs(live["serato_session_started_at"] - (now - 1080)) < 1.0
+
+
+def test_recommender_session_phases_shift_recommendations(tmp_path):
+    svc = RecommenderService(
+        saved_library_path=str(tmp_path / "missing.json"),
+        audit_db_path=str(tmp_path / "missing.db"),
+        serato_db_path=str(tmp_path / "missing_serato.sqlite"),
+    )
+    current = {
+        "path": "/m/cur.flac",
+        "title": "Current",
+        "artist": "DJ",
+        "bpm": 126.0,
+        "key": "8A",
+        "genre": "House",
+        "energy": 74,
+        "danceability": 80,
+        "duration": "5:00",
+        "is_playing": True,
+        "source": "APP_DECK",
+    }
+    candidates = [
+        {
+            "path": "/m/warmup.flac",
+            "title": "Warm Groove",
+            "artist": "Open",
+            "bpm": 126.0,
+            "key": "8A",
+            "genre": "House",
+            "energy": 58,
+            "danceability": 78,
+            "mood": "Deep Groove",
+            "comment": "Ubicación DJ: Warm-Up ideal para inicio de sesión.",
+            "duration": "5:00",
+        },
+        {
+            "path": "/m/peak.flac",
+            "title": "Peak Bomb",
+            "artist": "Club",
+            "bpm": 126.0,
+            "key": "8A",
+            "genre": "House",
+            "energy": 95,
+            "danceability": 86,
+            "mood": "Clímax Peak Time",
+            "comment": "Ubicación DJ: Hora punta explosión total.",
+            "duration": "5:00",
+        },
+        {
+            "path": "/m/closing.flac",
+            "title": "Emotional Closing",
+            "artist": "End",
+            "bpm": 126.0,
+            "key": "8A",
+            "genre": "House",
+            "energy": 66,
+            "danceability": 74,
+            "mood": "Melancólico Cierre",
+            "comment": "Ubicación DJ: Cierre melódico emocional.",
+            "duration": "5:00",
+        },
+    ]
+
+    p_start = svc.build_live_payload(
+        current_track=current,
+        candidate_tracks=candidates,
+        session_elapsed_sec=240,  # 4 min de 120 -> Inicio
+        session_duration_min=120,
+    )
+    assert p_start["session_context"]["phase"] == "inicio"
+    assert p_start["recommendations"][0]["title"] == "Warm Groove"
+    assert p_start["recommendations"][0]["phase_fit"] == "Ideal Inicio"
+
+    p_boom = svc.build_live_payload(
+        current_track=current,
+        candidate_tracks=candidates,
+        session_elapsed_sec=4500,  # 75 min de 120 -> Explosión
+        session_duration_min=120,
+    )
+    assert p_boom["session_context"]["phase"] == "explosion"
+    assert p_boom["recommendations"][0]["title"] == "Peak Bomb"
+    assert p_boom["recommendations"][0]["phase_fit"] == "Bomba Explosión"
+
+    p_close = svc.build_live_payload(
+        current_track=current,
+        candidate_tracks=candidates,
+        session_elapsed_sec=6700,  # 111 min de 120 -> Cierre
+        session_duration_min=120,
+    )
+    assert p_close["session_context"]["phase"] == "cierre"
+    assert p_close["recommendations"][0]["title"] == "Emotional Closing"
+    assert p_close["recommendations"][0]["phase_fit"] == "Ideal Cierre"

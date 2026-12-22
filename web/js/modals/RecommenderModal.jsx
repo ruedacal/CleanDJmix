@@ -3,14 +3,52 @@ import { Icons } from '../shell/icons.jsx';
 import { DEFAULT_VINYL_SVG, getValidCover } from '../data/constants.js';
 
 const PREFS_STORAGE_KEY = 'bw_recommender_window_prefs';
+const SESSION_CHRONO_KEY = 'bw_recommender_session_chrono';
 
 const DEFAULT_PREFS = {
     x: null,
     y: null,
     width: 560,
-    height: 660,
+    height: 680,
     isCollapsed: false,
     isExpanded: false,
+};
+
+const loadSessionChrono = () => {
+    try {
+        const raw = localStorage.getItem(SESSION_CHRONO_KEY);
+        if (!raw) return { durationMin: 120, startedAtMs: null, manualReset: false };
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return { durationMin: 120, startedAtMs: null, manualReset: false };
+        const dur = Math.max(15, Math.min(600, Math.round(Number(parsed.durationMin) || 120)));
+        const started = typeof parsed.startedAtMs === 'number' && Number.isFinite(parsed.startedAtMs) ? parsed.startedAtMs : null;
+        return { durationMin: dur, startedAtMs: started, manualReset: Boolean(parsed.manualReset) };
+    } catch (_) {
+        return { durationMin: 120, startedAtMs: null, manualReset: false };
+    }
+};
+
+const saveSessionChrono = (chrono) => {
+    try {
+        localStorage.setItem(SESSION_CHRONO_KEY, JSON.stringify(chrono));
+    } catch (_) {}
+};
+
+const computeLocalSessionPhase = (elapsedSec, durationMin) => {
+    const safeDur = Math.max(15, Math.min(600, Number(durationMin) || 120));
+    const safeElapsed = Math.max(0, Number(elapsedSec) || 0);
+    const ratio = Math.min(1, safeElapsed / (safeDur * 60));
+    const pct = Math.round(ratio * 100);
+    if (ratio < 0.22) {
+        return { phase: 'inicio', label: 'Inicio', subtitle: 'Warm-Up / Apertura', pct, color: '#34d399', bg: 'rgba(16,185,129,0.16)', border: 'rgba(52,211,153,0.45)' };
+    }
+    if (ratio < 0.55) {
+        return { phase: 'mitad', label: 'Mitad', subtitle: 'Desarrollo / Subida', pct, color: '#38bdf8', bg: 'rgba(56,189,248,0.16)', border: 'rgba(56,189,248,0.45)' };
+    }
+    if (ratio < 0.84) {
+        return { phase: 'explosion', label: 'Explosión', subtitle: 'Hora Punta / Peak Time', pct, color: '#fb7185', bg: 'rgba(244,63,94,0.18)', border: 'rgba(251,113,133,0.55)' };
+    }
+    return { phase: 'cierre', label: 'Cierre', subtitle: 'Desenlace / Closing', pct, color: '#c084fc', bg: 'rgba(168,85,247,0.18)', border: 'rgba(192,132,252,0.5)' };
 };
 
 export const loadRecommenderPrefs = () => {
@@ -98,6 +136,11 @@ const RecommenderSurface = ({
     activeSource = 'APP_DECK',
     currentInfo = null,
     timing = { durationSec: 0, elapsedSec: 0, remainingSec: 0, progressPct: 0 },
+    sessionElapsedSec = 0,
+    sessionDurationMin = 120,
+    sessionPhase = null,
+    onChangeSessionDuration,
+    onResetSessionChrono,
     recommendations = [],
     totalCandidates = 0,
     loading = false,
@@ -246,6 +289,63 @@ const RecommenderSurface = ({
                 </div>
             </div>
 
+            {/* Barra de Cronómetro de Sesión, Duración Aproximada y Fase (Inicio / Mitad / Explosión / Cierre) */}
+            <div
+                className="px-3 py-1.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono"
+                style={{ backgroundColor: '#090910' }}
+            >
+                <div className="flex items-center gap-2">
+                    <span className="text-[10px] uppercase text-zinc-400">Sesión:</span>
+                    <span
+                        aria-label="Cronómetro de sesión"
+                        className="text-xs font-black text-white tabular-nums px-1.5 py-0.5 rounded bg-black/60 border border-white/10"
+                    >
+                        {formatTimeSec(sessionElapsedSec)}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={onResetSessionChrono}
+                        title="Reiniciar cronómetro de sesión a 0:00"
+                        aria-label="Reiniciar crono de sesión"
+                        className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-cyan-300 cursor-pointer"
+                    >
+                        <Icons.Refresh size={11} />
+                    </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    <label className="flex items-center gap-1 text-[10px] text-zinc-400">
+                        <span>Duración:</span>
+                        <input
+                            type="number"
+                            min={15}
+                            max={600}
+                            step={5}
+                            aria-label="Duración aproximada de sesión en minutos"
+                            value={sessionDurationMin}
+                            onChange={(e) => onChangeSessionDuration && onChangeSessionDuration(e.target.value)}
+                            className="w-14 px-1.5 py-0.5 rounded bg-black/70 border border-white/15 text-white text-[11px] font-bold text-center tabular-nums outline-none"
+                        />
+                        <span className="text-zinc-500">min</span>
+                    </label>
+
+                    {sessionPhase && (
+                        <span
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase"
+                            style={{
+                                color: sessionPhase.color,
+                                backgroundColor: sessionPhase.bg,
+                                border: `1px solid ${sessionPhase.border}`,
+                            }}
+                            title={`${sessionPhase.subtitle} (${sessionPhase.pct}% de la sesión)`}
+                        >
+                            <span>{sessionPhase.label}</span>
+                            <span style={{ opacity: 0.85 }}>{sessionPhase.pct}%</span>
+                        </span>
+                    )}
+                </div>
+            </div>
+
             {/* Bloque Pista Sonando Ahora + Tiempo Restante */}
             {currentInfo ? (
                 <div className="px-3 py-2.5 border-b border-white/10 shrink-0" style={{ backgroundColor: '#0d0d16' }}>
@@ -269,7 +369,7 @@ const RecommenderSurface = ({
                                     <span className="text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold">
                                         Sonando ahora
                                     </span>
-                                    {currentInfo.genre && !isCollapsed && (
+                                    {currentInfo.genre && currentInfo.genre.toLowerCase() !== 'desconocido' && !isCollapsed && (
                                         <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]">
                                             {currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre
                                                 ? `${currentInfo.genre} · ${currentInfo.subgenre}`
@@ -327,10 +427,27 @@ const RecommenderSurface = ({
                         </div>
                     </div>
 
-                    <div className="mt-2 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+                    <div
+                        style={{
+                            marginTop: '8px',
+                            height: '7px',
+                            width: '100%',
+                            borderRadius: '9999px',
+                            backgroundColor: '#1e293b',
+                            border: '1px solid rgba(255,255,255,0.08)',
+                            overflow: 'hidden',
+                        }}
+                    >
                         <div
-                            className={`h-full transition-all duration-500 ${urgentRemaining ? 'bg-amber-400' : 'bg-gradient-to-r from-cyan-400 to-emerald-400'}`}
-                            style={{ width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }}
+                            style={{
+                                height: '100%',
+                                width: `${Math.min(100, Math.max(0, timing.progressPct))}%`,
+                                minWidth: timing.elapsedSec > 0 ? '4px' : '0px',
+                                background: urgentRemaining
+                                    ? 'linear-gradient(90deg, #f59e0b, #ef4444)'
+                                    : 'linear-gradient(90deg, #22d3ee, #34d399)',
+                                transition: 'width 400ms linear',
+                            }}
                         />
                     </div>
                 </div>
@@ -487,6 +604,18 @@ const RecommenderSurface = ({
                                             <span className="px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold">
                                                 Mood: {rec.mood || 'Groove'}
                                             </span>
+                                            {rec.phase_fit && (
+                                                <span
+                                                    className="px-1.5 py-0.5 rounded font-bold"
+                                                    style={{
+                                                        color: sessionPhase?.color || '#34d399',
+                                                        backgroundColor: sessionPhase?.bg || 'rgba(16,185,129,0.14)',
+                                                        border: `1px solid ${sessionPhase?.border || 'rgba(52,211,153,0.4)'}`,
+                                                    }}
+                                                >
+                                                    {rec.phase_fit}
+                                                </span>
+                                            )}
                                         </div>
 
                                         <div className="px-2 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[10px] font-mono text-zinc-200 flex items-start gap-1.5">
@@ -534,12 +663,15 @@ export const RecommenderModal = ({
     const [payload, setPayload] = useState(null);
     const [tickNow, setTickNow] = useState(() => Date.now());
     const [prefs, setPrefs] = useState(() => loadRecommenderPrefs());
+    const [chrono, setChrono] = useState(() => loadSessionChrono());
+    const [durationInput, setDurationInput] = useState(() => String(loadSessionChrono().durationMin));
     const [viewport, setViewport] = useState(() => ({
         w: typeof window !== 'undefined' ? window.innerWidth : 1280,
         h: typeof window !== 'undefined' ? window.innerHeight : 800,
     }));
 
     const lastFetchedKeyRef = useRef('');
+    const fetchingRef = useRef(false);
     const preExpandRef = useRef({ width: prefs.width, height: prefs.height });
     const pipRootRef = useRef(null);
     const pipMountRef = useRef(null);
@@ -551,29 +683,88 @@ export const RecommenderModal = ({
     );
     const isPipActive = Boolean(activePipWindow && !activePipWindow.closed);
 
-    const activeTrack = liveSession?.currentTrack || payload?.current_track || null;
-    const activeSource = (liveSession?.source || payload?.source || 'APP_DECK').toUpperCase();
+    const activeSource = ((payload?.is_djing && payload?.source) || liveSession?.source || 'APP_DECK').toUpperCase();
+    const isExternalLiveSource = !['AUTODJ', 'APP_DECK'].includes(activeSource);
+    const activeTrack = (isExternalLiveSource && payload?.is_djing && payload?.current_track)
+        ? payload.current_track
+        : (liveSession?.currentTrack || payload?.current_track || null);
+
+    const effectiveSessionStartMs = useMemo(() => {
+        const seratoStartSec = payload?.session_context?.serato_session_started_at;
+        if (!chrono.manualReset && seratoStartSec && Number.isFinite(Number(seratoStartSec))) {
+            const candidateMs = Number(seratoStartSec) * 1000;
+            if (candidateMs > 0 && candidateMs <= Date.now() + 5000) {
+                return candidateMs;
+            }
+        }
+        return chrono.startedAtMs || Date.now();
+    }, [payload, chrono]);
+
+    const sessionElapsedSec = useMemo(
+        () => Math.max(0, Math.floor((tickNow - effectiveSessionStartMs) / 1000)),
+        [tickNow, effectiveSessionStartMs]
+    );
+
+    const sessionPhaseInfo = useMemo(
+        () => computeLocalSessionPhase(sessionElapsedSec, chrono.durationMin),
+        [sessionElapsedSec, chrono.durationMin]
+    );
+
+    useEffect(() => {
+        if (isOpen && !chrono.startedAtMs) {
+            setChrono((prev) => {
+                if (prev.startedAtMs) return prev;
+                const next = { ...prev, startedAtMs: Date.now() };
+                saveSessionChrono(next);
+                return next;
+            });
+        }
+    }, [isOpen, chrono.startedAtMs]);
+
+    useEffect(() => {
+        saveSessionChrono(chrono);
+    }, [chrono]);
+
+    const handleResetSessionChrono = useCallback(() => {
+        const now = Date.now();
+        setChrono((prev) => ({ ...prev, startedAtMs: now, manualReset: true }));
+    }, []);
+
+    const handleChangeSessionDuration = useCallback((rawVal) => {
+        setDurationInput(String(rawVal ?? ''));
+        const parsed = parseInt(String(rawVal || ''), 10);
+        if (!Number.isFinite(parsed) || parsed < 10 || parsed > 600) return;
+        setChrono((prev) => ({ ...prev, durationMin: parsed }));
+    }, []);
 
     const activeSignature = useMemo(() => {
         if (!activeTrack) return '';
         const p = activeTrack.path || activeTrack.filepath || activeTrack.f || '';
         const t = activeTrack.title || activeTrack.t || '';
         const a = activeTrack.artist || activeTrack.a || '';
-        return `${activeSource}|${p}|${t}|${a}`;
-    }, [activeSource, activeTrack]);
+        return `${activeSource}|${p}|${t}|${a}|${sessionPhaseInfo.phase}|${chrono.durationMin}`;
+    }, [activeSource, activeTrack, sessionPhaseInfo.phase, chrono.durationMin]);
 
-    const fetchRecommendations = useCallback(async (force = false) => {
+    const fetchRecommendations = useCallback(async (force = false, silent = false) => {
         if (!isOpen) return;
-        if (!force && loading) return;
-        setLoading(true);
+        if (!force && fetchingRef.current) return;
+        if (silent && fetchingRef.current) return;
+        fetchingRef.current = true;
+        if (!silent) setLoading(true);
         setError('');
         try {
             const clientTiming = typeof getLiveTiming === 'function' ? (getLiveTiming() || {}) : {};
-            const reqTrack = liveSession?.isDjing && liveSession?.currentTrack
+            const liveClientSource = (liveSession?.source || '').toUpperCase();
+            const sendClientTrack = Boolean(
+                liveSession?.isDjing
+                && liveSession?.currentTrack
+                && (liveClientSource === 'AUTODJ' || liveClientSource === 'APP_DECK')
+            );
+            const reqTrack = sendClientTrack
                 ? {
                     ...liveSession.currentTrack,
                     is_playing: true,
-                    source: liveSession.source || 'APP_DECK',
+                    source: liveClientSource,
                     elapsed_sec: clientTiming.elapsedSec ?? liveSession.currentTrack.elapsed_sec ?? 0,
                     duration_sec: clientTiming.durationSec ?? liveSession.currentTrack.duration_sec ?? 0,
                     remaining_sec: clientTiming.remainingSec ?? liveSession.currentTrack.remaining_sec ?? 0,
@@ -609,6 +800,8 @@ export const RecommenderModal = ({
                     current_track: reqTrack,
                     candidate_tracks: compactCandidates,
                     limit: 10,
+                    session_elapsed_sec: sessionElapsedSec,
+                    session_duration_min: chrono.durationMin,
                 }),
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -616,11 +809,12 @@ export const RecommenderModal = ({
             setPayload({ ...data, fetchedAt: Date.now() });
             lastFetchedKeyRef.current = activeSignature;
         } catch (err) {
-            setError('No se pudo calcular el listado en vivo. Reintenta.');
+            if (!silent) setError('No se pudo calcular el listado en vivo. Reintenta.');
         } finally {
-            setLoading(false);
+            fetchingRef.current = false;
+            if (!silent) setLoading(false);
         }
-    }, [isOpen, loading, liveSession, getLiveTiming, candidateTracks, activeSignature]);
+    }, [isOpen, liveSession, getLiveTiming, candidateTracks, activeSignature, sessionElapsedSec, chrono.durationMin]);
 
     useEffect(() => {
         if (!isOpen) {
@@ -628,16 +822,24 @@ export const RecommenderModal = ({
             return;
         }
         if (lastFetchedKeyRef.current !== activeSignature || !payload) {
-            fetchRecommendations(true);
+            fetchRecommendations(true, Boolean(payload));
         }
     }, [isOpen, activeSignature]);
 
+    // Reloj de 1s y sincronización en vivo usando la ventana visible (PiP o principal) para evitar throttling de Chrome tras Serato
     useEffect(() => {
         if (!isOpen) return undefined;
+        const timerHost = (activePipWindow && !activePipWindow.closed) ? activePipWindow : window;
         setTickNow(Date.now());
-        const timer = setInterval(() => setTickNow(Date.now()), 1000);
-        return () => clearInterval(timer);
-    }, [isOpen]);
+        const tickId = timerHost.setInterval(() => setTickNow(Date.now()), 1000);
+        const pollId = timerHost.setInterval(() => {
+            fetchRecommendations(true, true);
+        }, 1800);
+        return () => {
+            try { timerHost.clearInterval(tickId); } catch (_) {}
+            try { timerHost.clearInterval(pollId); } catch (_) {}
+        };
+    }, [isOpen, activePipWindow, fetchRecommendations]);
 
     useEffect(() => {
         const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -816,14 +1018,16 @@ export const RecommenderModal = ({
         const cur = payload?.current_track || liveSession?.currentTrack || {};
         const dur = Math.max(0, Number(cur.duration_sec) || 0);
         const baseElapsed = Math.max(0, Number(cur.elapsed_sec) || 0);
-        const driftSec = payload?.fetchedAt ? Math.max(0, (tickNow - payload.fetchedAt) / 1000) : 0;
+        const driftSec = (cur.is_live_clock !== false && payload?.fetchedAt)
+            ? Math.max(0, (tickNow - payload.fetchedAt) / 1000)
+            : 0;
         const elapsed = dur > 0 ? Math.min(dur, baseElapsed + driftSec) : baseElapsed + driftSec;
         const rem = dur > 0 ? Math.max(0, dur - elapsed) : Math.max(0, (Number(cur.remaining_sec) || 0) - driftSec);
         const pct = dur > 0 ? Math.min(100, Math.max(0, (elapsed / dur) * 100)) : 0;
         return { durationSec: dur, elapsedSec: elapsed, remainingSec: rem, progressPct: pct };
     }, [isOpen, getLiveTiming, payload, liveSession, tickNow]);
 
-    const currentInfo = payload?.current_track || liveSession?.currentTrack || null;
+    const currentInfo = activeTrack || null;
     const recommendations = Array.isArray(payload?.recommendations) ? payload.recommendations.slice(0, 10) : [];
 
     // Actualizar render dentro de Document Picture-in-Picture cuando cambie estado/reloj
@@ -838,6 +1042,11 @@ export const RecommenderModal = ({
                 activeSource={activeSource}
                 currentInfo={currentInfo}
                 timing={timing}
+                sessionElapsedSec={sessionElapsedSec}
+                sessionDurationMin={durationInput}
+                sessionPhase={sessionPhaseInfo}
+                onChangeSessionDuration={handleChangeSessionDuration}
+                onResetSessionChrono={handleResetSessionChrono}
                 recommendations={recommendations}
                 totalCandidates={payload?.total_candidates || 0}
                 loading={loading}
@@ -860,6 +1069,11 @@ export const RecommenderModal = ({
         activeSource,
         currentInfo,
         timing,
+        sessionElapsedSec,
+        durationInput,
+        sessionPhaseInfo,
+        handleChangeSessionDuration,
+        handleResetSessionChrono,
         recommendations,
         payload,
         loading,
@@ -991,6 +1205,11 @@ export const RecommenderModal = ({
                 activeSource={activeSource}
                 currentInfo={currentInfo}
                 timing={timing}
+                sessionElapsedSec={sessionElapsedSec}
+                sessionDurationMin={durationInput}
+                sessionPhase={sessionPhaseInfo}
+                onChangeSessionDuration={handleChangeSessionDuration}
+                onResetSessionChrono={handleResetSessionChrono}
                 recommendations={recommendations}
                 totalCandidates={payload?.total_candidates || 0}
                 loading={loading}

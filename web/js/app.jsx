@@ -349,6 +349,8 @@ const App = () => {
     }, [railExpanded]);
     const [copilotModalOpen, setCopilotModalOpen] = useState(false);
     const [recommenderMode, setRecommenderMode] = useState('closed'); // 'closed' | 'open' | 'minimized'
+    const recommenderModeRef = useRef('closed');
+    recommenderModeRef.current = recommenderMode;
     const [activePipWindow, setActivePipWindow] = useState(null);
     const pipWindowRef = useRef(null);
     const [copilotLiveState, setCopilotLiveState] = useState({ is_djing: false, source: 'IDLE', current_track: null });
@@ -427,25 +429,32 @@ const App = () => {
     useEffect(() => {
         let active = true;
         const pollLiveRecommender = async () => {
-            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+            if (
+                recommenderModeRef.current === 'closed'
+                && typeof document !== 'undefined'
+                && document.visibilityState === 'hidden'
+            ) {
+                return;
+            }
             try {
                 const res = await fetch('/api/recommender/status');
                 if (!res.ok || !active) return;
                 const data = await res.json();
                 setCopilotLiveState((prev) => {
-                    const prevSig = `${Boolean(prev?.is_djing)}|${prev?.source || ''}|${prev?.current_track?.path || ''}|${prev?.current_track?.title || ''}`;
-                    const nextSig = `${Boolean(data?.is_djing)}|${data?.source || ''}|${data?.current_track?.path || ''}|${data?.current_track?.title || ''}`;
+                    const prevSig = `${Boolean(prev?.is_djing)}|${prev?.source || ''}|${prev?.current_track?.path || ''}|${prev?.current_track?.title || ''}|${prev?.current_track?.deck_num || ''}`;
+                    const nextSig = `${Boolean(data?.is_djing)}|${data?.source || ''}|${data?.current_track?.path || ''}|${data?.current_track?.title || ''}|${data?.current_track?.deck_num || ''}`;
                     return prevSig === nextSig ? prev : data;
                 });
             } catch (_) {}
         };
         pollLiveRecommender();
-        const timer = setInterval(pollLiveRecommender, 3000);
+        const intervalMs = recommenderMode !== 'closed' ? 1800 : 3000;
+        const timer = setInterval(pollLiveRecommender, intervalMs);
         return () => {
             active = false;
             clearInterval(timer);
         };
-    }, []);
+    }, [recommenderMode]);
 
     // GESTIÓN GLOBAL DE LIBRERÍAS PERSONALIZADAS Y PERSISTENTES (COLUMNA DERECHA)
     const [customLibraries, setCustomLibraries] = useState(() => {
@@ -1620,15 +1629,9 @@ const App = () => {
                 };
             }
         }
-        if (copilotLiveState?.is_djing && copilotLiveState?.current_track) {
-            return {
-                elapsedSec: Number(copilotLiveState.current_track.elapsed_sec || 0),
-                durationSec: Number(copilotLiveState.current_track.duration_sec || 0),
-                remainingSec: Number(copilotLiveState.current_track.remaining_sec || 0),
-            };
-        }
+        // Para SERATO_LIVE / Copilot externo, RecommenderModal sincroniza e interpola el reloj directamente sin bloquearlo
         return null;
-    }, [autoDjLiveState, isPlaying, nowPlayingTrack, copilotLiveState]);
+    }, [autoDjLiveState, isPlaying, nowPlayingTrack]);
 
     const recommenderCandidates = useMemo(() => {
         const out = [];

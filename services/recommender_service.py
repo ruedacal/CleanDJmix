@@ -14,6 +14,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 import unicodedata
 import urllib.parse
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -24,10 +25,12 @@ from services.mood_intelligence_service import MoodIntelligenceService
 
 SAVED_LIBRARY_PATH = "data/saved_library.json"
 AUDIT_CACHE_DB_PATH = "data/audit_cache.db"
+SERATO_MASTER_DB_PATH = os.path.expanduser("~/Library/Application Support/Serato/Library/master.sqlite")
 DEFAULT_RECOMMENDATION_LIMIT = 10
 MAX_RECOMMENDATION_LIMIT = 20
+DEFAULT_SESSION_DURATION_MIN = 120
 
-_UNKNOWN_TOKENS = frozenset({"", "--", "unknown", "none", "null", "n/a", "nan"})
+_UNKNOWN_TOKENS = frozenset({"", "--", "unknown", "none", "null", "n/a", "nan", "desconocido", "sin genero", "sin género"})
 _CAMELOT_RE = re.compile(r"^(1[0-2]|[1-9])([AB])$", re.IGNORECASE)
 _DURATION_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
 _UBICACION_RE = re.compile(r"(?:Ubicaci[oó]n\s*DJ|Set\s*Role)\s*:\s*(.+)$", re.IGNORECASE | re.DOTALL)
@@ -76,14 +79,87 @@ def _clean_bpm(value: Any) -> float:
     return round(num, 2)
 
 
-def _clean_percent(value: Any) -> Optional[int]:
+def _clean_percent(value: Any, *, zero_is_missing: bool = False) -> Optional[int]:
     num = _parse_float(value)
     if num is None:
         return None
     if 0.0 < num <= 1.0:
         num = num * 100.0
     clamped = int(round(max(0.0, min(100.0, num))))
+    if zero_is_missing and clamped <= 0:
+        return None
     return clamped
+
+
+def classify_session_phase(
+    elapsed_sec: Optional[float] = None,
+    duration_min: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Clasifica el momento de la sesión (Inicio, Mitad, Explosión, Cierre) y su energía objetivo."""
+    safe_dur_min = max(10, min(600, int(duration_min or DEFAULT_SESSION_DURATION_MIN)))
+    safe_elapsed = max(0.0, float(elapsed_sec or 0.0))
+    ratio = min(1.0, safe_elapsed / float(safe_dur_min * 60))
+    pct = round(ratio * 100.0, 1)
+
+    if ratio < 0.22:
+        return {
+            "phase": "inicio",
+            "label": "Inicio",
+            "subtitle": "Warm-Up / Apertura de pista",
+            "progress_pct": pct,
+            "target_energy_min": 48,
+            "target_energy_max": 74,
+            "target_energy_mid": 64,
+            "fit_label": "Ideal Inicio",
+            "keywords": ("warm", "groove", "deep", "melodic", "suave", "hipn", "organ"),
+            "avoid_keywords": ("a tope", "peak", "explos", "hard", "schranz"),
+            "elapsed_sec": round(safe_elapsed, 1),
+            "duration_min": safe_dur_min,
+        }
+    if ratio < 0.55:
+        return {
+            "phase": "mitad",
+            "label": "Mitad",
+            "subtitle": "Desarrollo / Subida progresiva",
+            "progress_pct": pct,
+            "target_energy_min": 66,
+            "target_energy_max": 85,
+            "target_energy_mid": 76,
+            "fit_label": "Ideal Mitad",
+            "keywords": ("build", "desarrollo", "progres", "agitad", "groov", "ritm", "subid"),
+            "avoid_keywords": ("cierre", "closing"),
+            "elapsed_sec": round(safe_elapsed, 1),
+            "duration_min": safe_dur_min,
+        }
+    if ratio < 0.84:
+        return {
+            "phase": "explosion",
+            "label": "Explosión",
+            "subtitle": "Hora punta / Máximo impacto",
+            "progress_pct": pct,
+            "target_energy_min": 80,
+            "target_energy_max": 100,
+            "target_energy_mid": 91,
+            "fit_label": "Bomba Explosión",
+            "keywords": ("climax", "clímax", "peak", "eufor", "cañ", "tope", "fiesta", "temazo", "punta", "drop"),
+            "avoid_keywords": ("warm", "cierre", "closing"),
+            "elapsed_sec": round(safe_elapsed, 1),
+            "duration_min": safe_dur_min,
+        }
+    return {
+        "phase": "cierre",
+        "label": "Cierre",
+        "subtitle": "Desenlace / Closing emocional",
+        "progress_pct": pct,
+        "target_energy_min": 55,
+        "target_energy_max": 79,
+        "target_energy_mid": 68,
+        "fit_label": "Ideal Cierre",
+        "keywords": ("cierre", "closing", "melanc", "melod", "epico", "épico", "after", "classic", "deep"),
+        "avoid_keywords": (),
+        "elapsed_sec": round(safe_elapsed, 1),
+        "duration_min": safe_dur_min,
+    }
 
 
 def _normalize_camelot(raw_key: Any) -> str:
@@ -227,9 +303,11 @@ class RecommenderService:
         self,
         saved_library_path: str = SAVED_LIBRARY_PATH,
         audit_db_path: str = AUDIT_CACHE_DB_PATH,
+        serato_db_path: str = SERATO_MASTER_DB_PATH,
     ) -> None:
         self.saved_library_path = saved_library_path
         self.audit_db_path = audit_db_path
+        self.serato_db_path = serato_db_path
         self._lock = threading.Lock()
         self._lib_mtime: float = -1.0
         self._lib_active_id: str = ""
@@ -238,6 +316,55 @@ class RecommenderService:
         self._db_size: int = -1
         self._db_by_path: Dict[str, Dict[str, Any]] = {}
         self._db_tracks: List[Dict[str, Any]] = []
+
+    def _read_serato_live_meta(self) -> Dict[str, Any]:
+        """Lee estado vivo en solo lectura desde Serato master.sqlite (played, start_time, session_id)."""
+        if not self.serato_db_path or not os.path.isfile(self.serato_db_path):
+            return {"active": None, "by_deck": {}, "session_started_at": None}
+        try:
+            with sqlite3.connect(f"file:{self.serato_db_path}?mode=ro", uri=True, timeout=0.6) as conn:
+                conn.row_factory = sqlite3.Row
+                rows = conn.execute(
+                    """
+                    SELECT id, deck, name, file_name, artist, portable_id, bpm, key, genre,
+                           length_sec, length_ms, start_time, end_time, played, session_id
+                    FROM history_entry
+                    WHERE end_time = -1 OR end_time IS NULL
+                    ORDER BY played DESC, start_time DESC, id DESC
+                    LIMIT 6
+                    """
+                ).fetchall()
+                by_deck: Dict[int, Dict[str, Any]] = {}
+                active: Optional[Dict[str, Any]] = None
+                session_id = None
+                for row in rows:
+                    item = dict(row)
+                    if session_id is None and item.get("session_id") is not None:
+                        session_id = item.get("session_id")
+                    if active is None:
+                        active = item
+                    try:
+                        d_num = int(item.get("deck") or 0)
+                    except (TypeError, ValueError):
+                        d_num = 0
+                    if d_num in (1, 2, 3, 4) and d_num not in by_deck:
+                        by_deck[d_num] = item
+
+                session_started_at: Optional[float] = None
+                if session_id is not None:
+                    min_row = conn.execute(
+                        "SELECT MIN(start_time) FROM history_entry WHERE session_id = ? AND start_time > 0",
+                        (session_id,),
+                    ).fetchone()
+                    if min_row and min_row[0]:
+                        session_started_at = float(min_row[0])
+                return {
+                    "active": active,
+                    "by_deck": by_deck,
+                    "session_started_at": session_started_at,
+                }
+        except Exception:
+            return {"active": None, "by_deck": {}, "session_started_at": None}
 
     def _load_audit_cache(self) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[str, Any]]]:
         if not self.audit_db_path or not os.path.isfile(self.audit_db_path):
@@ -362,15 +489,15 @@ class RecommenderService:
         genre = _first_str(merged, "genre", "g", max_len=80)
         subgenre = _first_str(merged, "subgenre", max_len=80)
 
-        energy = _clean_percent(merged.get("energy"))
+        energy = _clean_percent(merged.get("energy"), zero_is_missing=True)
         if energy is None:
-            energy = _clean_percent(merged.get("e"))
+            energy = _clean_percent(merged.get("e"), zero_is_missing=True)
         if energy is None:
             energy = int(min(96, max(52, round(58 + ((bpm or 124.0) - 95.0) * 0.65))))
 
-        danceability = _clean_percent(merged.get("danceability"))
+        danceability = _clean_percent(merged.get("danceability"), zero_is_missing=True)
         if danceability is None:
-            danceability = _clean_percent(merged.get("dance"))
+            danceability = _clean_percent(merged.get("dance"), zero_is_missing=True)
         if danceability is None:
             danceability = int(min(94, max(56, round(66 + ((bpm or 122.0) - 100.0) * 0.35))))
 
@@ -487,37 +614,91 @@ class RecommenderService:
             if (
                 copilot_state.get("platform_mode") == "serato"
                 and bool(copilot_state.get("is_app_open"))
-                and engine is not None
-                and hasattr(engine, "state")
             ):
+                serato_meta = self._read_serato_live_meta()
+                meta_active = serato_meta.get("active")
+                meta_by_deck = serato_meta.get("by_deck") or {}
+                session_started_at = serato_meta.get("session_started_at")
+
+                candidate_deck_ids: List[int] = []
+                if isinstance(meta_active, dict):
+                    try:
+                        act_deck = int(meta_active.get("deck") or 0)
+                        if act_deck in (1, 2, 3, 4):
+                            candidate_deck_ids.append(act_deck)
+                    except (TypeError, ValueError):
+                        pass
                 for did in ordered_ids:
-                    deck_obj = engine.state.decks.get(did)
+                    if did not in candidate_deck_ids:
+                        candidate_deck_ids.append(did)
+
+                # Si la BD de Serato ya registró un cambio más reciente que CopilotEngine, usar el registro vivo directo
+                now_wall = time.time()
+                for did in candidate_deck_ids:
+                    deck_obj = engine.state.decks.get(did) if (engine is not None and hasattr(engine, "state")) else None
                     deck_dict = decks_map.get(did) or copilot_state.get(f"deck_{did}")
-                    if (
+                    sql_row = meta_by_deck.get(did) or (meta_active if isinstance(meta_active, dict) and str(meta_active.get("deck") or "") == str(did) else None)
+
+                    source_dict: Optional[Dict[str, Any]] = None
+                    if isinstance(sql_row, dict) and (sql_row.get("portable_id") or sql_row.get("name")):
+                        p_id = str(sql_row.get("portable_id") or "").strip()
+                        sql_path = ("/" + p_id.lstrip("/")) if p_id else ""
+                        if isinstance(deck_dict, dict) and deck_obj is not None and getattr(deck_obj, "_serato_entry_id", None) == sql_row.get("id"):
+                            source_dict = dict(deck_dict)
+                        else:
+                            l_ms = _parse_float(sql_row.get("length_ms"))
+                            l_sec = _parse_float(sql_row.get("length_sec"))
+                            dur_sql = (l_ms / 1000.0) if (l_ms and l_ms > 0) else (l_sec or 0.0)
+                            source_dict = {
+                                "title": sql_row.get("name") or _stem_title(sql_row.get("file_name") or sql_path),
+                                "artist": sql_row.get("artist") or "Desconocido",
+                                "bpm": sql_row.get("bpm"),
+                                "key": sql_row.get("key"),
+                                "genre": sql_row.get("genre"),
+                                "filepath": sql_path,
+                                "duration_sec": dur_sql,
+                                "elapsed_sec": 0.0,
+                            }
+                    elif (
                         deck_obj is not None
                         and getattr(deck_obj, "_serato_entry_id", None) is not None
                         and _clean_str(getattr(deck_obj, "title", ""), 240)
                         and isinstance(deck_dict, dict)
                     ):
-                        norm = self.normalize_track(deck_dict, audit_by_path=audit_by_path)
-                        if not norm:
-                            continue
-                        dur = float(deck_dict.get("duration_sec") or norm["duration_sec"] or 0.0)
-                        elapsed = max(0.0, float(deck_dict.get("elapsed_sec") or 0.0))
-                        remaining = max(0.0, float(deck_dict.get("remaining_sec") if deck_dict.get("remaining_sec") is not None else max(0.0, dur - elapsed)))
-                        norm["duration_sec"] = round(dur, 2)
-                        norm["duration"] = _format_mm_ss(dur) if dur > 0 else norm["duration"]
-                        norm["elapsed_sec"] = round(elapsed, 2)
-                        norm["remaining_sec"] = round(remaining, 2)
-                        norm["play_progress"] = round(max(0.0, min(1.0, (elapsed / dur) if dur > 0 else 0.0)), 4)
-                        norm["deck_num"] = did
-                        return {
-                            "is_djing": True,
-                            "source": "SERATO_LIVE",
-                            "current_track": norm,
-                        }
+                        source_dict = dict(deck_dict)
 
-        return {"is_djing": False, "source": "IDLE", "current_track": None}
+                    if not source_dict:
+                        continue
+                    norm = self.normalize_track(source_dict, audit_by_path=audit_by_path)
+                    if not norm:
+                        continue
+
+                    dur = float(source_dict.get("duration_sec") or norm["duration_sec"] or 0.0)
+                    elapsed = max(0.0, float(source_dict.get("elapsed_sec") or 0.0))
+                    is_live_clock = False
+                    if isinstance(sql_row, dict) and sql_row.get("start_time") and (int(sql_row.get("played") or 0) == 1 or elapsed <= 0.5):
+                        start_ts = float(sql_row["start_time"])
+                        if elapsed <= 0.5 and int(sql_row.get("played") or 0) == 1:
+                            elapsed = max(0.0, now_wall - start_ts)
+                            if dur > 0:
+                                elapsed = min(dur, elapsed)
+                        is_live_clock = int(sql_row.get("played") or 0) == 1
+                    remaining = max(0.0, dur - elapsed) if dur > 0 else max(0.0, float(source_dict.get("remaining_sec") or 0.0))
+                    norm["duration_sec"] = round(dur, 2)
+                    norm["duration"] = _format_mm_ss(dur) if dur > 0 else norm["duration"]
+                    norm["elapsed_sec"] = round(elapsed, 2)
+                    norm["remaining_sec"] = round(remaining, 2)
+                    norm["play_progress"] = round(max(0.0, min(1.0, (elapsed / dur) if dur > 0 else 0.0)), 4)
+                    norm["deck_num"] = did
+                    norm["is_live_clock"] = is_live_clock
+                    return {
+                        "is_djing": True,
+                        "source": "SERATO_LIVE",
+                        "current_track": norm,
+                        "serato_session_started_at": session_started_at,
+                    }
+
+        return {"is_djing": False, "source": "IDLE", "current_track": None, "serato_session_started_at": None}
 
     def collect_candidates(
         self,
@@ -566,7 +747,11 @@ class RecommenderService:
         return normalized_list
 
     @staticmethod
-    def _score_candidate(current: Dict[str, Any], candidate: Dict[str, Any]) -> Dict[str, Any]:
+    def _score_candidate(
+        current: Dict[str, Any],
+        candidate: Dict[str, Any],
+        session_phase_info: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         cur_bpm = float(current.get("effective_bpm") or current.get("bpm") or 0.0)
         cand_bpm = float(candidate.get("bpm") or 0.0)
         cur_key = _normalize_camelot(current.get("camelot"))
@@ -619,16 +804,40 @@ class RecommenderService:
         else:
             genre_score = 65.0
 
-        # 4. Flujo de energía
+        # 4. Adecuación al punto de la sesión (Inicio, Mitad, Explosión, Cierre) + flujo de energía
         cur_energy = float(current.get("energy") or 75)
         cand_energy = float(candidate.get("energy") or 75)
-        energy_delta = cand_energy - cur_energy
-        if -6.0 <= energy_delta <= 14.0:
-            energy_score = 95.0 - abs(energy_delta - 3.0) * 1.2
-        else:
-            energy_score = max(35.0, 82.0 - abs(energy_delta) * 1.5)
+        phase_fit = ""
+        if session_phase_info:
+            emin = int(session_phase_info.get("target_energy_min") or 60)
+            emax = int(session_phase_info.get("target_energy_max") or 90)
+            emid = int(session_phase_info.get("target_energy_mid") or 75)
+            if emin <= cand_energy <= emax:
+                e_score = 98.0 - abs(cand_energy - emid) * 1.0
+                phase_fit = str(session_phase_info.get("fit_label") or "")
+            else:
+                dist = (emin - cand_energy) if cand_energy < emin else (cand_energy - emax)
+                e_score = max(18.0, 82.0 - dist * 2.4)
 
-        total = int(round(max(1.0, min(99.0, 0.38 * harmonic_score + 0.34 * bpm_score + 0.16 * genre_score + 0.12 * energy_score))))
+            text_blob = " ".join(
+                str(candidate.get(k) or "").lower()
+                for k in ("mood", "fase_badge", "dj_placement", "comment")
+            )
+            kw_hits = sum(1 for kw in session_phase_info.get("keywords", ()) if kw in text_blob)
+            avoid_hits = sum(1 for kw in session_phase_info.get("avoid_keywords", ()) if kw in text_blob)
+            kw_bonus = min(14.0, kw_hits * 7.0) - min(18.0, avoid_hits * 12.0)
+            phase_score = max(10.0, min(100.0, e_score + kw_bonus))
+            if not phase_fit and phase_score >= 78.0:
+                phase_fit = str(session_phase_info.get("fit_label") or "")
+            total = int(round(max(1.0, min(99.0, 0.32 * harmonic_score + 0.28 * bpm_score + 0.24 * phase_score + 0.16 * genre_score))))
+        else:
+            energy_delta = cand_energy - cur_energy
+            if -6.0 <= energy_delta <= 14.0:
+                energy_score = 95.0 - abs(energy_delta - 3.0) * 1.2
+            else:
+                energy_score = max(35.0, 82.0 - abs(energy_delta) * 1.5)
+            total = int(round(max(1.0, min(99.0, 0.38 * harmonic_score + 0.34 * bpm_score + 0.16 * genre_score + 0.12 * energy_score))))
+
         enriched = dict(candidate)
         enriched.update(
             {
@@ -638,6 +847,7 @@ class RecommenderService:
                 "is_clash": is_clash,
                 "bpm_diff": round(bpm_diff, 2),
                 "pitch_pct": pitch_pct,
+                "phase_fit": phase_fit,
             }
         )
         return enriched
@@ -647,6 +857,7 @@ class RecommenderService:
         current_track: Dict[str, Any],
         candidates: List[Dict[str, Any]],
         limit: int = DEFAULT_RECOMMENDATION_LIMIT,
+        session_phase_info: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
         """Devuelve hasta `limit` (por defecto 10) mejores pistas excluyendo la pista actual."""
         safe_limit = max(1, min(MAX_RECOMMENDATION_LIMIT, int(limit or DEFAULT_RECOMMENDATION_LIMIT)))
@@ -663,7 +874,7 @@ class RecommenderService:
                 continue
             if cur_title and cand_title == cur_title and (not cur_artist or cur_artist == cand_artist):
                 continue
-            scored.append(self._score_candidate(current_track, cand))
+            scored.append(self._score_candidate(current_track, cand, session_phase_info=session_phase_info))
 
         scored.sort(
             key=lambda item: (
@@ -682,6 +893,8 @@ class RecommenderService:
         candidate_tracks: Optional[List[Dict[str, Any]]] = None,
         limit: int = DEFAULT_RECOMMENDATION_LIMIT,
         engine_instance: Any = None,
+        session_elapsed_sec: Optional[float] = None,
+        session_duration_min: Optional[int] = None,
     ) -> Dict[str, Any]:
         """Construye la respuesta completa del endpoint `/api/recommender/live`."""
         live = self.detect_live_state(
@@ -689,6 +902,14 @@ class RecommenderService:
             client_current=current_track,
             engine_instance=engine_instance,
         )
+        serato_start = live.get("serato_session_started_at")
+        eff_elapsed = session_elapsed_sec
+        if eff_elapsed is None and serato_start:
+            eff_elapsed = max(0.0, time.time() - float(serato_start))
+        session_context = classify_session_phase(eff_elapsed, session_duration_min)
+        session_context["serato_session_started_at"] = serato_start
+        session_context["server_now"] = round(time.time(), 2)
+
         active = live["current_track"]
         if not live["is_djing"] or not active:
             return {
@@ -698,13 +919,14 @@ class RecommenderService:
                 "current_track": None,
                 "recommendations": [],
                 "total_candidates": 0,
+                "session_context": session_context,
             }
 
         candidates = self.collect_candidates(
             client_candidates=candidate_tracks,
             engine_instance=engine_instance,
         )
-        recs = self.recommend_tracks(active, candidates, limit=limit)
+        recs = self.recommend_tracks(active, candidates, limit=limit, session_phase_info=session_context)
         return {
             "status": "ok",
             "is_djing": True,
@@ -712,6 +934,7 @@ class RecommenderService:
             "current_track": active,
             "recommendations": recs,
             "total_candidates": len(candidates),
+            "session_context": session_context,
         }
 
 

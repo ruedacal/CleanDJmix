@@ -11191,13 +11191,49 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
   // web/js/modals/RecommenderModal.jsx
   var { useState: useState18, useEffect: useEffect19, useMemo: useMemo5, useCallback: useCallback6, useRef: useRef17 } = React;
   var PREFS_STORAGE_KEY = "bw_recommender_window_prefs";
+  var SESSION_CHRONO_KEY = "bw_recommender_session_chrono";
   var DEFAULT_PREFS = {
     x: null,
     y: null,
     width: 560,
-    height: 660,
+    height: 680,
     isCollapsed: false,
     isExpanded: false
+  };
+  var loadSessionChrono = () => {
+    try {
+      const raw = localStorage.getItem(SESSION_CHRONO_KEY);
+      if (!raw) return { durationMin: 120, startedAtMs: null, manualReset: false };
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return { durationMin: 120, startedAtMs: null, manualReset: false };
+      const dur = Math.max(15, Math.min(600, Math.round(Number(parsed.durationMin) || 120)));
+      const started = typeof parsed.startedAtMs === "number" && Number.isFinite(parsed.startedAtMs) ? parsed.startedAtMs : null;
+      return { durationMin: dur, startedAtMs: started, manualReset: Boolean(parsed.manualReset) };
+    } catch (_) {
+      return { durationMin: 120, startedAtMs: null, manualReset: false };
+    }
+  };
+  var saveSessionChrono = (chrono) => {
+    try {
+      localStorage.setItem(SESSION_CHRONO_KEY, JSON.stringify(chrono));
+    } catch (_) {
+    }
+  };
+  var computeLocalSessionPhase = (elapsedSec, durationMin) => {
+    const safeDur = Math.max(15, Math.min(600, Number(durationMin) || 120));
+    const safeElapsed = Math.max(0, Number(elapsedSec) || 0);
+    const ratio = Math.min(1, safeElapsed / (safeDur * 60));
+    const pct = Math.round(ratio * 100);
+    if (ratio < 0.22) {
+      return { phase: "inicio", label: "Inicio", subtitle: "Warm-Up / Apertura", pct, color: "#34d399", bg: "rgba(16,185,129,0.16)", border: "rgba(52,211,153,0.45)" };
+    }
+    if (ratio < 0.55) {
+      return { phase: "mitad", label: "Mitad", subtitle: "Desarrollo / Subida", pct, color: "#38bdf8", bg: "rgba(56,189,248,0.16)", border: "rgba(56,189,248,0.45)" };
+    }
+    if (ratio < 0.84) {
+      return { phase: "explosion", label: "Explosi\xF3n", subtitle: "Hora Punta / Peak Time", pct, color: "#fb7185", bg: "rgba(244,63,94,0.18)", border: "rgba(251,113,133,0.55)" };
+    }
+    return { phase: "cierre", label: "Cierre", subtitle: "Desenlace / Closing", pct, color: "#c084fc", bg: "rgba(168,85,247,0.18)", border: "rgba(192,132,252,0.5)" };
   };
   var loadRecommenderPrefs = () => {
     try {
@@ -11283,6 +11319,11 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     activeSource = "APP_DECK",
     currentInfo = null,
     timing = { durationSec: 0, elapsedSec: 0, remainingSec: 0, progressPct: 0 },
+    sessionElapsedSec = 0,
+    sessionDurationMin = 120,
+    sessionPhase = null,
+    onChangeSessionDuration,
+    onResetSessionChrono,
     recommendations = [],
     totalCandidates = 0,
     loading = false,
@@ -11398,6 +11439,57 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           /* @__PURE__ */ React.createElement(Icons.Close, { size: 14 })
         ))
       ),
+      /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          className: "px-3 py-1.5 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 shrink-0 font-mono",
+          style: { backgroundColor: "#090910" }
+        },
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] uppercase text-zinc-400" }, "Sesi\xF3n:"), /* @__PURE__ */ React.createElement(
+          "span",
+          {
+            "aria-label": "Cron\xF3metro de sesi\xF3n",
+            className: "text-xs font-black text-white tabular-nums px-1.5 py-0.5 rounded bg-black/60 border border-white/10"
+          },
+          formatTimeSec(sessionElapsedSec)
+        ), /* @__PURE__ */ React.createElement(
+          "button",
+          {
+            type: "button",
+            onClick: onResetSessionChrono,
+            title: "Reiniciar cron\xF3metro de sesi\xF3n a 0:00",
+            "aria-label": "Reiniciar crono de sesi\xF3n",
+            className: "p-1 rounded bg-zinc-900 hover:bg-zinc-800 border border-white/10 text-zinc-400 hover:text-cyan-300 cursor-pointer"
+          },
+          /* @__PURE__ */ React.createElement(Icons.Refresh, { size: 11 })
+        )),
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-1 text-[10px] text-zinc-400" }, /* @__PURE__ */ React.createElement("span", null, "Duraci\xF3n:"), /* @__PURE__ */ React.createElement(
+          "input",
+          {
+            type: "number",
+            min: 15,
+            max: 600,
+            step: 5,
+            "aria-label": "Duraci\xF3n aproximada de sesi\xF3n en minutos",
+            value: sessionDurationMin,
+            onChange: (e) => onChangeSessionDuration && onChangeSessionDuration(e.target.value),
+            className: "w-14 px-1.5 py-0.5 rounded bg-black/70 border border-white/15 text-white text-[11px] font-bold text-center tabular-nums outline-none"
+          }
+        ), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500" }, "min")), sessionPhase && /* @__PURE__ */ React.createElement(
+          "span",
+          {
+            className: "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase",
+            style: {
+              color: sessionPhase.color,
+              backgroundColor: sessionPhase.bg,
+              border: `1px solid ${sessionPhase.border}`
+            },
+            title: `${sessionPhase.subtitle} (${sessionPhase.pct}% de la sesi\xF3n)`
+          },
+          /* @__PURE__ */ React.createElement("span", null, sessionPhase.label),
+          /* @__PURE__ */ React.createElement("span", { style: { opacity: 0.85 } }, sessionPhase.pct, "%")
+        ))
+      ),
       currentInfo ? /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-white/10 shrink-0", style: { backgroundColor: "#0d0d16" } }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2.5 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow" }, /* @__PURE__ */ React.createElement(
         "img",
         {
@@ -11409,7 +11501,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
             e.target.src = DEFAULT_VINYL_SVG2;
           }
         }
-      ), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-black animate-pulse" })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && !isCollapsed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-xs sm:text-sm truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[140px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)}` : "--", " BPM"), /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-black animate-pulse" })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && currentInfo.genre.toLowerCase() !== "desconocido" && !isCollapsed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-xs sm:text-sm truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[140px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)}` : "--", " BPM"), /* @__PURE__ */ React.createElement(
         "span",
         {
           className: "px-1.5 py-0.5 rounded font-bold text-[10px] bg-black/60 border",
@@ -11428,13 +11520,32 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 font-mono text-[9px] uppercase text-zinc-400" }, /* @__PURE__ */ React.createElement(Icons.Clock, { size: 11, className: urgentRemaining ? "text-amber-400" : "text-cyan-400" }), /* @__PURE__ */ React.createElement("span", null, "Restante")),
         /* @__PURE__ */ React.createElement("div", { className: `font-mono font-black text-lg tabular-nums leading-tight ${urgentRemaining ? "text-amber-400" : "text-emerald-300"}` }, "-", formatTimeSec(timing.remainingSec)),
         /* @__PURE__ */ React.createElement("div", { className: "text-[9px] font-mono text-zinc-500 tabular-nums" }, formatTimeSec(timing.elapsedSec), " / ", timing.durationSec > 0 ? formatTimeSec(timing.durationSec) : "--:--")
-      )), /* @__PURE__ */ React.createElement("div", { className: "mt-2 h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden" }, /* @__PURE__ */ React.createElement(
+      )), /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: `h-full transition-all duration-500 ${urgentRemaining ? "bg-amber-400" : "bg-gradient-to-r from-cyan-400 to-emerald-400"}`,
-          style: { width: `${Math.min(100, Math.max(0, timing.progressPct))}%` }
-        }
-      ))) : /* @__PURE__ */ React.createElement("div", { className: "px-3 py-3 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#0d0d16" } }, "Esperando detecci\xF3n de pista activa en reproducci\xF3n..."),
+          style: {
+            marginTop: "8px",
+            height: "7px",
+            width: "100%",
+            borderRadius: "9999px",
+            backgroundColor: "#1e293b",
+            border: "1px solid rgba(255,255,255,0.08)",
+            overflow: "hidden"
+          }
+        },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            style: {
+              height: "100%",
+              width: `${Math.min(100, Math.max(0, timing.progressPct))}%`,
+              minWidth: timing.elapsedSec > 0 ? "4px" : "0px",
+              background: urgentRemaining ? "linear-gradient(90deg, #f59e0b, #ef4444)" : "linear-gradient(90deg, #22d3ee, #34d399)",
+              transition: "width 400ms linear"
+            }
+          }
+        )
+      )) : /* @__PURE__ */ React.createElement("div", { className: "px-3 py-3 border-b border-white/10 text-xs font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#0d0d16" } }, "Esperando detecci\xF3n de pista activa en reproducci\xF3n..."),
       isCollapsed ? /* @__PURE__ */ React.createElement("div", { className: "p-2.5 bg-[#05050a] flex items-center justify-between gap-2 min-w-0" }, firstRec ? /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/30 font-mono text-[10px] font-black text-cyan-300 shrink-0" }, "#1"), /* @__PURE__ */ React.createElement(
         "img",
         {
@@ -11500,7 +11611,18 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
               },
               rec.camelot || "--",
               rec.harmonic_badge ? ` \xB7 ${rec.harmonic_badge}` : ""
-            ), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[9px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c = rec.danceability) != null ? _c : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove")),
+            ), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-900 border border-white/10 text-white font-bold tabular-nums" }, rec.bpm ? `${Number(rec.bpm).toFixed(1)} BPM` : "-- BPM", rec.bpm && Math.abs(Number(rec.pitch_pct) || 0) >= 0.05 ? /* @__PURE__ */ React.createElement("span", { className: "ml-1 text-[9px] text-zinc-400" }, "(", pitchSign, ")") : null), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold tabular-nums" }, "Energy ", (_b2 = rec.energy) != null ? _b2 : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-semibold tabular-nums" }, "Danzability ", (_c = rec.danceability) != null ? _c : "--", "%"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-purple-500/15 border border-purple-500/40 text-purple-200 font-semibold" }, "Mood: ", rec.mood || "Groove"), rec.phase_fit && /* @__PURE__ */ React.createElement(
+              "span",
+              {
+                className: "px-1.5 py-0.5 rounded font-bold",
+                style: {
+                  color: (sessionPhase == null ? void 0 : sessionPhase.color) || "#34d399",
+                  backgroundColor: (sessionPhase == null ? void 0 : sessionPhase.bg) || "rgba(16,185,129,0.14)",
+                  border: `1px solid ${(sessionPhase == null ? void 0 : sessionPhase.border) || "rgba(52,211,153,0.4)"}`
+                }
+              },
+              rec.phase_fit
+            )),
             /* @__PURE__ */ React.createElement("div", { className: "px-2 py-1.5 rounded-lg bg-black/50 border border-white/10 text-[10px] font-mono text-zinc-200 flex items-start gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "shrink-0 text-emerald-400 font-bold uppercase text-[9px] mt-0.5" }, "D\xF3nde ponerla:"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-200 leading-snug" }, rec.dj_placement))
           );
         })), /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2 border-t border-white/10 flex items-center justify-between gap-2 text-[10px] font-mono text-zinc-400 shrink-0", style: { backgroundColor: "#10101a" } }, /* @__PURE__ */ React.createElement("span", { className: "truncate" }, totalCandidates ? `${totalCandidates} pistas evaluadas` : "Cabina en vivo"), /* @__PURE__ */ React.createElement("span", { className: "text-zinc-500 hidden sm:inline" }, "Arrastra bordes o esquina \u25E2 para ajustar tama\xF1o")))
@@ -11524,11 +11646,14 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     const [payload, setPayload] = useState18(null);
     const [tickNow, setTickNow] = useState18(() => Date.now());
     const [prefs, setPrefs] = useState18(() => loadRecommenderPrefs());
+    const [chrono, setChrono] = useState18(() => loadSessionChrono());
+    const [durationInput, setDurationInput] = useState18(() => String(loadSessionChrono().durationMin));
     const [viewport, setViewport] = useState18(() => ({
       w: typeof window !== "undefined" ? window.innerWidth : 1280,
       h: typeof window !== "undefined" ? window.innerHeight : 800
     }));
     const lastFetchedKeyRef = useRef17("");
+    const fetchingRef = useRef17(false);
     const preExpandRef = useRef17({ width: prefs.width, height: prefs.height });
     const pipRootRef = useRef17(null);
     const pipMountRef = useRef17(null);
@@ -11541,27 +11666,76 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       []
     );
     const isPipActive = Boolean(activePipWindow && !activePipWindow.closed);
-    const activeTrack = (liveSession == null ? void 0 : liveSession.currentTrack) || (payload == null ? void 0 : payload.current_track) || null;
-    const activeSource = ((liveSession == null ? void 0 : liveSession.source) || (payload == null ? void 0 : payload.source) || "APP_DECK").toUpperCase();
+    const activeSource = ((payload == null ? void 0 : payload.is_djing) && (payload == null ? void 0 : payload.source) || (liveSession == null ? void 0 : liveSession.source) || "APP_DECK").toUpperCase();
+    const isExternalLiveSource = !["AUTODJ", "APP_DECK"].includes(activeSource);
+    const activeTrack = isExternalLiveSource && (payload == null ? void 0 : payload.is_djing) && (payload == null ? void 0 : payload.current_track) ? payload.current_track : (liveSession == null ? void 0 : liveSession.currentTrack) || (payload == null ? void 0 : payload.current_track) || null;
+    const effectiveSessionStartMs = useMemo5(() => {
+      var _a;
+      const seratoStartSec = (_a = payload == null ? void 0 : payload.session_context) == null ? void 0 : _a.serato_session_started_at;
+      if (!chrono.manualReset && seratoStartSec && Number.isFinite(Number(seratoStartSec))) {
+        const candidateMs = Number(seratoStartSec) * 1e3;
+        if (candidateMs > 0 && candidateMs <= Date.now() + 5e3) {
+          return candidateMs;
+        }
+      }
+      return chrono.startedAtMs || Date.now();
+    }, [payload, chrono]);
+    const sessionElapsedSec = useMemo5(
+      () => Math.max(0, Math.floor((tickNow - effectiveSessionStartMs) / 1e3)),
+      [tickNow, effectiveSessionStartMs]
+    );
+    const sessionPhaseInfo = useMemo5(
+      () => computeLocalSessionPhase(sessionElapsedSec, chrono.durationMin),
+      [sessionElapsedSec, chrono.durationMin]
+    );
+    useEffect19(() => {
+      if (isOpen && !chrono.startedAtMs) {
+        setChrono((prev) => {
+          if (prev.startedAtMs) return prev;
+          const next = { ...prev, startedAtMs: Date.now() };
+          saveSessionChrono(next);
+          return next;
+        });
+      }
+    }, [isOpen, chrono.startedAtMs]);
+    useEffect19(() => {
+      saveSessionChrono(chrono);
+    }, [chrono]);
+    const handleResetSessionChrono = useCallback6(() => {
+      const now = Date.now();
+      setChrono((prev) => ({ ...prev, startedAtMs: now, manualReset: true }));
+    }, []);
+    const handleChangeSessionDuration = useCallback6((rawVal) => {
+      setDurationInput(String(rawVal != null ? rawVal : ""));
+      const parsed = parseInt(String(rawVal || ""), 10);
+      if (!Number.isFinite(parsed) || parsed < 10 || parsed > 600) return;
+      setChrono((prev) => ({ ...prev, durationMin: parsed }));
+    }, []);
     const activeSignature = useMemo5(() => {
       if (!activeTrack) return "";
       const p = activeTrack.path || activeTrack.filepath || activeTrack.f || "";
       const t = activeTrack.title || activeTrack.t || "";
       const a = activeTrack.artist || activeTrack.a || "";
-      return `${activeSource}|${p}|${t}|${a}`;
-    }, [activeSource, activeTrack]);
-    const fetchRecommendations = useCallback6(async (force = false) => {
+      return `${activeSource}|${p}|${t}|${a}|${sessionPhaseInfo.phase}|${chrono.durationMin}`;
+    }, [activeSource, activeTrack, sessionPhaseInfo.phase, chrono.durationMin]);
+    const fetchRecommendations = useCallback6(async (force = false, silent = false) => {
       var _a, _b, _c, _d, _e, _f;
       if (!isOpen) return;
-      if (!force && loading) return;
-      setLoading(true);
+      if (!force && fetchingRef.current) return;
+      if (silent && fetchingRef.current) return;
+      fetchingRef.current = true;
+      if (!silent) setLoading(true);
       setError("");
       try {
         const clientTiming = typeof getLiveTiming === "function" ? getLiveTiming() || {} : {};
-        const reqTrack = (liveSession == null ? void 0 : liveSession.isDjing) && (liveSession == null ? void 0 : liveSession.currentTrack) ? {
+        const liveClientSource = ((liveSession == null ? void 0 : liveSession.source) || "").toUpperCase();
+        const sendClientTrack = Boolean(
+          (liveSession == null ? void 0 : liveSession.isDjing) && (liveSession == null ? void 0 : liveSession.currentTrack) && (liveClientSource === "AUTODJ" || liveClientSource === "APP_DECK")
+        );
+        const reqTrack = sendClientTrack ? {
           ...liveSession.currentTrack,
           is_playing: true,
-          source: liveSession.source || "APP_DECK",
+          source: liveClientSource,
           elapsed_sec: (_b = (_a = clientTiming.elapsedSec) != null ? _a : liveSession.currentTrack.elapsed_sec) != null ? _b : 0,
           duration_sec: (_d = (_c = clientTiming.durationSec) != null ? _c : liveSession.currentTrack.duration_sec) != null ? _d : 0,
           remaining_sec: (_f = (_e = clientTiming.remainingSec) != null ? _e : liveSession.currentTrack.remaining_sec) != null ? _f : 0
@@ -11594,7 +11768,9 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           body: JSON.stringify({
             current_track: reqTrack,
             candidate_tracks: compactCandidates,
-            limit: 10
+            limit: 10,
+            session_elapsed_sec: sessionElapsedSec,
+            session_duration_min: chrono.durationMin
           })
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -11602,26 +11778,40 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
         setPayload({ ...data, fetchedAt: Date.now() });
         lastFetchedKeyRef.current = activeSignature;
       } catch (err) {
-        setError("No se pudo calcular el listado en vivo. Reintenta.");
+        if (!silent) setError("No se pudo calcular el listado en vivo. Reintenta.");
       } finally {
-        setLoading(false);
+        fetchingRef.current = false;
+        if (!silent) setLoading(false);
       }
-    }, [isOpen, loading, liveSession, getLiveTiming, candidateTracks, activeSignature]);
+    }, [isOpen, liveSession, getLiveTiming, candidateTracks, activeSignature, sessionElapsedSec, chrono.durationMin]);
     useEffect19(() => {
       if (!isOpen) {
         lastFetchedKeyRef.current = "";
         return;
       }
       if (lastFetchedKeyRef.current !== activeSignature || !payload) {
-        fetchRecommendations(true);
+        fetchRecommendations(true, Boolean(payload));
       }
     }, [isOpen, activeSignature]);
     useEffect19(() => {
       if (!isOpen) return void 0;
+      const timerHost = activePipWindow && !activePipWindow.closed ? activePipWindow : window;
       setTickNow(Date.now());
-      const timer = setInterval(() => setTickNow(Date.now()), 1e3);
-      return () => clearInterval(timer);
-    }, [isOpen]);
+      const tickId = timerHost.setInterval(() => setTickNow(Date.now()), 1e3);
+      const pollId = timerHost.setInterval(() => {
+        fetchRecommendations(true, true);
+      }, 1800);
+      return () => {
+        try {
+          timerHost.clearInterval(tickId);
+        } catch (_) {
+        }
+        try {
+          timerHost.clearInterval(pollId);
+        } catch (_) {
+        }
+      };
+    }, [isOpen, activePipWindow, fetchRecommendations]);
     useEffect19(() => {
       const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
       window.addEventListener("resize", onResize);
@@ -11801,13 +11991,13 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       const cur = (payload == null ? void 0 : payload.current_track) || (liveSession == null ? void 0 : liveSession.currentTrack) || {};
       const dur = Math.max(0, Number(cur.duration_sec) || 0);
       const baseElapsed = Math.max(0, Number(cur.elapsed_sec) || 0);
-      const driftSec = (payload == null ? void 0 : payload.fetchedAt) ? Math.max(0, (tickNow - payload.fetchedAt) / 1e3) : 0;
+      const driftSec = cur.is_live_clock !== false && (payload == null ? void 0 : payload.fetchedAt) ? Math.max(0, (tickNow - payload.fetchedAt) / 1e3) : 0;
       const elapsed = dur > 0 ? Math.min(dur, baseElapsed + driftSec) : baseElapsed + driftSec;
       const rem = dur > 0 ? Math.max(0, dur - elapsed) : Math.max(0, (Number(cur.remaining_sec) || 0) - driftSec);
       const pct = dur > 0 ? Math.min(100, Math.max(0, elapsed / dur * 100)) : 0;
       return { durationSec: dur, elapsedSec: elapsed, remainingSec: rem, progressPct: pct };
     }, [isOpen, getLiveTiming, payload, liveSession, tickNow]);
-    const currentInfo = (payload == null ? void 0 : payload.current_track) || (liveSession == null ? void 0 : liveSession.currentTrack) || null;
+    const currentInfo = activeTrack || null;
     const recommendations = Array.isArray(payload == null ? void 0 : payload.recommendations) ? payload.recommendations.slice(0, 10) : [];
     useEffect19(() => {
       if (!isOpen || !isPipActive || !pipRootRef.current) return;
@@ -11822,6 +12012,11 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
             activeSource,
             currentInfo,
             timing,
+            sessionElapsedSec,
+            sessionDurationMin: durationInput,
+            sessionPhase: sessionPhaseInfo,
+            onChangeSessionDuration: handleChangeSessionDuration,
+            onResetSessionChrono: handleResetSessionChrono,
             recommendations,
             totalCandidates: (payload == null ? void 0 : payload.total_candidates) || 0,
             loading,
@@ -11845,6 +12040,11 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
       activeSource,
       currentInfo,
       timing,
+      sessionElapsedSec,
+      durationInput,
+      sessionPhaseInfo,
+      handleChangeSessionDuration,
+      handleResetSessionChrono,
       recommendations,
       payload,
       loading,
@@ -11963,6 +12163,11 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           activeSource,
           currentInfo,
           timing,
+          sessionElapsedSec,
+          sessionDurationMin: durationInput,
+          sessionPhase: sessionPhaseInfo,
+          onChangeSessionDuration: handleChangeSessionDuration,
+          onResetSessionChrono: handleResetSessionChrono,
           recommendations,
           totalCandidates: (payload == null ? void 0 : payload.total_candidates) || 0,
           loading,
@@ -34079,6 +34284,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     }, [railExpanded]);
     const [copilotModalOpen, setCopilotModalOpen] = useState34(false);
     const [recommenderMode, setRecommenderMode] = useState34("closed");
+    const recommenderModeRef = useRef29("closed");
+    recommenderModeRef.current = recommenderMode;
     const [activePipWindow, setActivePipWindow] = useState34(null);
     const pipWindowRef = useRef29(null);
     const [copilotLiveState, setCopilotLiveState] = useState34({ is_djing: false, source: "IDLE", current_track: null });
@@ -34156,27 +34363,30 @@ Respuesta: ${qa.a}`).join("\n\n"),
     useEffect33(() => {
       let active = true;
       const pollLiveRecommender = async () => {
-        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+        if (recommenderModeRef.current === "closed" && typeof document !== "undefined" && document.visibilityState === "hidden") {
+          return;
+        }
         try {
           const res = await fetch("/api/recommender/status");
           if (!res.ok || !active) return;
           const data = await res.json();
           setCopilotLiveState((prev) => {
-            var _a, _b, _c, _d;
-            const prevSig = `${Boolean(prev == null ? void 0 : prev.is_djing)}|${(prev == null ? void 0 : prev.source) || ""}|${((_a = prev == null ? void 0 : prev.current_track) == null ? void 0 : _a.path) || ""}|${((_b = prev == null ? void 0 : prev.current_track) == null ? void 0 : _b.title) || ""}`;
-            const nextSig = `${Boolean(data == null ? void 0 : data.is_djing)}|${(data == null ? void 0 : data.source) || ""}|${((_c = data == null ? void 0 : data.current_track) == null ? void 0 : _c.path) || ""}|${((_d = data == null ? void 0 : data.current_track) == null ? void 0 : _d.title) || ""}`;
+            var _a, _b, _c, _d, _e, _f;
+            const prevSig = `${Boolean(prev == null ? void 0 : prev.is_djing)}|${(prev == null ? void 0 : prev.source) || ""}|${((_a = prev == null ? void 0 : prev.current_track) == null ? void 0 : _a.path) || ""}|${((_b = prev == null ? void 0 : prev.current_track) == null ? void 0 : _b.title) || ""}|${((_c = prev == null ? void 0 : prev.current_track) == null ? void 0 : _c.deck_num) || ""}`;
+            const nextSig = `${Boolean(data == null ? void 0 : data.is_djing)}|${(data == null ? void 0 : data.source) || ""}|${((_d = data == null ? void 0 : data.current_track) == null ? void 0 : _d.path) || ""}|${((_e = data == null ? void 0 : data.current_track) == null ? void 0 : _e.title) || ""}|${((_f = data == null ? void 0 : data.current_track) == null ? void 0 : _f.deck_num) || ""}`;
             return prevSig === nextSig ? prev : data;
           });
         } catch (_) {
         }
       };
       pollLiveRecommender();
-      const timer = setInterval(pollLiveRecommender, 3e3);
+      const intervalMs = recommenderMode !== "closed" ? 1800 : 3e3;
+      const timer = setInterval(pollLiveRecommender, intervalMs);
       return () => {
         active = false;
         clearInterval(timer);
       };
-    }, []);
+    }, [recommenderMode]);
     const [customLibraries, setCustomLibraries] = useState34(() => {
       try {
         const saved = localStorage.getItem("bw_user_custom_libraries");
@@ -35283,15 +35493,8 @@ ${res.path}`);
           };
         }
       }
-      if ((copilotLiveState == null ? void 0 : copilotLiveState.is_djing) && (copilotLiveState == null ? void 0 : copilotLiveState.current_track)) {
-        return {
-          elapsedSec: Number(copilotLiveState.current_track.elapsed_sec || 0),
-          durationSec: Number(copilotLiveState.current_track.duration_sec || 0),
-          remainingSec: Number(copilotLiveState.current_track.remaining_sec || 0)
-        };
-      }
       return null;
-    }, [autoDjLiveState, isPlaying, nowPlayingTrack, copilotLiveState]);
+    }, [autoDjLiveState, isPlaying, nowPlayingTrack]);
     const recommenderCandidates = useMemo18(() => {
       const out = [];
       const seen = /* @__PURE__ */ new Set();
