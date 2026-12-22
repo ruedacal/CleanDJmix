@@ -295,89 +295,214 @@ class ExportService:
         except Exception as e:
             return {"status": "error", "msg": f"Error al generar rekordbox.xml: {e}"}
 
+    @staticmethod
+    def _bad_quality_reason(t: Dict[str, Any]) -> str:
+        """Devuelve el motivo técnico de alerta si la pista presenta baja calidad, transcode o corrupción."""
+        if not isinstance(t, dict):
+            return ""
+        fmt = str(t.get("format") or "").upper().strip()
+        cal = str(t.get("calidad") or "").lower()
+        status_low = str(t.get("status") or "").lower()
+        perdida_str = str(t.get("perdida") or "")
+        reasons = []
+        if status_low.find("corrupt") >= 0 or cal.find("corrupt") >= 0:
+            reasons.append(f"Corrupto/Truncado ({perdida_str or t.get('status') or 'error de lectura'})")
+        if Boolean := bool(t.get("es_fake")):
+            reasons.append(f"Fake/Transcode ({t.get('status') or t.get('perdida') or 'marcado'})")
+        elif "fake" in status_low or "transcode" in cal or "origen mp3" in cal or "baja" in cal:
+            reasons.append(f"Calidad/Estado: {t.get('calidad') or t.get('status')}")
+        try:
+            cutoff = float(t.get("cutoff_khz") or 0.0)
+        except (TypeError, ValueError):
+            cutoff = 0.0
+        min_cutoff = 20.0 if fmt in ("FLAC", "WAV", "AIFF", "AIF", "ALAC") else 18.0
+        if cutoff > 0 and cutoff < min_cutoff:
+            reasons.append(f"Corte FFT {cutoff:.1f} kHz (< {min_cutoff:.1f} kHz)")
+        try:
+            bitrate = float(t.get("bitrate_kbps") or 0.0)
+        except (TypeError, ValueError):
+            bitrate = 0.0
+        if fmt == "MP3" and 0 < bitrate < 310:
+            reasons.append(f"Bitrate lossy bajo ({int(bitrate)} kbps)")
+        try:
+            perdida_pct = float(t.get("perdida_pct") or 0.0)
+        except (TypeError, ValueError):
+            perdida_pct = 0.0
+        min_loss = 15.0 if fmt == "FLAC" else 20.0
+        if perdida_pct >= min_loss:
+            reasons.append(f"Pérdida espectral {perdida_pct:.1f}%")
+        return " | ".join(reasons)
+
+    @staticmethod
+    def _cell_safe(val: Any) -> Any:
+        if val is None or isinstance(val, (str, int, float, bool)):
+            return val
+        if isinstance(val, (list, tuple)):
+            return ", ".join(str(x) for x in val[:12])
+        if isinstance(val, dict):
+            import json
+            return json.dumps(val, ensure_ascii=False)[:500]
+        return str(val)
+
+    @classmethod
+    def _append_styled_sheet(cls, wb, sheet_name: str, headers: List[str], rows: List[List[Any]], header_hex: str = "0F172A"):
+        from openpyxl.styles import Font, PatternFill, Alignment
+
+        ws = wb.create_sheet(title=sheet_name[:31])
+        ws.freeze_panes = "A2"
+        ws.append(headers)
+        fill = PatternFill(start_color=header_hex, end_color=header_hex, fill_type="solid")
+        font = Font(bold=True, color="E2E8F0", size=10)
+        align = Alignment(vertical="center", horizontal="left")
+        for cell in ws[1]:
+            cell.fill = fill
+            cell.font = font
+            cell.alignment = align
+
+        widths = [len(str(h)) for h in headers]
+        for row in rows:
+            safe_row = [cls._cell_safe(v) for v in row]
+            ws.append(safe_row)
+            for idx, v in enumerate(safe_row):
+                s_len = len(str(v)) if v is not None else 0
+                if idx < len(widths) and s_len > widths[idx]:
+                    widths[idx] = s_len
+
+        from openpyxl.utils import get_column_letter
+        for idx, w in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(idx)].width = min(56, max(10, w + 3))
+        return ws
+
+    def _build_audit_workbook(self, tracks: List[Dict[str, Any]]):
+        import openpyxl
+
+        wb = openpyxl.Workbook()
+        # Eliminar hoja por defecto tras crear las reales
+        default_ws = wb.active
+
+        flagged_rows = []
+        master_rows = []
+        serato_rows = []
+        rekord_rows = []
+        traktor_rows = []
+        vdj_rows = []
+
+        for i, t in enumerate(tracks, 1):
+            if not isinstance(t, dict):
+                continue
+            fname = t.get("f") or t.get("filename") or os.path.basename(str(t.get("path") or ""))
+            title = t.get("t") or t.get("title") or fname
+            artist = t.get("a") or t.get("artist") or ""
+            bpm = t.get("b") or t.get("bpm") or ""
+            key = t.get("k") or t.get("key") or ""
+            energy = t.get("e") if t.get("e") is not None else t.get("energy", "")
+            dance = t.get("dance") if t.get("dance") is not None else t.get("danceability", "")
+            fmt = t.get("format", "")
+            sr = t.get("sample_rate_khz", "")
+            kbps = t.get("bitrate_kbps", "")
+            cal = t.get("calidad", "")
+            status = t.get("status", "")
+            perdida = t.get("perdida", "")
+            perdida_pct = t.get("perdida_pct", 0.0)
+            comp = t.get("compresion", "")
+            cutoff = t.get("cutoff_khz", "")
+            lufs = t.get("lufs", "")
+            tp = t.get("true_peak", "")
+            clip = "SÍ" if t.get("clipping") else "No"
+            high_r = t.get("high_ratio", "")
+            grid_st = t.get("grid_status", "")
+            dur = t.get("duration") or t.get("d") or ""
+            gen_txt = self._genero_export(t)
+            subg = t.get("subgenre", "")
+            fase = t.get("fase_dj") or t.get("fase_badge") or ""
+            comm = t.get("comment", "")
+            fpath = t.get("path") or t.get("filepath") or fname
+
+            reason = self._bad_quality_reason(t)
+            if reason:
+                flagged_rows.append([
+                    i, reason, fname, title, artist, fmt, sr, kbps, cal, status,
+                    perdida, cutoff, perdida_pct, comp, lufs, tp, high_r, grid_st, fpath
+                ])
+
+            master_rows.append([
+                t.get("id", i), fname, title, artist, fmt, sr, kbps, cal, status,
+                perdida, cutoff, perdida_pct, comp, lufs, tp, clip, dur,
+                bpm, key, energy, dance, gen_txt, subg, fase, grid_st, comm, reason, fpath
+            ])
+            serato_rows.append([title, artist, bpm, key, energy, gen_txt, fmt, fpath])
+            rekord_rows.append([t.get("id", i), title, artist, gen_txt, bpm, key, dur, kbps, sr, fpath])
+            traktor_rows.append([title, artist, bpm, key, kbps, dur, fpath])
+            vdj_rows.append([fpath, title, artist, bpm, key, gen_txt, cal])
+
+        self._append_styled_sheet(
+            wb,
+            "Mala Calidad (Alertas)",
+            [
+                "#", "Motivo Alerta", "Archivo", "Título", "Artista", "Formato",
+                "kHz", "kbps", "Calidad", "Estado", "Pérdida / Compresión",
+                "Corte FFT (kHz)", "Pérdida (%)", "Compresión", "LUFS",
+                "True Peak", "High Ratio (%)", "Grid Status", "Ruta"
+            ],
+            flagged_rows,
+            header_hex="7F1D1D",
+        )
+        self._append_styled_sheet(
+            wb,
+            "Audit Master",
+            [
+                "ID", "Archivo", "Título", "Artista", "Formato", "kHz", "kbps",
+                "Calidad", "Estado", "Pérdida / Compresión", "Corte FFT (kHz)",
+                "Pérdida (%)", "Compresión", "LUFS", "True Peak", "Clipping",
+                "Duración", "BPM", "Key", "Energía", "Dance", "Género",
+                "Subgénero", "Fase DJ", "Grid Status", "Comentario DJ",
+                "Alerta Calidad", "Ruta"
+            ],
+            master_rows,
+            header_hex="0F172A",
+        )
+        self._append_styled_sheet(wb, "Serato DJ", ["Song", "Artist", "BPM", "Key", "Energy", "Genre", "Format", "Path"], serato_rows, header_hex="1E293B")
+        self._append_styled_sheet(wb, "Rekordbox", ["TrackID", "Name", "Artist", "Genre", "BPM", "Tonality", "Time", "BitRate", "SampleRate", "Location"], rekord_rows, header_hex="1E293B")
+        self._append_styled_sheet(wb, "Traktor Pro", ["Title", "Artist", "Tempo", "MusicalKey", "Bitrate", "Playtime", "FilePath"], traktor_rows, header_hex="1E293B")
+        self._append_styled_sheet(wb, "VirtualDJ", ["FilePath", "Title", "Artist", "BPM", "Key", "Genre", "Quality"], vdj_rows, header_hex="1E293B")
+
+        wb.remove(default_ws)
+        return wb, len(flagged_rows)
+
+    def generar_audit_excel_bytes(self, tracks: List[Dict[str, Any]]) -> bytes:
+        import io
+        wb, _ = self._build_audit_workbook(tracks)
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return buf.getvalue()
+
     def exportar_tracks_xls(self, tracks, destino_dir="/Users/admin/Music/mi musica"):
         try:
             if not tracks or not isinstance(tracks, list):
                 return {"status": "error", "msg": "No hay pistas cargadas para exportar."}
             os.makedirs(destino_dir, exist_ok=True)
-            
+            xlsx_path = os.path.join(destino_dir, "BeatWave_Audit_Coleccion_Multidestino.xlsx")
             try:
-                import pandas as pd
-                xlsx_path = os.path.join(destino_dir, "BeatWave_Audit_Coleccion_Multidestino.xlsx")
-                try:
-                    with pd.ExcelWriter(xlsx_path, engine="openpyxl") as writer:
-                        # 1. Master Audit
-                        df_master = pd.DataFrame(tracks)
-                        df_master.to_excel(writer, index=False, sheet_name="Audit Master")
-
-                        # 2. Hoja Serato DJ
-                        serato_rows = [{
-                            "Song": t.get("t") or t.get("title") or t.get("f", ""),
-                            "Artist": t.get("a") or t.get("artist", ""),
-                            "BPM": t.get("b") or t.get("bpm", ""),
-                            "Key": t.get("k") or t.get("key", ""),
-                            "Energy": t.get("e") or t.get("energy", ""),
-                            "Genre": self._genero_export(t),
-                            "Format": t.get("format", ""),
-                            "Path": t.get("path") or t.get("f", "")
-                        } for t in tracks]
-                        pd.DataFrame(serato_rows).to_excel(writer, index=False, sheet_name="Serato DJ")
-
-                        # 3. Hoja Rekordbox
-                        rekord_rows = [{
-                            "TrackID": t.get("id", i + 1),
-                            "Name": t.get("t") or t.get("title") or t.get("f", ""),
-                            "Artist": t.get("a") or t.get("artist", ""),
-                            "Genre": self._genero_export(t),
-                            "BPM": t.get("b") or t.get("bpm", ""),
-                            "Tonality": t.get("k") or t.get("key", ""),
-                            "Time": t.get("duration") or t.get("d", ""),
-                            "BitRate": t.get("bitrate_kbps", ""),
-                            "SampleRate": t.get("sample_rate_khz", ""),
-                            "Location": t.get("path") or t.get("f", "")
-                        } for i, t in enumerate(tracks)]
-                        pd.DataFrame(rekord_rows).to_excel(writer, index=False, sheet_name="Rekordbox")
-
-                        # 4. Hoja Traktor Pro
-                        traktor_rows = [{
-                            "Title": t.get("t") or t.get("title") or t.get("f", ""),
-                            "Artist": t.get("a") or t.get("artist", ""),
-                            "Tempo": t.get("b") or t.get("bpm", ""),
-                            "MusicalKey": t.get("k") or t.get("key", ""),
-                            "Bitrate": t.get("bitrate_kbps", ""),
-                            "Playtime": t.get("duration") or t.get("d", ""),
-                            "FilePath": t.get("path") or t.get("f", "")
-                        } for t in tracks]
-                        pd.DataFrame(traktor_rows).to_excel(writer, index=False, sheet_name="Traktor Pro")
-
-                        # 5. Hoja VirtualDJ
-                        vdj_rows = [{
-                            "FilePath": t.get("path") or t.get("f", ""),
-                            "Title": t.get("t") or t.get("title") or t.get("f", ""),
-                            "Artist": t.get("a") or t.get("artist", ""),
-                            "BPM": t.get("b") or t.get("bpm", ""),
-                            "Key": t.get("k") or t.get("key", ""),
-                            "Genre": self._genero_export(t),
-                            "Quality": t.get("calidad", "")
-                        } for t in tracks]
-                        pd.DataFrame(vdj_rows).to_excel(writer, index=False, sheet_name="VirtualDJ")
-
-                    return {"status": "ok", "path": xlsx_path}
-                except Exception as ex_excel:
-                    # Fallback single sheet o CSV
-                    csv_path = os.path.join(destino_dir, "BeatWave_Audit_Coleccion.csv")
-                    df = pd.DataFrame(tracks)
-                    df.to_csv(csv_path, index=False)
-                    return {"status": "ok", "path": csv_path}
+                wb, flagged_count = self._build_audit_workbook(tracks)
+                wb.save(xlsx_path)
+                return {
+                    "status": "ok",
+                    "path": xlsx_path,
+                    "filename": os.path.basename(xlsx_path),
+                    "total": len(tracks),
+                    "flagged": flagged_count,
+                }
             except ImportError:
                 csv_path = os.path.join(destino_dir, "BeatWave_Audit_Coleccion.csv")
-                campos = list(tracks[0].keys()) if tracks else []
-                with open(csv_path, "w", newline="", encoding="utf-8") as f:
+                campos = [k for k in (tracks[0].keys() if tracks and isinstance(tracks[0], dict) else []) if k not in ("spectrum", "acoustic_fp", "waveform")]
+                with open(csv_path, "w", newline="", encoding="utf-8-sig") as f:
                     writer = csv.DictWriter(f, fieldnames=campos)
                     writer.writeheader()
                     for t in tracks:
-                        writer.writerow({k: t.get(k, "") for k in campos})
-                return {"status": "ok", "path": csv_path}
+                        if isinstance(t, dict):
+                            writer.writerow({k: t.get(k, "") for k in campos})
+                return {"status": "ok", "path": csv_path, "filename": os.path.basename(csv_path)}
         except Exception as e:
             return {"status": "error", "msg": str(e)}
 

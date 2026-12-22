@@ -13094,6 +13094,18 @@ img,svg{display:block;max-width:100%}
     const [selectedAuditIds, setSelectedAuditIds] = useState20(/* @__PURE__ */ new Set());
     const [isSearchingSpotifyHD, setIsSearchingSpotifyHD] = useState20(false);
     const [deleteModalState, setDeleteModalState] = useState20({ open: false, tracks: [], mode: "trash" });
+    const [destPickerState, setDestPickerState] = useState20({
+      open: false,
+      title: "Selecciona una carpeta de destino:",
+      currentPath: "",
+      parentPath: "",
+      shortcuts: [],
+      folders: [],
+      manualPath: "",
+      loading: false,
+      allowDirectDownload: false
+    });
+    const destPickerResolveRef = useRef18(null);
     const [saveModalState, setSaveModalState] = useState20({
       open: false,
       tracks: [],
@@ -14613,40 +14625,139 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         });
       }
     };
+    const loadDestPickerDir = async (targetPath = "") => {
+      var _a2;
+      setDestPickerState((prev) => ({ ...prev, loading: true }));
+      let res = await fetchDirectoryListing(targetPath || "");
+      if (!res || !res.current && !((_a2 = res.folders) == null ? void 0 : _a2.length)) {
+        res = await fetchDirectoryListing("");
+      }
+      const resolved = (res == null ? void 0 : res.current) || targetPath || "";
+      setDestPickerState((prev) => ({
+        ...prev,
+        loading: false,
+        currentPath: resolved,
+        parentPath: (res == null ? void 0 : res.parent) || "",
+        shortcuts: Array.isArray(res == null ? void 0 : res.shortcuts) ? res.shortcuts : prev.shortcuts,
+        folders: Array.isArray(res == null ? void 0 : res.folders) ? res.folders : [],
+        manualPath: resolved
+      }));
+    };
+    const closeDestPickerModal = (result = null) => {
+      const resolver = destPickerResolveRef.current;
+      destPickerResolveRef.current = null;
+      setDestPickerState((prev) => ({ ...prev, open: false, loading: false }));
+      if (typeof resolver === "function") resolver(result);
+    };
+    const solicitarCarpetaDestino = (promptTitle = "Selecciona la carpeta de destino:", options = {}) => {
+      if (typeof destPickerResolveRef.current === "function") {
+        try {
+          destPickerResolveRef.current(null);
+        } catch (_) {
+        }
+      }
+      const allowDirectDownload = Boolean(options == null ? void 0 : options.allowDirectDownload);
+      const startPath = isRealFilesystemPath(rutaOrigen) ? rutaOrigen : "";
+      return new Promise((resolve) => {
+        destPickerResolveRef.current = resolve;
+        setDestPickerState({
+          open: true,
+          title: promptTitle,
+          currentPath: startPath,
+          parentPath: "",
+          shortcuts: [],
+          folders: [],
+          manualPath: startPath,
+          loading: true,
+          allowDirectDownload
+        });
+        loadDestPickerDir(startPath);
+      });
+    };
+    const handleDestPickerSystemDialog = async () => {
+      try {
+        let chosen = null;
+        try {
+          chosen = await apiClient.rpc("seleccionar_directorio", destPickerState.title || "Selecciona carpeta de destino");
+        } catch (_) {
+        }
+        if (!chosen || chosen === "cancelado") {
+          try {
+            const r = await fetch(`/api/seleccionar_directorio?prompt=${encodeURIComponent(destPickerState.title || "Selecciona carpeta de destino")}`);
+            if (r.ok) {
+              const d = await r.json();
+              if (d && d.path) chosen = d.path;
+            }
+          } catch (_) {
+          }
+        }
+        if (chosen && chosen !== "cancelado" && typeof chosen === "string") {
+          await loadDestPickerDir(chosen.trim());
+        }
+      } catch (err) {
+        console.warn("Di\xE1logo de sistema no disponible en este entorno:", err);
+      }
+    };
     const handleExportarXLS = async () => {
       if (!tracks || tracks.length === 0) {
         alert("No hay pistas auditadas para exportar.");
         return;
       }
-      const destino = await solicitarCarpetaDestino("Selecciona la carpeta donde guardar el Informe Excel (.xlsx):");
-      if (!destino) return;
-      if (true) {
-        setIsExporting(true);
-        setBatchProgress(25);
-        setBatchStatusMsg("Generando reporte de auditor\xEDa en formato Excel (XLSX)...");
-        try {
-          const res = await apiClient.rpc("exportar_auditoria_xls", tracks, destino);
-          setBatchProgress(100);
-          if (res && res.status === "ok") {
-            const nombreArchivo = res.path ? res.path.split("/").pop() : "CleanDJmix_Audit_Respaldo.xlsx";
-            setBatchStatusMsg(`\u2713 Exportado con \xE9xito: ${nombreArchivo}`);
-            setSaveFeedback(`\u2713 Informe guardado en: ${destino}`);
-            setTimeout(() => setSaveFeedback(""), 4e3);
-          } else {
-            setBatchStatusMsg("Error al exportar a Excel.");
-            alert((res == null ? void 0 : res.msg) || "Error al exportar a Excel.");
+      const choice = await solicitarCarpetaDestino("Selecciona d\xF3nde guardar el Informe Excel (.xlsx):", { allowDirectDownload: true });
+      if (!choice) return;
+      const compactTracks = tracks.map(({ spectrum, acoustic_fp, waveform, ...rest }) => rest);
+      setIsExporting(true);
+      setBatchProgress(25);
+      setBatchStatusMsg("Generando reporte de auditor\xEDa en formato Excel (.XLSX)...");
+      try {
+        if (typeof choice === "object" && choice.mode === "download") {
+          const resp = await fetch("/api/export/excel", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ tracks: compactTracks })
+          });
+          if (!resp.ok) {
+            const errJson = await resp.json().catch(() => ({}));
+            throw new Error((errJson == null ? void 0 : errJson.msg) || `HTTP ${resp.status}`);
           }
-        } catch (e) {
-          console.error("Error al exportar XLS:", e);
-          setBatchStatusMsg("Error durante la exportaci\xF3n.");
-          alert("Error al exportar reporte XLS.");
-        } finally {
-          setTimeout(() => {
-            setIsExporting(false);
-            setBatchProgress(0);
-            setBatchStatusMsg("");
-          }, 800);
+          const blob = await resp.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "BeatWave_Audit_Reporte.xlsx";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+          setBatchProgress(100);
+          setBatchStatusMsg("\u2713 Descarga completada: BeatWave_Audit_Reporte.xlsx");
+          setSaveFeedback("\u2713 Informe Excel descargado: BeatWave_Audit_Reporte.xlsx");
+          setTimeout(() => setSaveFeedback(""), 4e3);
+          return;
         }
+        const destino = typeof choice === "object" ? choice.path : choice;
+        if (!destino) return;
+        const res = await apiClient.rpc("exportar_auditoria_xls", compactTracks, destino);
+        setBatchProgress(100);
+        if (res && res.status === "ok") {
+          const nombreArchivo = res.filename || (res.path ? res.path.split(/[\\/]/).pop() : "BeatWave_Audit_Coleccion_Multidestino.xlsx");
+          setBatchStatusMsg(`\u2713 Exportado con \xE9xito: ${nombreArchivo}`);
+          setSaveFeedback(`\u2713 Informe Excel guardado en: ${destino}/${nombreArchivo}`);
+          setTimeout(() => setSaveFeedback(""), 5e3);
+        } else {
+          setBatchStatusMsg("Error al exportar a Excel.");
+          alert((res == null ? void 0 : res.msg) || "Error al exportar a Excel.");
+        }
+      } catch (e) {
+        console.error("Error al exportar XLS:", e);
+        setBatchStatusMsg("Error durante la exportaci\xF3n.");
+        alert((e == null ? void 0 : e.message) || "Error al exportar reporte Excel (.xlsx).");
+      } finally {
+        setTimeout(() => {
+          setIsExporting(false);
+          setBatchProgress(0);
+          setBatchStatusMsg("");
+        }, 800);
       }
     };
     const handleExportarSerato = async () => {
@@ -17573,7 +17684,125 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         className: "px-4 py-1.5 bg-djcyan-600 hover:bg-djcyan-500 text-black rounded font-mono font-bold text-xs cursor-pointer transition-colors shadow"
       },
       "Cerrar"
-    )))), /* @__PURE__ */ React.createElement(
+    )))), destPickerState.open && ReactDOM.createPortal(
+      /* @__PURE__ */ React.createElement(
+        "div",
+        {
+          style: { zIndex: 9999 },
+          className: "fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4",
+          onClick: () => closeDestPickerModal(null)
+        },
+        /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            className: "w-full max-w-xl rounded-2xl bg-[#0b0d17] border border-cyan-500/40 shadow-2xl shadow-cyan-950/50 overflow-hidden flex flex-col max-h-[85vh]",
+            onClick: (e) => e.stopPropagation()
+          },
+          /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2 bg-[#0f1322]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0" }, /* @__PURE__ */ React.createElement(Icons.Folder, { size: 16, className: "text-cyan-400 shrink-0" }), /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-syne font-bold text-white truncate" }, destPickerState.title)), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => closeDestPickerModal(null),
+              className: "p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-zinc-800 cursor-pointer",
+              "aria-label": "Cerrar selector de destino"
+            },
+            /* @__PURE__ */ React.createElement(Icons.Close, { size: 15 })
+          )),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 flex flex-col gap-3 overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5" }, (destPickerState.shortcuts || []).map((sc) => /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              key: sc.path,
+              type: "button",
+              onClick: () => loadDestPickerDir(sc.path),
+              className: "px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-gray-200 cursor-pointer"
+            },
+            sc.label
+          )), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: handleDestPickerSystemDialog,
+              className: "ml-auto px-2.5 py-1 rounded-lg bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-600/60 text-[11px] font-mono font-bold text-cyan-300 cursor-pointer",
+              title: "Abrir explorador nativo del sistema operativo si est\xE1 disponible"
+            },
+            "Di\xE1logo del sistema"
+          )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, destPickerState.parentPath && destPickerState.parentPath !== destPickerState.currentPath && /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => loadDestPickerDir(destPickerState.parentPath),
+              className: "px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-gray-200 cursor-pointer shrink-0",
+              title: "Subir un nivel"
+            },
+            "\u2191 Subir"
+          ), /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "text",
+              value: destPickerState.manualPath,
+              onChange: (e) => setDestPickerState((prev) => ({ ...prev, manualPath: e.target.value })),
+              onKeyDown: (e) => {
+                if (e.key === "Enter" && destPickerState.manualPath.trim()) {
+                  loadDestPickerDir(destPickerState.manualPath.trim());
+                }
+              },
+              placeholder: "/ruta/de/destino",
+              "aria-label": "Ruta de carpeta destino",
+              className: "flex-1 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs font-mono text-white outline-none focus:border-cyan-400"
+            }
+          ), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => loadDestPickerDir(destPickerState.manualPath.trim()),
+              className: "px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-gray-200 cursor-pointer"
+            },
+            "Ir"
+          )), /* @__PURE__ */ React.createElement("div", { className: "h-56 overflow-y-auto custom-scrollbar rounded-xl border border-zinc-800 bg-[#080a12] p-1.5 space-y-1" }, destPickerState.loading ? /* @__PURE__ */ React.createElement("div", { className: "h-full flex items-center justify-center text-xs font-mono text-gray-400" }, "Cargando carpetas...") : destPickerState.folders.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "h-full flex items-center justify-center text-xs font-mono text-gray-500" }, "No hay subcarpetas aqu\xED. Puedes guardar directamente en esta carpeta.") : destPickerState.folders.map((fld) => /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              key: fld.path,
+              type: "button",
+              onClick: () => loadDestPickerDir(fld.path),
+              className: "w-full px-3 py-1.5 rounded-lg hover:bg-zinc-800/80 text-left flex items-center gap-2 text-xs font-mono text-gray-200 cursor-pointer transition-colors"
+            },
+            /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "text-cyan-400 shrink-0" }),
+            /* @__PURE__ */ React.createElement("span", { className: "truncate" }, fld.name)
+          )))),
+          /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 border-t border-zinc-800 bg-[#0f1322] flex flex-wrap items-center justify-between gap-2" }, destPickerState.allowDirectDownload ? /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => closeDestPickerModal({ mode: "download" }),
+              className: "px-3 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-300 text-xs font-mono font-bold cursor-pointer flex items-center gap-1.5"
+            },
+            /* @__PURE__ */ React.createElement(Icons.Download, { size: 14 }),
+            /* @__PURE__ */ React.createElement("span", null, "Descargar .XLSX aqu\xED")
+          ) : /* @__PURE__ */ React.createElement("span", null), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 ml-auto" }, /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => closeDestPickerModal(null),
+              className: "px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-gray-200 text-xs font-mono font-bold cursor-pointer"
+            },
+            "Cancelar"
+          ), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                const chosen = (destPickerState.manualPath || destPickerState.currentPath || "").trim();
+                if (!chosen) return;
+                closeDestPickerModal(destPickerState.allowDirectDownload ? { mode: "folder", path: chosen } : chosen);
+              },
+              className: "px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-cyan-500 hover:from-cyan-300 hover:to-cyan-400 text-black text-xs font-mono font-black cursor-pointer shadow"
+            },
+            "Guardar en esta carpeta"
+          )))
+        )
+      ),
+      document.body
+    ), /* @__PURE__ */ React.createElement(
       UnifiedLibraryBrowserModal,
       {
         isOpen: fsBrowserOpen,

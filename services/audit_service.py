@@ -1618,9 +1618,16 @@ class AuditService:
             print(f"[EXPLORADOR FS] Error leyendo {target}: {e}")
 
         parent = os.path.dirname(os.path.abspath(target)) if target != "/" else "/"
+        shortcuts = []
+        for label, rel in (("Música", "Music"), ("Escritorio", "Desktop"), ("Descargas", "Downloads"), ("Inicio", "")):
+            cand = os.path.join(base, rel) if rel else base
+            if os.path.isdir(cand):
+                shortcuts.append({"label": label, "path": cand})
         return {
             "current": target,
             "parent": parent,
+            "home": base,
+            "shortcuts": shortcuts,
             "folders": carpetas,
             "files": ficheros
         }
@@ -1628,20 +1635,46 @@ class AuditService:
     def seleccionar_directorio(self, prompt="Selecciona tu carpeta de música DJ (FLAC, MP3, WAV):"):
         if not self._lock.acquire(blocking=False):
             return ""
+        import sys
         try:
-            # Script con activación de System Events para ventana en primer plano sin lag
-            safe_prompt = prompt.replace('"', '\\"')
-            script = f'''tell application "System Events"
+            ruta = ""
+            if sys.platform == "darwin":
+                safe_prompt = str(prompt).replace("\\", "\\\\").replace('"', '\\"')
+                script = f'''tell application "System Events"
     activate
     set folderPath to POSIX path of (choose folder with prompt "{safe_prompt}")
 end tell
 return folderPath'''
-            proc = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=30)
-            if proc.returncode == 0 and proc.stdout.strip():
-                ruta = proc.stdout.strip()
-                if os.path.isdir(ruta):
-                    self.directorio_actual = ruta
-                    return ruta
+                proc = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=60)
+                if proc.returncode == 0 and proc.stdout.strip():
+                    ruta = proc.stdout.strip()
+            elif sys.platform.startswith("win"):
+                safe_prompt = str(prompt).replace("'", "''")
+                ps_script = (
+                    "Add-Type -AssemblyName System.Windows.Forms; "
+                    "$f = New-Object System.Windows.Forms.FolderBrowserDialog; "
+                    f"$f.Description = '{safe_prompt}'; "
+                    "if ($f.ShowDialog() -eq 'OK') { $f.SelectedPath }"
+                )
+                proc = subprocess.run(["powershell", "-NoProfile", "-Command", ps_script], capture_output=True, text=True, timeout=60)
+                if proc.returncode == 0 and proc.stdout.strip():
+                    ruta = proc.stdout.strip()
+            else:
+                for cmd in (
+                    ["zenity", "--file-selection", "--directory", f"--title={prompt}"],
+                    ["kdialog", "--getexistingdirectory", os.path.expanduser("~"), prompt],
+                ):
+                    try:
+                        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                        if proc.returncode == 0 and proc.stdout.strip():
+                            ruta = proc.stdout.strip()
+                            break
+                    except FileNotFoundError:
+                        continue
+
+            if ruta and os.path.isdir(ruta):
+                self.directorio_actual = ruta
+                return ruta
         except Exception as e:
             print(f"[EXPLORADOR ERROR] {e}")
         finally:

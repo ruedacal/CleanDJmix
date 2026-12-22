@@ -155,10 +155,86 @@ def test_exportar_rekordbox_xml_vacio():
     assert res["status"] == "error"
 
 def test_exportar_tracks_xls(tmp_path):
+    import openpyxl
+
     svc = ExportService()
-    res = svc.exportar_tracks_xls([{"title": "Test Track", "bpm": 128}], destino_dir=str(tmp_path))
+    tracks = [
+        {
+            "id": 1,
+            "title": "Good Master",
+            "artist": "DJ A",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 980,
+            "calidad": "Alta",
+            "status": "FLAC VERDADERO",
+            "perdida": "Sin Pérdida (Lossless)",
+            "cutoff_khz": 21.8,
+            "es_fake": False,
+            "bpm": "132.00",
+            "key": "8A",
+            "cues": [{"name": "Intro"}],
+            "path": "/Music/good.flac",
+        },
+        {
+            "id": 2,
+            "title": "Flagged Cutoff",
+            "artist": "DJ B",
+            "format": "FLAC",
+            "sample_rate_khz": 44.1,
+            "bitrate_kbps": 890,
+            "calidad": "Baja",
+            "status": "FLAC FAKE",
+            "perdida": "Pérdida por Transcode Falso",
+            "cutoff_khz": 19.7,
+            "es_fake": True,
+            "bpm": "135.00",
+            "key": "4A",
+            "path": "/Music/flagged.flac",
+        },
+    ]
+    res = svc.exportar_tracks_xls(tracks, destino_dir=str(tmp_path))
     assert res["status"] == "ok"
+    assert res["path"].endswith(".xlsx")
     assert os.path.exists(res["path"])
+    assert res["flagged"] == 1
+
+    wb = openpyxl.load_workbook(res["path"])
+    assert "Mala Calidad (Alertas)" in wb.sheetnames
+    assert "Audit Master" in wb.sheetnames
+    assert "Serato DJ" in wb.sheetnames
+    ws_alerts = wb["Mala Calidad (Alertas)"]
+    assert ws_alerts.max_row == 2
+    assert "Fake/Transcode" in str(ws_alerts.cell(2, 2).value)
+
+
+def test_api_export_excel_and_directory_endpoints(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import server_api
+
+    class _StubAudit:
+        def listar_subcarpetas_sistema(self, ruta=""):
+            return {"current": str(tmp_path), "parent": str(tmp_path.parent), "shortcuts": [], "folders": [], "files": []}
+
+        def seleccionar_directorio(self, prompt=""):
+            return str(tmp_path)
+
+    monkeypatch.setattr(server_api, "get_main_web", lambda: type("MW", (), {"audit_svc": _StubAudit(), "export_svc": ExportService()})())
+    client = TestClient(server_api.app)
+
+    r_list = client.get("/api/listar_subcarpetas")
+    assert r_list.status_code == 200 and r_list.json()["current"] == str(tmp_path)
+
+    r_pick = client.get("/api/seleccionar_directorio?prompt=Destino")
+    assert r_pick.status_code == 200 and r_pick.json()["path"] == str(tmp_path)
+
+    r_empty = client.post("/api/export/excel", json={"tracks": []})
+    assert r_empty.status_code == 400
+
+    r_xlsx = client.post("/api/export/excel", json={"tracks": [{"title": "Track X", "format": "FLAC", "cutoff_khz": 16.0, "es_fake": True}]})
+    assert r_xlsx.status_code == 200
+    assert "spreadsheetml.sheet" in r_xlsx.headers.get("content-type", "")
+    assert r_xlsx.content[:2] == b"PK"
 
 def test_exportar_reporte_descargas_xls(tmp_path):
     svc = ExportService()

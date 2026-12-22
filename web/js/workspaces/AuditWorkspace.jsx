@@ -657,6 +657,18 @@ export const AuditWorkspace = ({
     const [isSearchingSpotifyHD, setIsSearchingSpotifyHD] = useState(false);
     // Modal de confirmación de eliminación segura de pistas (lista y disco físico)
     const [deleteModalState, setDeleteModalState] = useState({ open: false, tracks: [], mode: 'trash' });
+    const [destPickerState, setDestPickerState] = useState({
+        open: false,
+        title: 'Selecciona una carpeta de destino:',
+        currentPath: '',
+        parentPath: '',
+        shortcuts: [],
+        folders: [],
+        manualPath: '',
+        loading: false,
+        allowDirectDownload: false,
+    });
+    const destPickerResolveRef = useRef(null);
     // Modal de confirmación previa para guardar metadatos en disco
     const [saveModalState, setSaveModalState] = useState({
         open: false,
@@ -2349,40 +2361,138 @@ export const AuditWorkspace = ({
         }
     };
 
+    const loadDestPickerDir = async (targetPath = '') => {
+        setDestPickerState(prev => ({ ...prev, loading: true }));
+        let res = await fetchDirectoryListing(targetPath || '');
+        if (!res || (!res.current && !res.folders?.length)) {
+            res = await fetchDirectoryListing('');
+        }
+        const resolved = res?.current || targetPath || '';
+        setDestPickerState(prev => ({
+            ...prev,
+            loading: false,
+            currentPath: resolved,
+            parentPath: res?.parent || '',
+            shortcuts: Array.isArray(res?.shortcuts) ? res.shortcuts : prev.shortcuts,
+            folders: Array.isArray(res?.folders) ? res.folders : [],
+            manualPath: resolved,
+        }));
+    };
+
+    const closeDestPickerModal = (result = null) => {
+        const resolver = destPickerResolveRef.current;
+        destPickerResolveRef.current = null;
+        setDestPickerState(prev => ({ ...prev, open: false, loading: false }));
+        if (typeof resolver === 'function') resolver(result);
+    };
+
+    const solicitarCarpetaDestino = (promptTitle = "Selecciona la carpeta de destino:", options = {}) => {
+        if (typeof destPickerResolveRef.current === 'function') {
+            try { destPickerResolveRef.current(null); } catch (_) {}
+        }
+        const allowDirectDownload = Boolean(options?.allowDirectDownload);
+        const startPath = isRealFilesystemPath(rutaOrigen) ? rutaOrigen : '';
+        return new Promise((resolve) => {
+            destPickerResolveRef.current = resolve;
+            setDestPickerState({
+                open: true,
+                title: promptTitle,
+                currentPath: startPath,
+                parentPath: '',
+                shortcuts: [],
+                folders: [],
+                manualPath: startPath,
+                loading: true,
+                allowDirectDownload,
+            });
+            loadDestPickerDir(startPath);
+        });
+    };
+
+    const handleDestPickerSystemDialog = async () => {
+        try {
+            let chosen = null;
+            try {
+                chosen = await apiClient.rpc('seleccionar_directorio', destPickerState.title || 'Selecciona carpeta de destino');
+            } catch (_) {}
+            if (!chosen || chosen === 'cancelado') {
+                try {
+                    const r = await fetch(`/api/seleccionar_directorio?prompt=${encodeURIComponent(destPickerState.title || 'Selecciona carpeta de destino')}`);
+                    if (r.ok) {
+                        const d = await r.json();
+                        if (d && d.path) chosen = d.path;
+                    }
+                } catch (_) {}
+            }
+            if (chosen && chosen !== 'cancelado' && typeof chosen === 'string') {
+                await loadDestPickerDir(chosen.trim());
+            }
+        } catch (err) {
+            console.warn("Diálogo de sistema no disponible en este entorno:", err);
+        }
+    };
+
     const handleExportarXLS = async () => {
         if (!tracks || tracks.length === 0) {
             alert("No hay pistas auditadas para exportar.");
             return;
         }
-        const destino = await solicitarCarpetaDestino("Selecciona la carpeta donde guardar el Informe Excel (.xlsx):");
-        if (!destino) return;
-        if (true) {
-            setIsExporting(true);
-            setBatchProgress(25);
-            setBatchStatusMsg("Generando reporte de auditoría en formato Excel (XLSX)...");
-            try {
-                const res = await apiClient.rpc('exportar_auditoria_xls', tracks, destino);
-                setBatchProgress(100);
-                if (res && res.status === 'ok') {
-                    const nombreArchivo = res.path ? res.path.split('/').pop() : "CleanDJmix_Audit_Respaldo.xlsx";
-                    setBatchStatusMsg(`✓ Exportado con éxito: ${nombreArchivo}`);
-                    setSaveFeedback(`✓ Informe guardado en: ${destino}`);
-                    setTimeout(() => setSaveFeedback(''), 4000);
-                } else {
-                    setBatchStatusMsg("Error al exportar a Excel.");
-                    alert(res?.msg || "Error al exportar a Excel.");
+        const choice = await solicitarCarpetaDestino("Selecciona dónde guardar el Informe Excel (.xlsx):", { allowDirectDownload: true });
+        if (!choice) return;
+        const compactTracks = tracks.map(({ spectrum, acoustic_fp, waveform, ...rest }) => rest);
+        setIsExporting(true);
+        setBatchProgress(25);
+        setBatchStatusMsg("Generando reporte de auditoría en formato Excel (.XLSX)...");
+        try {
+            if (typeof choice === 'object' && choice.mode === 'download') {
+                const resp = await fetch('/api/export/excel', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tracks: compactTracks }),
+                });
+                if (!resp.ok) {
+                    const errJson = await resp.json().catch(() => ({}));
+                    throw new Error(errJson?.msg || `HTTP ${resp.status}`);
                 }
-            } catch (e) {
-                console.error("Error al exportar XLS:", e);
-                setBatchStatusMsg("Error durante la exportación.");
-                alert("Error al exportar reporte XLS.");
-            } finally {
-                setTimeout(() => {
-                    setIsExporting(false);
-                    setBatchProgress(0);
-                    setBatchStatusMsg('');
-                }, 800);
+                const blob = await resp.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'BeatWave_Audit_Reporte.xlsx';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(url);
+                setBatchProgress(100);
+                setBatchStatusMsg("✓ Descarga completada: BeatWave_Audit_Reporte.xlsx");
+                setSaveFeedback("✓ Informe Excel descargado: BeatWave_Audit_Reporte.xlsx");
+                setTimeout(() => setSaveFeedback(''), 4000);
+                return;
             }
+
+            const destino = typeof choice === 'object' ? choice.path : choice;
+            if (!destino) return;
+            const res = await apiClient.rpc('exportar_auditoria_xls', compactTracks, destino);
+            setBatchProgress(100);
+            if (res && res.status === 'ok') {
+                const nombreArchivo = res.filename || (res.path ? res.path.split(/[\\/]/).pop() : "BeatWave_Audit_Coleccion_Multidestino.xlsx");
+                setBatchStatusMsg(`✓ Exportado con éxito: ${nombreArchivo}`);
+                setSaveFeedback(`✓ Informe Excel guardado en: ${destino}/${nombreArchivo}`);
+                setTimeout(() => setSaveFeedback(''), 5000);
+            } else {
+                setBatchStatusMsg("Error al exportar a Excel.");
+                alert(res?.msg || "Error al exportar a Excel.");
+            }
+        } catch (e) {
+            console.error("Error al exportar XLS:", e);
+            setBatchStatusMsg("Error durante la exportación.");
+            alert(e?.message || "Error al exportar reporte Excel (.xlsx).");
+        } finally {
+            setTimeout(() => {
+                setIsExporting(false);
+                setBatchProgress(0);
+                setBatchStatusMsg('');
+            }, 800);
         }
     };
 
@@ -6564,6 +6674,153 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Modal Selector Multiplataforma de Carpeta Destino / Descarga */}
+            {destPickerState.open && ReactDOM.createPortal(
+                <div
+                    style={{ zIndex: 9999 }}
+                    className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+                    onClick={() => closeDestPickerModal(null)}
+                >
+                    <div
+                        className="w-full max-w-xl rounded-2xl bg-[#0b0d17] border border-cyan-500/40 shadow-2xl shadow-cyan-950/50 overflow-hidden flex flex-col max-h-[85vh]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2 bg-[#0f1322]">
+                            <div className="flex items-center gap-2 min-w-0">
+                                <Icons.Folder size={16} className="text-cyan-400 shrink-0" />
+                                <h3 className="text-sm font-syne font-bold text-white truncate">{destPickerState.title}</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => closeDestPickerModal(null)}
+                                className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
+                                aria-label="Cerrar selector de destino"
+                            >
+                                <Icons.Close size={15} />
+                            </button>
+                        </div>
+
+                        <div className="p-4 flex flex-col gap-3 overflow-hidden">
+                            {/* Accesos rápidos + botón diálogo nativo del SO */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {(destPickerState.shortcuts || []).map(sc => (
+                                    <button
+                                        key={sc.path}
+                                        type="button"
+                                        onClick={() => loadDestPickerDir(sc.path)}
+                                        className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-mono text-gray-200 cursor-pointer"
+                                    >
+                                        {sc.label}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={handleDestPickerSystemDialog}
+                                    className="ml-auto px-2.5 py-1 rounded-lg bg-cyan-950/70 hover:bg-cyan-900 border border-cyan-600/60 text-[11px] font-mono font-bold text-cyan-300 cursor-pointer"
+                                    title="Abrir explorador nativo del sistema operativo si está disponible"
+                                >
+                                    Diálogo del sistema
+                                </button>
+                            </div>
+
+                            {/* Barra de ruta actual editable */}
+                            <div className="flex items-center gap-1.5">
+                                {destPickerState.parentPath && destPickerState.parentPath !== destPickerState.currentPath && (
+                                    <button
+                                        type="button"
+                                        onClick={() => loadDestPickerDir(destPickerState.parentPath)}
+                                        className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-mono text-gray-200 cursor-pointer shrink-0"
+                                        title="Subir un nivel"
+                                    >
+                                        ↑ Subir
+                                    </button>
+                                )}
+                                <input
+                                    type="text"
+                                    value={destPickerState.manualPath}
+                                    onChange={(e) => setDestPickerState(prev => ({ ...prev, manualPath: e.target.value }))}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter' && destPickerState.manualPath.trim()) {
+                                            loadDestPickerDir(destPickerState.manualPath.trim());
+                                        }
+                                    }}
+                                    placeholder="/ruta/de/destino"
+                                    aria-label="Ruta de carpeta destino"
+                                    className="flex-1 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-700 text-xs font-mono text-white outline-none focus:border-cyan-400"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => loadDestPickerDir(destPickerState.manualPath.trim())}
+                                    className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-mono text-gray-200 cursor-pointer"
+                                >
+                                    Ir
+                                </button>
+                            </div>
+
+                            {/* Lista de subcarpetas */}
+                            <div className="h-56 overflow-y-auto custom-scrollbar rounded-xl border border-zinc-800 bg-[#080a12] p-1.5 space-y-1">
+                                {destPickerState.loading ? (
+                                    <div className="h-full flex items-center justify-center text-xs font-mono text-gray-400">
+                                        Cargando carpetas...
+                                    </div>
+                                ) : destPickerState.folders.length === 0 ? (
+                                    <div className="h-full flex items-center justify-center text-xs font-mono text-gray-500">
+                                        No hay subcarpetas aquí. Puedes guardar directamente en esta carpeta.
+                                    </div>
+                                ) : (
+                                    destPickerState.folders.map((fld) => (
+                                        <button
+                                            key={fld.path}
+                                            type="button"
+                                            onClick={() => loadDestPickerDir(fld.path)}
+                                            className="w-full px-3 py-1.5 rounded-lg hover:bg-zinc-800/80 text-left flex items-center gap-2 text-xs font-mono text-gray-200 cursor-pointer transition-colors"
+                                        >
+                                            <Icons.Folder size={14} className="text-cyan-400 shrink-0" />
+                                            <span className="truncate">{fld.name}</span>
+                                        </button>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="px-4 py-3 border-t border-zinc-800 bg-[#0f1322] flex flex-wrap items-center justify-between gap-2">
+                            {destPickerState.allowDirectDownload ? (
+                                <button
+                                    type="button"
+                                    onClick={() => closeDestPickerModal({ mode: 'download' })}
+                                    className="px-3 py-1.5 rounded-xl bg-emerald-950/80 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-300 text-xs font-mono font-bold cursor-pointer flex items-center gap-1.5"
+                                >
+                                    <Icons.Download size={14} />
+                                    <span>Descargar .XLSX aquí</span>
+                                </button>
+                            ) : <span />}
+
+                            <div className="flex items-center gap-2 ml-auto">
+                                <button
+                                    type="button"
+                                    onClick={() => closeDestPickerModal(null)}
+                                    className="px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-gray-200 text-xs font-mono font-bold cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const chosen = (destPickerState.manualPath || destPickerState.currentPath || '').trim();
+                                        if (!chosen) return;
+                                        closeDestPickerModal(destPickerState.allowDirectDownload ? { mode: 'folder', path: chosen } : chosen);
+                                    }}
+                                    className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-cyan-400 to-cyan-500 hover:from-cyan-300 hover:to-cyan-400 text-black text-xs font-mono font-black cursor-pointer shadow"
+                                >
+                                    Guardar en esta carpeta
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>,
+                document.body
             )}
 
             {/* Modal Unificada de Exploración de Colecciones & Archivos */}

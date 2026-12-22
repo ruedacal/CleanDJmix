@@ -244,23 +244,30 @@ async def api_listar_subcarpetas_fastapi(request: Request):
         except Exception:
             pass
     try:
-        from services.audit_service import audit_service
-        return audit_service.listar_subcarpetas_sistema(ruta)
-    except Exception:
-        try:
-            import main_web
-            return main_web.audit_svc.listar_subcarpetas_sistema(ruta)
-        except Exception as e:
-            return {"current": ruta, "parent": "", "folders": [], "files": [], "error": str(e)}
+        mw = get_main_web()
+        svc = getattr(mw, "audit_svc", None) or (AuditService() if AuditService is not None else None)
+        if svc is not None:
+            return svc.listar_subcarpetas_sistema(ruta)
+    except Exception as e:
+        return {"current": ruta, "parent": "", "folders": [], "files": [], "error": str(e)}
+    return {"current": ruta, "parent": "", "folders": [], "files": [], "error": "AuditService no disponible"}
 
 
 @app.api_route("/api/seleccionar_directorio", methods=["GET", "POST", "OPTIONS"])
-async def api_seleccionar_directorio_fastapi():
-    """Abre el diálogo nativo del sistema operativo (Finder en macOS) para elegir directorio."""
+async def api_seleccionar_directorio_fastapi(request: Request):
+    """Abre el diálogo nativo del sistema operativo para elegir directorio (Mac/Windows/Linux)."""
+    prompt = request.query_params.get("prompt", "Selecciona una carpeta de destino:")
+    if request.method == "POST":
+        data = await _safe_json(request)
+        if isinstance(data, dict) and data.get("prompt"):
+            prompt = str(data["prompt"])
     loop = asyncio.get_running_loop()
     try:
-        from services.audit_service import audit_service
-        res = await loop.run_in_executor(None, lambda: audit_service.seleccionar_directorio())
+        mw = get_main_web()
+        svc = getattr(mw, "audit_svc", None) or (AuditService() if AuditService is not None else None)
+        if svc is None:
+            return {"status": "error", "path": "", "msg": "AuditService no disponible"}
+        res = await loop.run_in_executor(None, lambda: svc.seleccionar_directorio(prompt))
         return {"status": "ok", "path": res or ""}
     except Exception as e:
         return {"status": "error", "path": "", "msg": str(e)}
@@ -1682,6 +1689,31 @@ async def api_audit_hydrate(request: Request):
         return {"status": "ok", "tracks": hydrated, "hydrated_count": count}
     except Exception as e:
         return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+
+@app.post("/api/export/excel")
+async def api_export_excel(request: Request):
+    """Genera y descarga directamente el informe multihoja Excel (.xlsx) para navegador/móvil/tablet."""
+    from fastapi import Response
+    try:
+        data = await _safe_json(request)
+        tracks = data.get("tracks") if isinstance(data, dict) else None
+        if not isinstance(tracks, list) or not tracks:
+            return JSONResponse(status_code=400, content={"status": "error", "msg": "No hay pistas para exportar."})
+        mw = get_main_web()
+        export_svc = getattr(mw, "export_svc", None)
+        if export_svc is None:
+            from services.export_service import ExportService
+            export_svc = ExportService()
+        loop = asyncio.get_running_loop()
+        xlsx_bytes = await loop.run_in_executor(None, lambda: export_svc.generar_audit_excel_bytes(tracks))
+        return Response(
+            content=xlsx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="BeatWave_Audit_Reporte.xlsx"'},
+        )
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "msg": str(e)})
 
 
 # Rutas heredadas de Bottle (main_web.py) sin migrar; FastAPI tiene prioridad.
