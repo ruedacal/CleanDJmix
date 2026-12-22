@@ -5162,28 +5162,6 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                     }`} title={`Ratio Espectral: Low ${row.low_ratio || 33}% | Mid ${row.mid_ratio || 33}% | High ${row.high_ratio || 34}%`}>
                                                         {row.acoustic_role === 'Bass Driver' ? '🔴 Bass Driver' : row.acoustic_role === 'Vocal / Lead' ? '🟡 Vocal / Lead' : row.acoustic_role === 'Percussive Tool' ? '🟢 Percussive' : '🔵 Balanced'}
                                                     </span>
-
-                                                    {/* Indicador Anti-Muddy dinámico frente a pista seleccionada */}
-                                                    {currentTrack && String(currentTrack.id) !== String(row.id) && (
-                                                        (() => {
-                                                            const isCurBass = (currentTrack.low_ratio || 33) >= 45 || currentTrack.acoustic_role === 'Bass Driver';
-                                                            const isRowBass = (row.low_ratio || 33) >= 45 || row.acoustic_role === 'Bass Driver';
-                                                            if (isCurBass && isRowBass) {
-                                                                return (
-                                                                    <span className="text-[8px] font-mono px-1 py-0.2 rounded bg-red-950 text-red-300 border border-red-700/80 animate-pulse" title="Riesgo de colisión en subgraves 30-80 Hz">
-                                                                        <Icons.Warning size={14} className="inline-block align-[-2px]" /> Colisión Bass
-                                                                    </span>
-                                                                );
-                                                            } else if ((isCurBass && (row.acoustic_role === 'Vocal / Lead' || row.acoustic_role === 'Percussive Tool')) || (isRowBass && (currentTrack.acoustic_role === 'Vocal / Lead' || currentTrack.acoustic_role === 'Percussive Tool'))) {
-                                                                return (
-                                                                    <span className="text-[8px] font-mono px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/80" title="Frecuencias complementarias: Mezcla limpia garantizada">
-                                                                        <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 " aria-hidden="true" /> Anti-Muddy Compl.
-                                                                    </span>
-                                                                );
-                                                            }
-                                                            return null;
-                                                        })()
-                                                    )}
                                                 </div>
                                             </td>
                                         )}
