@@ -87,6 +87,72 @@ const formatTimeSec = (sec) => {
     return `${mins}:${String(rem).padStart(2, '0')}`;
 };
 
+const getTrackTitleForCopy = (track) => {
+    if (!track || typeof track !== 'object') return '';
+    const raw = String(track.title || track.t || '').trim();
+    if (raw && raw.toLowerCase() !== 'sin título') return raw;
+    const fn = String(track.filename || '').trim();
+    if (fn) return fn.replace(/\.[^.]+$/, '').trim();
+    const p = String(track.path || '').trim();
+    if (p) return (p.split(/[\\/]/).pop() || '').replace(/\.[^.]+$/, '').trim();
+    return '';
+};
+
+const copyTextReliable = async (text, targetDoc = document) => {
+    const value = String(text || '').trim();
+    if (!value) return false;
+    const win = targetDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
+
+    // Intentar primero Clipboard API en la ventana del clic (in-app o Document PiP) y después host
+    for (const nav of [win?.navigator, typeof navigator !== 'undefined' ? navigator : null]) {
+        if (nav?.clipboard?.writeText) {
+            try {
+                await nav.clipboard.writeText(value);
+                return true;
+            } catch (_) {}
+        }
+    }
+
+    // Fallback síncrono execCommand sobre el documento activo (HTTP o foco en Serato)
+    try {
+        const doc = targetDoc || document;
+        const ta = doc.createElement('textarea');
+        ta.value = value;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+        (doc.body || doc.documentElement).appendChild(ta);
+        ta.focus({ preventScroll: true });
+        ta.select();
+        ta.setSelectionRange(0, value.length);
+        const ok = doc.execCommand('copy');
+        ta.remove();
+        if (ok) return true;
+    } catch (_) {}
+    return false;
+};
+
+const CopyTitleButton = ({ track, copiedKey, rowKey, onCopy }) => {
+    const titleForCopy = getTrackTitleForCopy(track);
+    if (!titleForCopy) return null;
+    const isCopied = copiedKey === rowKey;
+    return (
+        <button
+            type="button"
+            onClick={(e) => onCopy(track, rowKey, e)}
+            className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-mono text-[10px] font-bold cursor-pointer transition-colors ${
+                isCopied
+                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                    : 'bg-zinc-900 hover:bg-zinc-800 border-white/15 text-zinc-200 hover:text-white'
+            }`}
+            title={`Copiar título "${titleForCopy}" para buscar en Serato`}
+            aria-label={`Copiar título ${titleForCopy}`}
+        >
+            {isCopied ? <Icons.Check size={11} /> : <Icons.Copy size={11} />}
+            <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
+        </button>
+    );
+};
+
 const SOURCE_BADGES = {
     AUTODJ: { label: 'AUTODJ EN VIVO', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40' },
     SERATO_LIVE: { label: 'SERATO LIVE', cls: 'bg-purple-500/15 text-purple-300 border-purple-500/40' },
@@ -208,6 +274,8 @@ img,svg{display:block;max-width:100%}
         safetyStyle.setAttribute('data-bw-pip-ready', '1');
         safetyStyle.textContent = `
 .hover\\:bg-emerald-500\\/20:hover{background-color:rgba(16,185,129,0.2)}
+.hover\\:bg-zinc-800:hover{background-color:#27272a}
+.hover\\:text-white:hover{color:#ffffff}
 .hover\\:text-amber-200:hover{color:#fde68a}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:rgba(9,9,11,0.5)}
@@ -250,6 +318,27 @@ const RecommenderSurface = ({
         currentInfo?.cover || (currentInfo?.path ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : '')
     );
     const firstRec = recommendations[0] || null;
+    const [copiedKey, setCopiedKey] = useState(null);
+    const copyTimerRef = useRef(null);
+
+    useEffect(() => () => {
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    }, []);
+
+    const handleCopyTrackTitle = useCallback(async (track, rowKey, event) => {
+        if (event) event.stopPropagation();
+        const titleToCopy = getTrackTitleForCopy(track);
+        if (!titleToCopy) return;
+        const targetDoc = event?.currentTarget?.ownerDocument || document;
+        const ok = await copyTextReliable(titleToCopy, targetDoc);
+        if (ok) {
+            setCopiedKey(rowKey);
+            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+            copyTimerRef.current = setTimeout(() => {
+                setCopiedKey((prev) => (prev === rowKey ? null : prev));
+            }, 1800);
+        }
+    }, []);
 
     return (
         <div
@@ -580,13 +669,23 @@ const RecommenderSurface = ({
                     ) : (
                         <span className="text-xs font-mono text-zinc-500">Sin sugerencias todavía</span>
                     )}
-                    <button
-                        type="button"
-                        onClick={onToggleCollapse}
-                        className="shrink-0 px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
-                    >
-                        Ver 10 temas
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {firstRec && (
+                            <CopyTitleButton
+                                track={firstRec}
+                                copiedKey={copiedKey}
+                                rowKey={firstRec.id || firstRec.path || `${firstRec.title}-collapsed`}
+                                onCopy={handleCopyTrackTitle}
+                            />
+                        )}
+                        <button
+                            type="button"
+                            onClick={onToggleCollapse}
+                            className="shrink-0 px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
+                        >
+                            Ver 10 temas
+                        </button>
+                    </div>
                 </div>
             ) : (
                 /* Modo NORMAL / EXPANDIDO: Listado completo de los 10 temas */
@@ -620,10 +719,11 @@ const RecommenderSurface = ({
                                 const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ''));
                                 const camColor = rec.camelot_color || '#22d3ee';
                                 const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${rec.pitch_pct ?? 0}%`;
+                                const rowKey = rec.id || rec.path || `${rec.title}-${idx}`;
 
                                 return (
                                     <div
-                                        key={rec.id || rec.path || `${rec.title}-${idx}`}
+                                        key={rowKey}
                                         className="rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-1.5"
                                     >
                                         <div className="flex items-center justify-between gap-2">
@@ -658,17 +758,25 @@ const RecommenderSurface = ({
                                                 </div>
                                             </div>
 
-                                            {onPlayTrack && rec.path && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => onPlayTrack(rec, 0, true)}
-                                                    className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
-                                                    title="Preescuchar pista en deck de cabina"
-                                                >
-                                                    <Icons.Play size={11} />
-                                                    <span className="hidden sm:inline">Escuchar</span>
-                                                </button>
-                                            )}
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <CopyTitleButton
+                                                    track={rec}
+                                                    copiedKey={copiedKey}
+                                                    rowKey={rowKey}
+                                                    onCopy={handleCopyTrackTitle}
+                                                />
+                                                {onPlayTrack && rec.path && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => onPlayTrack(rec, 0, true)}
+                                                        className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
+                                                        title="Preescuchar pista en deck de cabina"
+                                                    >
+                                                        <Icons.Play size={11} />
+                                                        <span className="hidden sm:inline">Escuchar</span>
+                                                    </button>
+                                                )}
+                                            </div>
                                         </div>
 
                                         <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">

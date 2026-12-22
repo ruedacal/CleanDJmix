@@ -11299,6 +11299,64 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     if (hrs > 0) return `${hrs}:${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
     return `${mins}:${String(rem).padStart(2, "0")}`;
   };
+  var getTrackTitleForCopy = (track) => {
+    if (!track || typeof track !== "object") return "";
+    const raw = String(track.title || track.t || "").trim();
+    if (raw && raw.toLowerCase() !== "sin t\xEDtulo") return raw;
+    const fn = String(track.filename || "").trim();
+    if (fn) return fn.replace(/\.[^.]+$/, "").trim();
+    const p = String(track.path || "").trim();
+    if (p) return (p.split(/[\\/]/).pop() || "").replace(/\.[^.]+$/, "").trim();
+    return "";
+  };
+  var copyTextReliable = async (text, targetDoc = document) => {
+    var _a;
+    const value = String(text || "").trim();
+    if (!value) return false;
+    const win = (targetDoc == null ? void 0 : targetDoc.defaultView) || (typeof window !== "undefined" ? window : null);
+    for (const nav of [win == null ? void 0 : win.navigator, typeof navigator !== "undefined" ? navigator : null]) {
+      if ((_a = nav == null ? void 0 : nav.clipboard) == null ? void 0 : _a.writeText) {
+        try {
+          await nav.clipboard.writeText(value);
+          return true;
+        } catch (_) {
+        }
+      }
+    }
+    try {
+      const doc = targetDoc || document;
+      const ta = doc.createElement("textarea");
+      ta.value = value;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;";
+      (doc.body || doc.documentElement).appendChild(ta);
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, value.length);
+      const ok = doc.execCommand("copy");
+      ta.remove();
+      if (ok) return true;
+    } catch (_) {
+    }
+    return false;
+  };
+  var CopyTitleButton = ({ track, copiedKey, rowKey, onCopy }) => {
+    const titleForCopy = getTrackTitleForCopy(track);
+    if (!titleForCopy) return null;
+    const isCopied = copiedKey === rowKey;
+    return /* @__PURE__ */ React.createElement(
+      "button",
+      {
+        type: "button",
+        onClick: (e) => onCopy(track, rowKey, e),
+        className: `shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-mono text-[10px] font-bold cursor-pointer transition-colors ${isCopied ? "bg-emerald-500/20 border-emerald-400/60 text-emerald-300" : "bg-zinc-900 hover:bg-zinc-800 border-white/15 text-zinc-200 hover:text-white"}`,
+        title: `Copiar t\xEDtulo "${titleForCopy}" para buscar en Serato`,
+        "aria-label": `Copiar t\xEDtulo ${titleForCopy}`
+      },
+      isCopied ? /* @__PURE__ */ React.createElement(Icons.Check, { size: 11 }) : /* @__PURE__ */ React.createElement(Icons.Copy, { size: 11 }),
+      /* @__PURE__ */ React.createElement("span", null, isCopied ? "Copiado" : "Copiar")
+    );
+  };
   var SOURCE_BADGES = {
     AUTODJ: { label: "AUTODJ EN VIVO", cls: "bg-cyan-500/15 text-cyan-300 border-cyan-500/40" },
     SERATO_LIVE: { label: "SERATO LIVE", cls: "bg-purple-500/15 text-purple-300 border-purple-500/40" },
@@ -11418,6 +11476,8 @@ img,svg{display:block;max-width:100%}
       safetyStyle.setAttribute("data-bw-pip-ready", "1");
       safetyStyle.textContent = `
 .hover\\:bg-emerald-500\\/20:hover{background-color:rgba(16,185,129,0.2)}
+.hover\\:bg-zinc-800:hover{background-color:#27272a}
+.hover\\:text-white:hover{color:#ffffff}
 .hover\\:text-amber-200:hover{color:#fde68a}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:rgba(9,9,11,0.5)}
@@ -11461,6 +11521,26 @@ img,svg{display:block;max-width:100%}
       (currentInfo == null ? void 0 : currentInfo.cover) || ((currentInfo == null ? void 0 : currentInfo.path) ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : "")
     );
     const firstRec = recommendations[0] || null;
+    const [copiedKey, setCopiedKey] = useState18(null);
+    const copyTimerRef = useRef17(null);
+    useEffect19(() => () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    }, []);
+    const handleCopyTrackTitle = useCallback6(async (track, rowKey, event) => {
+      var _a2;
+      if (event) event.stopPropagation();
+      const titleToCopy = getTrackTitleForCopy(track);
+      if (!titleToCopy) return;
+      const targetDoc = ((_a2 = event == null ? void 0 : event.currentTarget) == null ? void 0 : _a2.ownerDocument) || document;
+      const ok = await copyTextReliable(titleToCopy, targetDoc);
+      if (ok) {
+        setCopiedKey(rowKey);
+        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = setTimeout(() => {
+          setCopiedKey((prev) => prev === rowKey ? null : prev);
+        }, 1800);
+      }
+    }, []);
     return /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -11683,7 +11763,15 @@ img,svg{display:block;max-width:100%}
             e.target.src = DEFAULT_VINYL_SVG2;
           }
         }
-      ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 font-mono" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-bold text-white truncate" }, firstRec.title, " \xB7 ", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 font-normal" }, firstRec.artist)), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-300 truncate" }, firstRec.camelot || "--", " \xB7 ", firstRec.bpm ? `${Number(firstRec.bpm).toFixed(1)} BPM` : "--", " \xB7 ", firstRec.dj_placement))) : /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-500" }, "Sin sugerencias todav\xEDa"), /* @__PURE__ */ React.createElement(
+      ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 font-mono" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-bold text-white truncate" }, firstRec.title, " \xB7 ", /* @__PURE__ */ React.createElement("span", { className: "text-zinc-400 font-normal" }, firstRec.artist)), /* @__PURE__ */ React.createElement("div", { className: "text-[10px] text-emerald-300 truncate" }, firstRec.camelot || "--", " \xB7 ", firstRec.bpm ? `${Number(firstRec.bpm).toFixed(1)} BPM` : "--", " \xB7 ", firstRec.dj_placement))) : /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-zinc-500" }, "Sin sugerencias todav\xEDa"), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, firstRec && /* @__PURE__ */ React.createElement(
+        CopyTitleButton,
+        {
+          track: firstRec,
+          copiedKey,
+          rowKey: firstRec.id || firstRec.path || `${firstRec.title}-collapsed`,
+          onCopy: handleCopyTrackTitle
+        }
+      ), /* @__PURE__ */ React.createElement(
         "button",
         {
           type: "button",
@@ -11691,17 +11779,18 @@ img,svg{display:block;max-width:100%}
           className: "shrink-0 px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/20 border border-cyan-500/40 text-cyan-200 font-mono text-[10px] font-bold cursor-pointer"
         },
         "Ver 10 temas"
-      )) : (
+      ))) : (
         /* Modo NORMAL / EXPANDIDO: Listado completo de los 10 temas */
         /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "flex-1 overflow-y-auto p-2.5 sm:p-3 space-y-2 bg-[#05050a]" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 px-1" }, /* @__PURE__ */ React.createElement("span", { className: "font-mono text-[10px] uppercase tracking-wider text-zinc-400 font-bold" }, "Listado en vivo (", recommendations.length, " / 10 temas)"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-zinc-500 hidden sm:inline" }, "Ajusta bordes/esquina o pulsa Expandir")), error && /* @__PURE__ */ React.createElement("div", { className: "p-2.5 rounded-xl bg-red-950/40 border border-red-500/40 text-xs font-mono text-red-300" }, error), loading && recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center font-mono text-xs text-cyan-300" }, "Analizando sesi\xF3n en vivo y calculando Top 10 recomendaciones...") : recommendations.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-10 text-center font-mono text-xs text-zinc-500" }, "No hay suficientes pistas locales en tu colecci\xF3n o carpeta cargada para recomendar.") : recommendations.map((rec, idx) => {
           var _a2, _b2, _c2;
           const recCover = getValidCover(rec.cover || (rec.path ? `/cover?path=${encodeURIComponent(rec.path)}&thumb=96` : ""));
           const camColor = rec.camelot_color || "#22d3ee";
           const pitchSign = Number(rec.pitch_pct) > 0 ? `+${rec.pitch_pct}%` : `${(_a2 = rec.pitch_pct) != null ? _a2 : 0}%`;
+          const rowKey = rec.id || rec.path || `${rec.title}-${idx}`;
           return /* @__PURE__ */ React.createElement(
             "div",
             {
-              key: rec.id || rec.path || `${rec.title}-${idx}`,
+              key: rowKey,
               className: "rounded-xl bg-[#0e0e18] hover:bg-[#151524] border border-white/10 hover:border-cyan-500/50 transition-all p-2.5 flex flex-col gap-1.5"
             },
             /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("span", { className: "w-5 text-center font-mono text-xs font-black text-cyan-300 shrink-0" }, "#", idx + 1), /* @__PURE__ */ React.createElement(
@@ -11718,7 +11807,15 @@ img,svg{display:block;max-width:100%}
                   e.target.src = DEFAULT_VINYL_SVG2;
                 }
               }
-            ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white text-xs sm:text-sm truncate" }, rec.title), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300" }, rec.match_score, "%")), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 truncate" }, rec.artist))), onPlayTrack && rec.path && /* @__PURE__ */ React.createElement(
+            ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold text-white text-xs sm:text-sm truncate" }, rec.title), /* @__PURE__ */ React.createElement("span", { className: "shrink-0 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 font-mono text-[10px] font-bold text-emerald-300" }, rec.match_score, "%")), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-400 truncate" }, rec.artist))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ React.createElement(
+              CopyTitleButton,
+              {
+                track: rec,
+                copiedKey,
+                rowKey,
+                onCopy: handleCopyTrackTitle
+              }
+            ), onPlayTrack && rec.path && /* @__PURE__ */ React.createElement(
               "button",
               {
                 type: "button",
@@ -11728,7 +11825,7 @@ img,svg{display:block;max-width:100%}
               },
               /* @__PURE__ */ React.createElement(Icons.Play, { size: 11 }),
               /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, "Escuchar")
-            )),
+            ))),
             /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 font-mono text-[10px]" }, /* @__PURE__ */ React.createElement(
               "span",
               {
@@ -13957,9 +14054,14 @@ img,svg{display:block;max-width:100%}
               });
             }
           } else if (!isAppend) {
-            setTracks([]);
-            setSelectedTrack(null);
-            setMetrics({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
+            if (Array.isArray(target) && Array.isArray(tracks) && tracks.length > 0) {
+              setSaveFeedback(`\u26A0\uFE0F No se encontraron archivos en disco para las ${tracks.length} pistas cargadas.`);
+              setTimeout(() => setSaveFeedback(""), 7e3);
+            } else {
+              setTracks([]);
+              setSelectedTrack(null);
+              setMetrics({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
+            }
           }
         } catch (e) {
           console.error("Fallo carga metadatos de directorio:", e);
@@ -13977,6 +14079,76 @@ img,svg{display:block;max-width:100%}
         }
       }
     };
+    const computeMetricsFromTracks = (list = [], backendRes = null) => {
+      const arr = Array.isArray(list) ? list : [];
+      const total = arr.length;
+      const missingTitle = arr.filter((t2) => t2.missing_title).length;
+      const missingArtist = arr.filter((t2) => t2.missing_artist).length;
+      const missingCover = arr.filter((t2) => t2.missing_cover).length;
+      const errors = arr.filter((x) => Boolean(x.es_fake) || x.format === "FLAC" && String(x.status || "").includes("Fake")).length;
+      const missingMeta = arr.filter((t2) => {
+        const b = t2.bpm || t2.b;
+        const k = t2.key || t2.k;
+        return t2.missing_meta || !b || !k || String(b) === "--" || String(k) === "--";
+      }).length;
+      const fullAudit = backendRes && Array.isArray(backendRes.tracks) && backendRes.tracks.length === total;
+      return {
+        total,
+        missing: fullAudit && backendRes.sin_meta !== void 0 ? backendRes.sin_meta : missingMeta,
+        missing_title: fullAudit && backendRes.missing_title !== void 0 ? backendRes.missing_title : missingTitle,
+        missing_artist: fullAudit && backendRes.missing_artist !== void 0 ? backendRes.missing_artist : missingArtist,
+        missing_cover: fullAudit && backendRes.missing_cover !== void 0 ? backendRes.missing_cover : missingCover,
+        duplicates: fullAudit && backendRes.duplicates !== void 0 ? backendRes.duplicates : 0,
+        ready: fullAudit && backendRes.ready !== void 0 ? backendRes.ready : Math.max(0, total - missingMeta),
+        errors: fullAudit && backendRes.errors !== void 0 ? backendRes.errors : errors
+      };
+    };
+    const applyAuditResults = (res, prevTracks, target) => {
+      const auditedTracks = Array.isArray(res == null ? void 0 : res.tracks) ? res.tracks : [];
+      const hasPrev = Array.isArray(prevTracks) && prevTracks.length > 0;
+      const isTrackListTarget = Array.isArray(target);
+      if (auditedTracks.length === 0 && hasPrev) {
+        const samplePath = isTrackListTarget && typeof target[0] === "string" ? target[0] : typeof target === "string" ? target : "";
+        return {
+          auditedTracks: [],
+          nextTracks: prevTracks,
+          preservesExisting: true,
+          samplePath
+        };
+      }
+      let nextTracks = auditedTracks;
+      if (isTrackListTarget && hasPrev) {
+        const byPath = /* @__PURE__ */ new Map();
+        auditedTracks.forEach((tr) => {
+          const p = (tr == null ? void 0 : tr.path) || (tr == null ? void 0 : tr.file_path) || (tr == null ? void 0 : tr.filepath) || (tr == null ? void 0 : tr.f);
+          if (p) byPath.set(String(p), tr);
+        });
+        const targetedSet = new Set(target.map(String));
+        nextTracks = prevTracks.map((orig) => {
+          const p = (orig == null ? void 0 : orig.path) || (orig == null ? void 0 : orig.file_path) || (orig == null ? void 0 : orig.filepath) || (orig == null ? void 0 : orig.f);
+          if (p && byPath.has(String(p))) {
+            const updated = byPath.get(String(p));
+            return { ...orig, ...updated, id: orig.id !== void 0 ? orig.id : updated.id };
+          }
+          if (p && targetedSet.has(String(p))) {
+            return { ...orig, status: "Archivo no encontrado en disco", missing_file: true };
+          }
+          return orig;
+        });
+      }
+      setTracks(nextTracks);
+      setSelectedAuditIds(/* @__PURE__ */ new Set());
+      if (nextTracks.length > 0 && (!selectedTrack || !isTrackListTarget)) {
+        setSelectedTrack(nextTracks[0].id);
+      }
+      setMetrics(computeMetricsFromTracks(nextTracks, res));
+      return {
+        auditedTracks,
+        nextTracks,
+        preservesExisting: false,
+        samplePath: ""
+      };
+    };
     const handleAuditar = async (pathOverride) => {
       const target = resolveAuditTargets(pathOverride, { preferTracks: !pathOverride });
       if (!target || Array.isArray(target) && target.length === 0) {
@@ -13992,25 +14164,16 @@ img,svg{display:block;max-width:100%}
         setBatchStatusMsg(`Iniciando auditor\xEDa ac\xFAstica avanzada en ${targetDesc}...`);
         try {
           const res = await apiClient.rpc("iniciar_auditoria", target);
-          if (res && Array.isArray(res.tracks)) {
-            setTracks(res.tracks);
-            if (res.tracks.length > 0) {
-              setSelectedTrack(res.tracks[0].id);
-            }
-            setSelectedAuditIds(/* @__PURE__ */ new Set());
-            setMetrics({
-              total: res.total || 0,
-              missing: res.sin_meta || 0,
-              missing_title: res.missing_title !== void 0 ? res.missing_title : res.tracks.filter((t2) => t2.missing_title).length,
-              missing_artist: res.missing_artist !== void 0 ? res.missing_artist : res.tracks.filter((t2) => t2.missing_artist).length,
-              missing_cover: res.missing_cover !== void 0 ? res.missing_cover : res.tracks.filter((t2) => t2.missing_cover).length,
-              duplicates: res.duplicates !== void 0 ? res.duplicates : 0,
-              ready: res.ready !== void 0 ? res.ready : Math.max(0, (res.total || 0) - (res.sin_meta || 0)),
-              errors: res.errors !== void 0 ? res.errors : res.tracks.filter((x) => Boolean(x.es_fake) || x.format === "FLAC" && String(x.status).includes("Fake")).length
-            });
+          const applied = applyAuditResults(res, tracks, target);
+          if (applied.preservesExisting) {
+            const warnMsg = `\u26A0\uFE0F Ning\xFAn archivo encontrado en disco${applied.samplePath ? ` (${applied.samplePath})` : ""}. Lista conservada.`;
+            setBatchStatusMsg(warnMsg);
+            setSaveFeedback(warnMsg);
+            setTimeout(() => setSaveFeedback(""), 7e3);
+            return;
           }
           setBatchProgress(100);
-          setBatchStatusMsg(`\u2713 Auditor\xEDa completada: ${(res == null ? void 0 : res.total) || 0} pistas procesadas.`);
+          setBatchStatusMsg(`\u2713 Auditor\xEDa completada: ${applied.auditedTracks.length} pistas procesadas.`);
           if (typeof registrarEnBitacora === "function") {
             registrarEnBitacora({
               action: "Auditor\xEDa Ac\xFAstica DSP",
@@ -14049,7 +14212,6 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
       }
     };
     const handleEjecutarAuditoriaLote = async (overrideOpts = null) => {
-      var _a2, _b, _c;
       const target = resolveAuditTargets(null, { preferTracks: true });
       if (!target || Array.isArray(target) && target.length === 0) {
         alert("Por favor selecciona una carpeta o carga pistas sueltas primero con 'Cargar Colecci\xF3n'.");
@@ -14065,34 +14227,33 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
       try {
         if (true) {
           const res = await apiClient.rpc("ejecutar_auditoria_lote", target, opts);
-          if (res && res.tracks) {
-            setTracks(res.tracks);
-            setSelectedAuditIds(/* @__PURE__ */ new Set());
-            setMetrics({
-              total: res.total || res.tracks.length,
-              missing: res.sin_meta || 0,
-              missing_title: res.missing_title !== void 0 ? res.missing_title : res.tracks.filter((t2) => t2.missing_title).length,
-              missing_artist: res.missing_artist !== void 0 ? res.missing_artist : res.tracks.filter((t2) => t2.missing_artist).length,
-              missing_cover: res.missing_cover !== void 0 ? res.missing_cover : res.tracks.filter((t2) => t2.missing_cover).length,
-              duplicates: res.duplicates !== void 0 ? res.duplicates : 0,
-              ready: res.ready || 0,
-              errors: res.errors || 0
-            });
-            if (opts.injectCovers) {
+          if (res && Array.isArray(res.tracks)) {
+            const applied = applyAuditResults(res, tracks, target);
+            if (applied.preservesExisting) {
+              const warnMsg = `\u26A0\uFE0F Ning\xFAn archivo encontrado en disco${applied.samplePath ? ` (${applied.samplePath})` : ""}. Lista conservada.`;
+              setBatchStatusMsg(warnMsg);
+              setSaveFeedback(warnMsg);
+              setTimeout(() => setSaveFeedback(""), 7e3);
+              return;
+            }
+            const auditedOnly = applied.auditedTracks;
+            if (auditedOnly.length > 0 && opts.injectCovers) {
               setBatchStatusMsg("Inyectando car\xE1tulas 1:1 en archivos f\xEDsicos...");
-              await apiClient.rpc("inyectar_caratulas_lote", res.tracks);
+              await apiClient.rpc("inyectar_caratulas_lote", auditedOnly);
             }
-            if (opts.tacticalComments) {
+            if (auditedOnly.length > 0 && opts.tacticalComments) {
               setBatchStatusMsg("Inyectando comentarios t\xE1cticos y tags en archivos f\xEDsicos...");
-              await apiClient.rpc("inyectar_lote_metadatos", res.tracks);
+              await apiClient.rpc("inyectar_lote_metadatos", auditedOnly);
             }
-            if (opts.normalizeNames) {
+            if (auditedOnly.length > 0 && opts.normalizeNames) {
               setBatchStatusMsg("Normalizando nombres de archivo y t\xEDtulos...");
-              await apiClient.rpc("sanitizar_metadatos_pistas", res.tracks, false);
+              await apiClient.rpc("sanitizar_metadatos_pistas", auditedOnly, false);
             }
             setBatchProgress(100);
-            setSaveFeedback(`\u2713 An\xE1lisis completado con \xE9xito (${res.tracks.length} pistas)`);
-            setTimeout(() => setSaveFeedback(""), 4e3);
+            const missingOnDiskCount = Array.isArray(target) ? Math.max(0, target.length - auditedOnly.length) : 0;
+            const doneMsg = missingOnDiskCount > 0 ? `\u2713 ${auditedOnly.length} pistas analizadas (${missingOnDiskCount} no encontradas en disco)` : `\u2713 An\xE1lisis completado con \xE9xito (${auditedOnly.length} pistas)`;
+            setSaveFeedback(doneMsg);
+            setTimeout(() => setSaveFeedback(""), 5e3);
             if (opts.detectDuplicates && (res.duplicates || 0) > 0) {
               setDuplicateModalOpen(true);
             }
@@ -14100,14 +14261,15 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
               registrarEnBitacora({
                 action: "Auditor\xEDa en Lote & DSP",
                 category: "audit",
-                trackTitle: `Lote ${(res == null ? void 0 : res.total) || ((_a2 = res == null ? void 0 : res.tracks) == null ? void 0 : _a2.length) || 0} pistas`,
+                trackTitle: `Lote ${auditedOnly.length} pistas`,
                 filePath: targetDesc,
                 detailsBefore: "Pendiente de procesamiento",
-                detailsAfter: `${(res == null ? void 0 : res.total) || ((_b = res == null ? void 0 : res.tracks) == null ? void 0 : _b.length) || 0} pistas procesadas con \xE9xito`,
-                status: "\u2713 Completado",
+                detailsAfter: `${auditedOnly.length} pistas procesadas con \xE9xito${missingOnDiskCount > 0 ? ` (${missingOnDiskCount} sin archivo en disco)` : ""}`,
+                status: missingOnDiskCount > 0 ? "\u26A0\uFE0F Con advertencias" : "\u2713 Completado",
                 fullLog: `=== AUDITOR\xCDA EN LOTE BEATWAVE PRO ===
 Objetivo: ${targetDesc}
-Pistas analizadas: ${((_c = res == null ? void 0 : res.tracks) == null ? void 0 : _c.length) || 0}
+Pistas analizadas: ${auditedOnly.length}
+No encontradas en disco: ${missingOnDiskCount}
 Opciones aplicadas: ${Object.entries(opts).filter(([_, v]) => v).map(([k]) => k).join(", ")}
 Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-120Hz)" : "Desactivado"}`
               });
@@ -15565,7 +15727,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
     ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, saveFeedback && /* @__PURE__ */ React.createElement(
       "span",
       {
-        className: "text-xs font-mono text-djgreen-400 font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md",
+        className: `text-xs font-mono font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md ${String(saveFeedback).includes("\u26A0\uFE0F") ? "text-amber-300" : "text-djgreen-400"}`,
         title: saveFeedback
       },
       saveFeedback

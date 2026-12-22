@@ -1923,9 +1923,14 @@ export const AuditWorkspace = ({
                         });
                     }
                 } else if (!isAppend) {
-                    setTracks([]);
-                    setSelectedTrack(null);
-                    setMetrics({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
+                    if (Array.isArray(target) && Array.isArray(tracks) && tracks.length > 0) {
+                        setSaveFeedback(`⚠️ No se encontraron archivos en disco para las ${tracks.length} pistas cargadas.`);
+                        setTimeout(() => setSaveFeedback(''), 7000);
+                    } else {
+                        setTracks([]);
+                        setSelectedTrack(null);
+                        setMetrics({ total: 0, missing: 0, missing_title: 0, missing_artist: 0, missing_cover: 0, duplicates: 0, ready: 0, errors: 0 });
+                    }
                 }
             } catch (e) {
                 console.error("Fallo carga metadatos de directorio:", e);
@@ -1944,6 +1949,84 @@ export const AuditWorkspace = ({
         }
     };
 
+    const computeMetricsFromTracks = (list = [], backendRes = null) => {
+        const arr = Array.isArray(list) ? list : [];
+        const total = arr.length;
+        const missingTitle = arr.filter(t => t.missing_title).length;
+        const missingArtist = arr.filter(t => t.missing_artist).length;
+        const missingCover = arr.filter(t => t.missing_cover).length;
+        const errors = arr.filter(x => Boolean(x.es_fake) || (x.format === 'FLAC' && String(x.status || '').includes('Fake'))).length;
+        const missingMeta = arr.filter(t => {
+            const b = t.bpm || t.b;
+            const k = t.key || t.k;
+            return t.missing_meta || !b || !k || String(b) === '--' || String(k) === '--';
+        }).length;
+        const fullAudit = backendRes && Array.isArray(backendRes.tracks) && backendRes.tracks.length === total;
+        return {
+            total,
+            missing: fullAudit && backendRes.sin_meta !== undefined ? backendRes.sin_meta : missingMeta,
+            missing_title: fullAudit && backendRes.missing_title !== undefined ? backendRes.missing_title : missingTitle,
+            missing_artist: fullAudit && backendRes.missing_artist !== undefined ? backendRes.missing_artist : missingArtist,
+            missing_cover: fullAudit && backendRes.missing_cover !== undefined ? backendRes.missing_cover : missingCover,
+            duplicates: fullAudit && backendRes.duplicates !== undefined ? backendRes.duplicates : 0,
+            ready: fullAudit && backendRes.ready !== undefined ? backendRes.ready : Math.max(0, total - missingMeta),
+            errors: fullAudit && backendRes.errors !== undefined ? backendRes.errors : errors,
+        };
+    };
+
+    // Fusiona los resultados devueltos por auditoría sin borrar la tabla actual cuando falta algún archivo o se audita un subconjunto
+    const applyAuditResults = (res, prevTracks, target) => {
+        const auditedTracks = Array.isArray(res?.tracks) ? res.tracks : [];
+        const hasPrev = Array.isArray(prevTracks) && prevTracks.length > 0;
+        const isTrackListTarget = Array.isArray(target);
+
+        if (auditedTracks.length === 0 && hasPrev) {
+            const samplePath = isTrackListTarget && typeof target[0] === 'string'
+                ? target[0]
+                : (typeof target === 'string' ? target : '');
+            return {
+                auditedTracks: [],
+                nextTracks: prevTracks,
+                preservesExisting: true,
+                samplePath,
+            };
+        }
+
+        let nextTracks = auditedTracks;
+        if (isTrackListTarget && hasPrev) {
+            const byPath = new Map();
+            auditedTracks.forEach((tr) => {
+                const p = tr?.path || tr?.file_path || tr?.filepath || tr?.f;
+                if (p) byPath.set(String(p), tr);
+            });
+            const targetedSet = new Set(target.map(String));
+            nextTracks = prevTracks.map((orig) => {
+                const p = orig?.path || orig?.file_path || orig?.filepath || orig?.f;
+                if (p && byPath.has(String(p))) {
+                    const updated = byPath.get(String(p));
+                    return { ...orig, ...updated, id: orig.id !== undefined ? orig.id : updated.id };
+                }
+                if (p && targetedSet.has(String(p))) {
+                    return { ...orig, status: 'Archivo no encontrado en disco', missing_file: true };
+                }
+                return orig;
+            });
+        }
+
+        setTracks(nextTracks);
+        setSelectedAuditIds(new Set());
+        if (nextTracks.length > 0 && (!selectedTrack || !isTrackListTarget)) {
+            setSelectedTrack(nextTracks[0].id);
+        }
+        setMetrics(computeMetricsFromTracks(nextTracks, res));
+        return {
+            auditedTracks,
+            nextTracks,
+            preservesExisting: false,
+            samplePath: '',
+        };
+    };
+
     const handleAuditar = async (pathOverride) => {
         const target = resolveAuditTargets(pathOverride, { preferTracks: !pathOverride });
         if (!target || (Array.isArray(target) && target.length === 0)) {
@@ -1959,27 +2042,16 @@ export const AuditWorkspace = ({
             setBatchStatusMsg(`Iniciando auditoría acústica avanzada en ${targetDesc}...`);
             try {
                 const res = await apiClient.rpc('iniciar_auditoria', target);
-                if (res && Array.isArray(res.tracks)) {
-                    setTracks(res.tracks);
-                    if (res.tracks.length > 0) {
-                        setSelectedTrack(res.tracks[0].id);
-                    }
-                    // No auto-marcar filas en selectedAuditIds: evitar que la próxima auditoría
-                    // quede restringida solo a IDs cacheados de la pasada anterior.
-                    setSelectedAuditIds(new Set());
-                    setMetrics({
-                        total: res.total || 0,
-                        missing: res.sin_meta || 0,
-                        missing_title: res.missing_title !== undefined ? res.missing_title : res.tracks.filter(t => t.missing_title).length,
-                        missing_artist: res.missing_artist !== undefined ? res.missing_artist : res.tracks.filter(t => t.missing_artist).length,
-                        missing_cover: res.missing_cover !== undefined ? res.missing_cover : res.tracks.filter(t => t.missing_cover).length,
-                        duplicates: res.duplicates !== undefined ? res.duplicates : 0,
-                        ready: res.ready !== undefined ? res.ready : Math.max(0, (res.total || 0) - (res.sin_meta || 0)),
-                        errors: res.errors !== undefined ? res.errors : res.tracks.filter(x => Boolean(x.es_fake) || (x.format === 'FLAC' && String(x.status).includes('Fake'))).length
-                    });
+                const applied = applyAuditResults(res, tracks, target);
+                if (applied.preservesExisting) {
+                    const warnMsg = `⚠️ Ningún archivo encontrado en disco${applied.samplePath ? ` (${applied.samplePath})` : ''}. Lista conservada.`;
+                    setBatchStatusMsg(warnMsg);
+                    setSaveFeedback(warnMsg);
+                    setTimeout(() => setSaveFeedback(''), 7000);
+                    return;
                 }
                 setBatchProgress(100);
-                setBatchStatusMsg(`✓ Auditoría completada: ${res?.total || 0} pistas procesadas.`);
+                setBatchStatusMsg(`✓ Auditoría completada: ${applied.auditedTracks.length} pistas procesadas.`);
                 if (typeof registrarEnBitacora === 'function') {
                     registrarEnBitacora({
                         action: "Auditoría Acústica DSP",
@@ -2026,34 +2098,35 @@ export const AuditWorkspace = ({
         try {
             if (true) {
                 const res = await apiClient.rpc('ejecutar_auditoria_lote', target, opts);
-                if (res && res.tracks) {
-                    setTracks(res.tracks);
-                    setSelectedAuditIds(new Set());
-                    setMetrics({
-                        total: res.total || res.tracks.length,
-                        missing: res.sin_meta || 0,
-                        missing_title: res.missing_title !== undefined ? res.missing_title : res.tracks.filter(t => t.missing_title).length,
-                        missing_artist: res.missing_artist !== undefined ? res.missing_artist : res.tracks.filter(t => t.missing_artist).length,
-                        missing_cover: res.missing_cover !== undefined ? res.missing_cover : res.tracks.filter(t => t.missing_cover).length,
-                        duplicates: res.duplicates !== undefined ? res.duplicates : 0,
-                        ready: res.ready || 0,
-                        errors: res.errors || 0
-                    });
-                    if (opts.injectCovers) {
+                if (res && Array.isArray(res.tracks)) {
+                    const applied = applyAuditResults(res, tracks, target);
+                    if (applied.preservesExisting) {
+                        const warnMsg = `⚠️ Ningún archivo encontrado en disco${applied.samplePath ? ` (${applied.samplePath})` : ''}. Lista conservada.`;
+                        setBatchStatusMsg(warnMsg);
+                        setSaveFeedback(warnMsg);
+                        setTimeout(() => setSaveFeedback(''), 7000);
+                        return;
+                    }
+                    const auditedOnly = applied.auditedTracks;
+                    if (auditedOnly.length > 0 && opts.injectCovers) {
                         setBatchStatusMsg("Inyectando carátulas 1:1 en archivos físicos...");
-                        await apiClient.rpc('inyectar_caratulas_lote', res.tracks);
+                        await apiClient.rpc('inyectar_caratulas_lote', auditedOnly);
                     }
-                    if (opts.tacticalComments) {
+                    if (auditedOnly.length > 0 && opts.tacticalComments) {
                         setBatchStatusMsg("Inyectando comentarios tácticos y tags en archivos físicos...");
-                        await apiClient.rpc('inyectar_lote_metadatos', res.tracks);
+                        await apiClient.rpc('inyectar_lote_metadatos', auditedOnly);
                     }
-                    if (opts.normalizeNames) {
+                    if (auditedOnly.length > 0 && opts.normalizeNames) {
                         setBatchStatusMsg("Normalizando nombres de archivo y títulos...");
-                        await apiClient.rpc('sanitizar_metadatos_pistas', res.tracks, false);
+                        await apiClient.rpc('sanitizar_metadatos_pistas', auditedOnly, false);
                     }
                     setBatchProgress(100);
-                    setSaveFeedback(`✓ Análisis completado con éxito (${res.tracks.length} pistas)`);
-                    setTimeout(() => setSaveFeedback(''), 4000);
+                    const missingOnDiskCount = Array.isArray(target) ? Math.max(0, target.length - auditedOnly.length) : 0;
+                    const doneMsg = missingOnDiskCount > 0
+                        ? `✓ ${auditedOnly.length} pistas analizadas (${missingOnDiskCount} no encontradas en disco)`
+                        : `✓ Análisis completado con éxito (${auditedOnly.length} pistas)`;
+                    setSaveFeedback(doneMsg);
+                    setTimeout(() => setSaveFeedback(''), 5000);
                     if (opts.detectDuplicates && (res.duplicates || 0) > 0) {
                         setDuplicateModalOpen(true);
                     }
@@ -2061,12 +2134,12 @@ export const AuditWorkspace = ({
                         registrarEnBitacora({
                             action: "Auditoría en Lote & DSP",
                             category: "audit",
-                            trackTitle: `Lote ${res?.total || res?.tracks?.length || 0} pistas`,
+                            trackTitle: `Lote ${auditedOnly.length} pistas`,
                             filePath: targetDesc,
                             detailsBefore: "Pendiente de procesamiento",
-                            detailsAfter: `${res?.total || res?.tracks?.length || 0} pistas procesadas con éxito`,
-                            status: "✓ Completado",
-                            fullLog: `=== AUDITORÍA EN LOTE BEATWAVE PRO ===\nObjetivo: ${targetDesc}\nPistas analizadas: ${res?.tracks?.length || 0}\nOpciones aplicadas: ${Object.entries(opts).filter(([_, v]) => v).map(([k]) => k).join(", ")}\nBeatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelación 40-120Hz)" : "Desactivado"}`
+                            detailsAfter: `${auditedOnly.length} pistas procesadas con éxito${missingOnDiskCount > 0 ? ` (${missingOnDiskCount} sin archivo en disco)` : ''}`,
+                            status: missingOnDiskCount > 0 ? "⚠️ Con advertencias" : "✓ Completado",
+                            fullLog: `=== AUDITORÍA EN LOTE BEATWAVE PRO ===\nObjetivo: ${targetDesc}\nPistas analizadas: ${auditedOnly.length}\nNo encontradas en disco: ${missingOnDiskCount}\nOpciones aplicadas: ${Object.entries(opts).filter(([_, v]) => v).map(([k]) => k).join(", ")}\nBeatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelación 40-120Hz)" : "Desactivado"}`
                         });
                     }
                 }
@@ -3647,7 +3720,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     <div className="flex items-center gap-2 shrink-0 ml-auto">
                         {saveFeedback && (
                             <span
-                                className="text-xs font-mono text-djgreen-400 font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md"
+                                className={`text-xs font-mono font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md ${
+                                    String(saveFeedback).includes('⚠️') ? 'text-amber-300' : 'text-djgreen-400'
+                                }`}
                                 title={saveFeedback}
                             >
                                 {saveFeedback}
