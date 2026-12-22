@@ -13730,7 +13730,7 @@ img,svg{display:block;max-width:100%}
         return true;
       }
       const cutoff = Number(t2.cutoff_khz) || 0;
-      if (cutoff > 0 && cutoff < 20) return true;
+      if (cutoff > 0 && cutoff < 19.5) return true;
       const perdida = Number(t2.perdida_pct) || 0;
       if (perdida >= 15) return true;
       return false;
@@ -13745,11 +13745,11 @@ img,svg{display:block;max-width:100%}
         return true;
       }
       const bitrate = Number(t2.bitrate_kbps) || 0;
-      if (fmt === "MP3" && bitrate > 0 && bitrate < 310) {
+      const cutoff = Number(t2.cutoff_khz) || 0;
+      if (fmt === "MP3" && bitrate > 0 && (bitrate < 250 || bitrate < 310 && cutoff > 0 && cutoff < 19.5)) {
         return true;
       }
-      const cutoff = Number(t2.cutoff_khz) || 0;
-      const minCutoff = fmt === "FLAC" || fmt === "WAV" || fmt === "AIFF" || fmt === "AIF" || fmt === "ALAC" ? 20 : 18;
+      const minCutoff = fmt === "FLAC" || fmt === "WAV" || fmt === "AIFF" || fmt === "AIF" || fmt === "ALAC" ? 19.5 : 18;
       if (cutoff > 0 && cutoff < minCutoff) {
         return true;
       }
@@ -17678,12 +17678,12 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             className: "flex-1 rounded-t-sm transition-all duration-300",
             style: {
               height: `${heightPct}%`,
-              backgroundColor: isHighFreq ? fftAnalysisData.cutoff_khz >= 20 ? "#06b6d4" : "#ef4444" : i < 15 ? "#22d3ee" : "#f59e0b"
+              backgroundColor: isHighFreq ? fftAnalysisData.cutoff_khz >= 19.5 ? "#06b6d4" : "#ef4444" : i < 15 ? "#22d3ee" : "#f59e0b"
             },
             title: `Banda #${i + 1}: ${Math.round(i / 64 * 24)} kHz (${heightPct}%)`
           }
         );
-      })), /* @__PURE__ */ React.createElement("div", { className: "flex justify-between text-[10px] font-mono text-gray-500" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-blue-500" }), " Graves"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-amber-500" }), " Medios"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-djcyan-500" }), " Agudos / Aire FLAC"))), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-900/60 rounded border border-djzinc-800 text-xs text-gray-300 leading-relaxed font-sans" }, /* @__PURE__ */ React.createElement("p", null, fftAnalysisData.cutoff_khz >= 20 ? "\u2705 El archivo contiene arm\xF3nicos reales y energ\xEDa sostenida por encima de los 20 kHz. Se certifica como audio aut\xE9nticamente Lossless (no re-codificado desde MP3 a 320kbps)." : "\u26A0\uFE0F Se detecta una ca\xEDda vertical de energ\xEDa en el corte de alta frecuencia t\xEDpico de transcodificaciones con p\xE9rdida (MP3/AAC inflado a WAV/FLAC)."))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-gray-500 text-xs font-mono" }, "No se pudo obtener el espectro para este archivo.")), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-950 border-t border-djzinc-800 flex justify-end gap-2" }, /* @__PURE__ */ React.createElement(
+      })), /* @__PURE__ */ React.createElement("div", { className: "flex justify-between text-[10px] font-mono text-gray-500" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-blue-500" }), " Graves"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-amber-500" }), " Medios"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-djcyan-500" }), " Agudos / Aire FLAC"))), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-900/60 rounded border border-djzinc-800 text-xs text-gray-300 leading-relaxed font-sans" }, /* @__PURE__ */ React.createElement("p", null, fftAnalysisData.cutoff_khz >= 20 ? "\u2705 El archivo contiene arm\xF3nicos reales y energ\xEDa sostenida por encima de los 20 kHz. Se certifica como audio aut\xE9nticamente Lossless (no re-codificado desde MP3 a 320kbps)." : fftAnalysisData.cutoff_khz >= 19.5 ? "\u2139\uFE0F Ca\xEDda suave entre 19.5 y 19.9 kHz (t\xEDpica de m\xE1sters cl\xE1sicos o grabaciones anal\xF3gicas). Aceptado sin alerta de transcode." : "\u26A0\uFE0F Se detecta una ca\xEDda vertical de energ\xEDa en el corte de alta frecuencia t\xEDpico de transcodificaciones con p\xE9rdida (MP3/AAC inflado a WAV/FLAC)."))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-gray-500 text-xs font-mono" }, "No se pudo obtener el espectro para este archivo.")), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-950 border-t border-djzinc-800 flex justify-end gap-2" }, /* @__PURE__ */ React.createElement(
         "button",
         {
           onClick: () => handleAbrirFftModal(currentTrack),

@@ -315,14 +315,14 @@ class ExportService:
             cutoff = float(t.get("cutoff_khz") or 0.0)
         except (TypeError, ValueError):
             cutoff = 0.0
-        min_cutoff = 20.0 if fmt in ("FLAC", "WAV", "AIFF", "AIF", "ALAC") else 18.0
+        min_cutoff = 19.5 if fmt in ("FLAC", "WAV", "AIFF", "AIF", "ALAC") else 18.0
         if cutoff > 0 and cutoff < min_cutoff:
             reasons.append(f"Corte FFT {cutoff:.1f} kHz (< {min_cutoff:.1f} kHz)")
         try:
             bitrate = float(t.get("bitrate_kbps") or 0.0)
         except (TypeError, ValueError):
             bitrate = 0.0
-        if fmt == "MP3" and 0 < bitrate < 310:
+        if fmt == "MP3" and bitrate > 0 and (bitrate < 250 or (bitrate < 310 and 0 < cutoff < 19.5)):
             reasons.append(f"Bitrate lossy bajo ({int(bitrate)} kbps)")
         try:
             perdida_pct = float(t.get("perdida_pct") or 0.0)

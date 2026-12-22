@@ -58,6 +58,150 @@ def _signature_distance(a: dict, b: dict):
 AUDIT_CACHE_VERSION = 3
 
 
+def _classify_quality_from_metrics(
+    format_clean: str,
+    cutoff_khz: float,
+    samplerate: int = 44100,
+    bit_depth: int = 16,
+    bitrate_kbps: int = 0,
+) -> dict:
+    """Clasificación unificada por Nyquist/FFT y bitrate (tolerando ≥19.5kHz en FLAC y MP3 VBR ≥250k con corte ≥19.5kHz)."""
+    fmt = (format_clean or "").upper().strip()
+    is_lossless = fmt in ("FLAC", "WAV", "AIFF", "AIF", "ALAC")
+    sr = int(samplerate or 44100)
+    sr_khz = round(sr / 1000.0, 1)
+    nyquist_khz = round(sr / 2000.0, 2)
+    cutoff = round(float(cutoff_khz), 1) if cutoff_khz and cutoff_khz > 0 else 0.0
+    kbps = int(bitrate_kbps or 0)
+
+    if is_lossless:
+        if cutoff == 0.0:
+            return {
+                "status": f"{fmt} (Cargado)",
+                "calidad": "Pendiente Auditoría",
+                "perdida": "Sin auditar",
+                "perdida_pct": 0.0,
+                "compresion": f"Lossless {bit_depth}-bit / {sr_khz}kHz",
+                "es_fake": False,
+                "badge_color": "zinc",
+                "cutoff_khz": cutoff,
+            }
+        if sr >= 88200 and cutoff >= 24.0:
+            return {
+                "status": "HI-RES LOSSLESS",
+                "calidad": "Alta (Hi-Res Master)",
+                "perdida": "Sin Pérdida (Lossless Puro)",
+                "perdida_pct": 0.0,
+                "compresion": f"Lossless {bit_depth}-bit / {sr_khz}kHz",
+                "es_fake": False,
+                "badge_color": "purple",
+                "cutoff_khz": cutoff,
+            }
+        if cutoff >= 20.0:
+            return {
+                "status": f"{fmt} VERDADERO",
+                "calidad": "Alta",
+                "perdida": "Sin Pérdida (Lossless)",
+                "perdida_pct": 0.0,
+                "compresion": f"Lossless {bit_depth}-bit / {sr_khz}kHz",
+                "es_fake": False,
+                "badge_color": "green",
+                "cutoff_khz": cutoff,
+            }
+        if cutoff >= 19.5:
+            perdida_pct = round(max(0.0, (1.0 - (cutoff / min(nyquist_khz, 22.05))) * 100.0), 1)
+            return {
+                "status": f"{fmt} (Corte Suave)",
+                "calidad": "Alta (Corte Suave ≥19.5kHz)",
+                "perdida": f"Caída suave / Master clásico ({cutoff:.1f} kHz)",
+                "perdida_pct": perdida_pct,
+                "compresion": f"Lossless {bit_depth}-bit / {sr_khz}kHz (Corte {cutoff:.1f}kHz)",
+                "es_fake": False,
+                "badge_color": "yellow",
+                "cutoff_khz": cutoff,
+            }
+        perdida_pct = round(max(0.0, (1.0 - (cutoff / min(nyquist_khz, 22.05))) * 100.0), 1)
+        if cutoff <= 16.5:
+            calidad = "Baja (Origen MP3 128k)"
+            compresion = "Transcode Falso (MP3 128k → Lossless)"
+        elif cutoff <= 18.5:
+            calidad = "Media (Origen MP3 192k)"
+            compresion = "Transcode Falso (MP3 192k → Lossless)"
+        else:
+            calidad = "Media-Alta (Origen MP3 320k)"
+            compresion = "Transcode Falso (MP3 320k → Lossless)"
+        return {
+            "status": f"{fmt} FAKE",
+            "calidad": calidad,
+            "perdida": "Pérdida por Transcode Falso",
+            "perdida_pct": perdida_pct,
+            "compresion": compresion,
+            "es_fake": True,
+            "badge_color": "red",
+            "cutoff_khz": cutoff,
+        }
+
+    # Formatos con pérdida legítimos (MP3, AAC, M4A, OGG)
+    eff_kbps = kbps if kbps > 0 else (320 if cutoff >= 20.0 else (192 if cutoff >= 17.5 else 128))
+    perdida_pct = round(max(0.0, (1.0 - (cutoff / 22.05)) * 100.0), 1) if cutoff > 0 else (
+        7.0 if eff_kbps >= 310 else (18.0 if eff_kbps >= 190 else 28.0)
+    )
+    if cutoff > 0 and cutoff < 16.5:
+        return {
+            "status": f"{fmt} {eff_kbps}k (Upscale)" if eff_kbps >= 250 else f"{fmt} {eff_kbps}k (Baja)",
+            "calidad": "Baja",
+            "perdida": f"Pérdida Severa (Corte {cutoff:.1f}kHz)",
+            "perdida_pct": perdida_pct,
+            "compresion": f"Lossy con corte bajo ({eff_kbps} kbps @ {cutoff:.1f}kHz)",
+            "es_fake": False,
+            "badge_color": "red",
+            "cutoff_khz": cutoff,
+        }
+    if cutoff > 0 and cutoff < 18.0:
+        return {
+            "status": f"{fmt} {eff_kbps}k (MQ)",
+            "calidad": "Media",
+            "perdida": f"Compresión Media (Corte {cutoff:.1f}kHz)",
+            "perdida_pct": perdida_pct,
+            "compresion": f"Lossy ({eff_kbps} kbps)",
+            "es_fake": False,
+            "badge_color": "yellow",
+            "cutoff_khz": cutoff,
+        }
+    if eff_kbps >= 310 or cutoff >= 20.0 or (eff_kbps >= 250 and cutoff >= 19.5):
+        return {
+            "status": f"{fmt} 320k (HQ)" if eff_kbps >= 310 else (f"{fmt} {eff_kbps}k VBR (HQ)" if eff_kbps >= 250 else f"{fmt} HQ"),
+            "calidad": "Alta",
+            "perdida": "Compresión Ligera (Corte ~20.5kHz)" if (eff_kbps >= 310 or cutoff >= 20.0) else f"Compresión Ligera VBR (Corte {cutoff:.1f}kHz)",
+            "perdida_pct": perdida_pct,
+            "compresion": f"Lossy CBR/VBR ({eff_kbps} kbps)",
+            "es_fake": False,
+            "badge_color": "cyan",
+            "cutoff_khz": cutoff,
+        }
+    if eff_kbps >= 190 or cutoff >= 17.5:
+        return {
+            "status": f"{fmt} {eff_kbps}k (MQ)",
+            "calidad": "Media",
+            "perdida": "Compresión Media (Corte ~18.5kHz)",
+            "perdida_pct": perdida_pct,
+            "compresion": f"Lossy ({eff_kbps} kbps)",
+            "es_fake": False,
+            "badge_color": "yellow",
+            "cutoff_khz": cutoff,
+        }
+    return {
+        "status": f"{fmt} {eff_kbps}k (Baja)",
+        "calidad": "Baja",
+        "perdida": "Pérdida Severa (Corte ~16kHz)",
+        "perdida_pct": perdida_pct,
+        "compresion": f"Lossy Compresión Alta ({eff_kbps} kbps)",
+        "es_fake": False,
+        "badge_color": "red",
+        "cutoff_khz": cutoff,
+    }
+
+
 class AuditCacheDB:
     """Motor de persistencia y caché SQLite para perfiles espectrales, LUFS y huellas acústicas."""
     AUDIT_CACHE_VERSION = AUDIT_CACHE_VERSION
@@ -604,31 +748,55 @@ class AuditCacheDB:
                 spec_pts = json.loads(c_aud["spectrum_json"])
             except Exception:
                 pass
-        is_fake_c = bool(c_aud.get("es_fake", 0))
         cutoff_c = round(float(c_aud.get("cutoff_khz") or 0.0), 1)
-        calidad_c = str(c_aud.get("calidad") or ("Baja" if is_fake_c else "Alta"))
-        perdida_c = str(c_aud.get("perdida") or ("Compresión" if is_fake_c else "Sin Pérdida"))
-        perdida_pct_c = float(
-            c_aud.get("perdida_pct")
-            if c_aud.get("perdida_pct") is not None
-            else (track.get("perdida_pct") if is_fake_c else 0.0)
-        )
-        compresion_c = str(
-            c_aud.get("compresion")
-            or ("Lossy Transcode" if is_fake_c else "")
-        )
+        raw_status = str(c_aud.get("status") or "Lossless OK")
+        raw_cal = str(c_aud.get("calidad") or ("Baja" if bool(c_aud.get("es_fake", 0)) else "Alta"))
+        raw_perdida = str(c_aud.get("perdida") or ("Compresión" if bool(c_aud.get("es_fake", 0)) else "Sin Pérdida"))
+        raw_compresion = str(c_aud.get("compresion") or "")
+        fmt_c = str(c_aud.get("format") or track.get("format") or "").upper().strip()
+        kbps_c = int(c_aud.get("bitrate_kbps") or track.get("bitrate_kbps") or 0)
+        sr_khz_c = float(c_aud.get("sample_rate_khz") or track.get("sample_rate_khz") or 44.1)
+
+        is_corrupt_c = ("corrupt" in raw_status.lower()) or ("corrupt" in raw_cal.lower()) or ("truncad" in raw_status.lower())
+        is_renamed_fake_c = "FAKE (" in raw_status.upper()
+
+        if cutoff_c > 0 and fmt_c and not is_corrupt_c and not is_renamed_fake_c:
+            bd_c = 24 if "24-bit" in raw_compresion else (32 if "32-bit" in raw_compresion else 16)
+            re_diag = _classify_quality_from_metrics(
+                fmt_c, cutoff_c, samplerate=int(round(sr_khz_c * 1000)), bit_depth=bd_c, bitrate_kbps=kbps_c
+            )
+            is_fake_c = bool(re_diag["es_fake"])
+            status_c = re_diag["status"]
+            calidad_c = re_diag["calidad"]
+            perdida_c = re_diag["perdida"]
+            perdida_pct_c = float(re_diag["perdida_pct"])
+            compresion_c = re_diag["compresion"]
+            badge_c = re_diag["badge_color"]
+        else:
+            is_fake_c = bool(c_aud.get("es_fake", 0))
+            status_c = raw_status
+            calidad_c = raw_cal
+            perdida_c = raw_perdida
+            perdida_pct_c = float(
+                c_aud.get("perdida_pct")
+                if c_aud.get("perdida_pct") is not None
+                else (track.get("perdida_pct") if is_fake_c else 0.0)
+            )
+            compresion_c = raw_compresion or ("Lossy Transcode" if is_fake_c else "")
+            badge_c = "red" if is_fake_c else "green"
+
         resolved_size = int(filesize if filesize is not None else (c_aud.get("filesize") or track.get("filesize") or 0))
         track.update({
-            "status": str(c_aud.get("status") or "Lossless OK"),
+            "status": status_c,
             "cutoff_khz": cutoff_c,
             "lufs": float(c_aud.get("lufs", -10.0)),
             "true_peak": float(c_aud.get("true_peak", -0.1)),
             "low_ratio": float(c_aud.get("low_ratio", track.get("low_ratio", 33.3))),
             "mid_ratio": float(c_aud.get("mid_ratio", track.get("mid_ratio", 33.3))),
             "high_ratio": float(c_aud.get("high_ratio", track.get("high_ratio", 33.4))),
-            "format": str(c_aud.get("format") or track.get("format") or ""),
-            "bitrate_kbps": int(c_aud.get("bitrate_kbps") or track.get("bitrate_kbps") or 0),
-            "sample_rate_khz": float(c_aud.get("sample_rate_khz") or track.get("sample_rate_khz") or 44.1),
+            "format": fmt_c,
+            "bitrate_kbps": kbps_c,
+            "sample_rate_khz": sr_khz_c,
             "es_fake": is_fake_c,
             "calidad": calidad_c,
             "perdida": perdida_c,
@@ -637,11 +805,11 @@ class AuditCacheDB:
             "acoustic_role": str(c_aud.get("acoustic_role") or track.get("acoustic_role") or "Balanced Full-Range"),
             "acoustic_fp": str(c_aud.get("acoustic_fp") or ""),
             "spectrum": spec_pts if spec_pts else track.get("spectrum", []),
-            "badge_color": "red" if is_fake_c else "green",
+            "badge_color": badge_c,
             "filesize": resolved_size,
             "is_audited": True,
             "audit_cached": True,
-            "audit_version": int(c_aud.get("audit_version") or self.AUDIT_CACHE_VERSION),
+            "audit_version": int(c_aud.get("audit_version") or AUDIT_CACHE_VERSION),
         })
         if normalize_comment and track.get("comment"):
             track["comment"] = MoodIntelligenceService.normalizar_orden_comentario_tactico(track["comment"])
@@ -1472,91 +1640,28 @@ class AuditService:
                 "badge_color": "red"
             }
 
-        is_lossless = format_clean in ("FLAC", "WAV", "AIFF", "AIF", "ALAC")
         sr_khz = round(samplerate / 1000.0, 1) if samplerate else 44.1
-        nyquist_khz = round(samplerate / 2000.0, 2) if samplerate else 22.05
-        cutoff = round(float(cutoff_khz), 1) if cutoff_khz > 0 else 0.0
-
-        if is_lossless:
-            if cutoff == 0.0:
-                estado = f"{format_clean} (Cargado)"
-                calidad = "Pendiente Auditoría"
-                perdida_desc = "Sin auditar"
-                perdida_pct = 0.0
-                compresion = f"Lossless {bit_depth}-bit / {sr_khz}kHz"
-                es_fake = False
-                badge_color = "zinc"
-            elif samplerate >= 88200 and cutoff >= 24.0:
-                estado = "HI-RES LOSSLESS"
-                calidad = "Alta (Hi-Res Master)"
-                perdida_desc = "Sin Pérdida (Lossless Puro)"
-                perdida_pct = 0.0
-                compresion = f"Lossless {bit_depth}-bit / {sr_khz}kHz"
-                es_fake = False
-                badge_color = "purple"
-            elif cutoff >= 20.0:
-                estado = f"{format_clean} VERDADERO"
-                calidad = "Alta"
-                perdida_desc = "Sin Pérdida (Lossless)"
-                perdida_pct = 0.0
-                compresion = f"Lossless {bit_depth}-bit / {sr_khz}kHz"
-                es_fake = False
-                badge_color = "green"
-            else:
-                # Upscale / Transcode Falso: Contenedor lossless pero corte de frecuencias típico de MP3
-                estado = f"{format_clean} FAKE"
-                es_fake = True
-                badge_color = "red"
-                perdida_desc = "Pérdida por Transcode Falso"
-                perdida_pct = round(max(0.0, (1.0 - (cutoff / min(nyquist_khz, 22.05))) * 100.0), 1)
-                if cutoff <= 16.5:
-                    calidad = "Baja (Origen MP3 128k)"
-                    compresion = "Transcode Falso (MP3 128k → Lossless)"
-                elif cutoff <= 18.5:
-                    calidad = "Media (Origen MP3 192k)"
-                    compresion = "Transcode Falso (MP3 192k → Lossless)"
-                else:
-                    calidad = "Media-Alta (Origen MP3 320k)"
-                    compresion = "Transcode Falso (MP3 320k → Lossless)"
-        else:
-            # Formatos Comprimidos con Pérdida Legítimos (MP3, AAC, M4A, OGG)
-            es_fake = False
-            effective_kbps = bitrate_kbps if bitrate_kbps > 0 else (320 if cutoff >= 20.0 else (192 if cutoff >= 17.5 else 128))
-            if effective_kbps >= 310 or cutoff >= 20.0:
-                estado = f"{format_clean} 320k (HQ)"
-                calidad = "Alta"
-                perdida_desc = "Compresión Ligera (Corte ~20.5kHz)"
-                perdida_pct = round(max(0.0, (1.0 - (cutoff / 22.05)) * 100.0), 1) if cutoff > 0 else 7.0
-                compresion = f"Lossy CBR/VBR ({effective_kbps} kbps)"
-                badge_color = "cyan"
-            elif effective_kbps >= 190 or cutoff >= 17.5:
-                estado = f"{format_clean} {effective_kbps}k (MQ)"
-                calidad = "Media"
-                perdida_desc = "Compresión Media (Corte ~18.5kHz)"
-                perdida_pct = round(max(0.0, (1.0 - (cutoff / 22.05)) * 100.0), 1) if cutoff > 0 else 18.0
-                compresion = f"Lossy ({effective_kbps} kbps)"
-                badge_color = "yellow"
-            else:
-                estado = f"{format_clean} {effective_kbps}k (Baja)"
-                calidad = "Baja"
-                perdida_desc = "Pérdida Severa (Corte ~16kHz)"
-                perdida_pct = round(max(0.0, (1.0 - (cutoff / 22.05)) * 100.0), 1) if cutoff > 0 else 28.0
-                compresion = f"Lossy Compresión Alta ({effective_kbps} kbps)"
-                badge_color = "red"
+        diag_core = _classify_quality_from_metrics(
+            format_clean=format_clean,
+            cutoff_khz=cutoff_khz,
+            samplerate=samplerate or 44100,
+            bit_depth=bit_depth or 16,
+            bitrate_kbps=bitrate_kbps or 0,
+        )
 
         return {
-            "status": estado,
-            "calidad": calidad,
-            "perdida": perdida_desc,
-            "perdida_pct": perdida_pct,
-            "compresion": compresion,
-            "cutoff_khz": cutoff,
+            "status": diag_core["status"],
+            "calidad": diag_core["calidad"],
+            "perdida": diag_core["perdida"],
+            "perdida_pct": diag_core["perdida_pct"],
+            "compresion": diag_core["compresion"],
+            "cutoff_khz": diag_core["cutoff_khz"],
             "sample_rate_khz": sr_khz,
             "bitrate_kbps": bitrate_kbps,
             "bit_depth": bit_depth,
             "format": format_clean,
-            "es_fake": es_fake,
-            "badge_color": badge_color
+            "es_fake": diag_core["es_fake"],
+            "badge_color": diag_core["badge_color"]
         }
 
     def cancelar_proceso(self):
@@ -3960,7 +4065,9 @@ return folderPath'''
         score = 50.0
 
         if fmt in ("FLAC", "WAV", "AIFF", "AIF", "ALAC"):
-            if es_fake:
+            if "CORRUPT" in str(track.get("status") or "").upper() or "CORRUPT" in str(track.get("calidad") or "").upper():
+                score = 15.0 + min(10.0, cutoff * 0.4)
+            elif es_fake or (0.0 < cutoff < 19.5):
                 # Transcode falso: penalizar fuertemente
                 score = 30.0 + min(20.0, cutoff)
             else:
@@ -3973,9 +4080,17 @@ return folderPath'''
                     score += 5.0
                 if cutoff >= 20.0:
                     score += 5.0
+                elif cutoff >= 19.5:
+                    score += 3.0
         elif fmt in ("MP3", "M4A", "AAC", "OGG"):
-            if bitrate >= 310 or cutoff >= 20.0:
+            if 0.0 < cutoff < 16.5:
+                score = 35.0
+            elif 0.0 < cutoff < 18.0:
+                score = 52.0
+            elif bitrate >= 310 or cutoff >= 20.0:
                 score = 75.0
+            elif bitrate >= 250 and cutoff >= 19.5:
+                score = 73.0
             elif bitrate >= 240:
                 score = 65.0
             elif bitrate >= 190 or cutoff >= 17.5:
@@ -4066,11 +4181,33 @@ return folderPath'''
 
         clave_info = {}
         tit_to_claves = collections.defaultdict(list)
+        fp_to_clave = {}
+
+        def _dur_sec_of(item: dict) -> float:
+            ds = item.get("duration_sec")
+            if ds:
+                try:
+                    return float(ds)
+                except (TypeError, ValueError):
+                    pass
+            dur_txt = str(item.get("duration") or "")
+            if ":" in dur_txt:
+                try:
+                    parts = [float(p) for p in dur_txt.split(":")]
+                    if len(parts) == 2:
+                        return parts[0] * 60.0 + parts[1]
+                    if len(parts) == 3:
+                        return parts[0] * 3600.0 + parts[1] * 60.0 + parts[2]
+                except ValueError:
+                    pass
+            return 0.0
 
         for trk in tracks:
             art_raw = str(trk.get("artist") or trk.get("a") or "").strip()
             tit_raw = str(trk.get("title") or trk.get("t") or "").strip()
             path_val = trk.get("path") or trk.get("f") or trk.get("filename") or ""
+            fp_val = str(trk.get("acoustic_fp") or "").strip()
+            dur_val = _dur_sec_of(trk)
 
             if art_raw.lower() in unknown_artists:
                 art_raw = ""
@@ -4098,7 +4235,7 @@ return folderPath'''
             tit_norm = self._normalizar_para_deduplicacion(tit_base if tit_base else tit_raw)
 
             # Clave de agrupación primaria segura: Artista normalizado + Título base nuclear
-            # DIFERENTES CANCIONES NUNCA SE AGRUPAN JUNTAS
+            # DIFERENTES CANCIONES NUNCA SE AGRUPAN JUNTAS (salvo huella acústica exacta)
             if art_norm and tit_norm:
                 clave = f"{art_norm}__{tit_norm}"
             elif tit_norm:
@@ -4107,6 +4244,15 @@ return folderPath'''
                 fname = os.path.splitext(os.path.basename(path_val))[0]
                 fname_norm = self._normalizar_para_deduplicacion(fname)
                 clave = f"file__{fname_norm}" if fname_norm else f"track_{trk.get('id', id(trk))}"
+
+            if len(fp_val) >= 12:
+                prev_fp = fp_to_clave.get(fp_val)
+                if prev_fp is not None:
+                    prev_clave, prev_dur = prev_fp
+                    if prev_dur == 0.0 or dur_val == 0.0 or abs(prev_dur - dur_val) <= 3.0:
+                        clave = prev_clave
+                else:
+                    fp_to_clave[fp_val] = (clave, dur_val)
 
             grupos_dict[clave].append(trk)
             if clave not in clave_info and art_tokens and tit_norm and len(tit_norm) >= 4 and tit_norm not in generic_titles:
@@ -4162,17 +4308,30 @@ return folderPath'''
                 t_copy["size_bytes"] = size_bytes
 
                 # Detección inteligente de versión DJ (Extended vs Radio vs Dub vs Remix vs Acapella)
-                search_v = f"{t.get('title', '')} {t.get('t', '')} {t.get('filename', '')} {t.get('f', '')} {path}"
+                fname_stem = os.path.splitext(os.path.basename(str(t.get('filename') or t.get('f') or path or '')))[0]
+                search_v = f"{t.get('title', '')} {t.get('t', '')} {fname_stem}".strip()
                 v_type = TagSanitizerService.extraer_tipo_version(search_v)
                 v_key = TagSanitizerService.extraer_clave_version(search_v)
                 t_copy["version_type"] = v_type
                 t_copy["version_key"] = v_key
+                t_copy["_fp"] = str(t.get("acoustic_fp") or "").strip()
+                t_copy["_dur_sec"] = _dur_sec_of(t)
                 trks_evaluados.append(t_copy)
 
-            # Clasificación y marcado de duplicados (agrupando por clave de versión exacta para proteger remixes distintos)
+            # Clasificación y marcado de duplicados (unificando copias idénticas por huella acústica o versión exacta)
             por_version = collections.defaultdict(list)
+            fp_version_bucket = {}
             for t_item in trks_evaluados:
-                por_version[t_item["version_key"]].append(t_item)
+                fp_i = t_item.get("_fp", "")
+                dur_i = t_item.get("_dur_sec", 0.0)
+                bucket_key = t_item["version_key"]
+                if len(fp_i) >= 12:
+                    prev_v = fp_version_bucket.get(fp_i)
+                    if prev_v is not None and (prev_v[1] == 0.0 or dur_i == 0.0 or abs(prev_v[1] - dur_i) <= 3.0):
+                        bucket_key = prev_v[0]
+                    else:
+                        fp_version_bucket[fp_i] = (bucket_key, dur_i)
+                por_version[bucket_key].append(t_item)
 
             duplicados_en_este_grupo = 0
             tiene_hermanas = len(por_version) > 1

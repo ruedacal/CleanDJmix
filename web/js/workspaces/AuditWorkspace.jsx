@@ -1380,9 +1380,9 @@ export const AuditWorkspace = ({
             return true;
         }
 
-        // 2. Corte espectral prematuro en FLAC auditado (< 20.0 kHz, típico transcode desde MP3/AAC)
+        // 2. Corte espectral prematuro en FLAC auditado (< 19.5 kHz, transcode desde MP3/AAC)
         const cutoff = Number(t.cutoff_khz) || 0;
-        if (cutoff > 0 && cutoff < 20.0) return true;
+        if (cutoff > 0 && cutoff < 19.5) return true;
 
         // 3. Pérdida espectral porcentual detectable (>= 15%)
         const perdida = Number(t.perdida_pct) || 0;
@@ -1413,14 +1413,14 @@ export const AuditWorkspace = ({
         ) {
             return true;
         }
-        // 3. MP3 con bitrate bajo (< 310 kbps)
+        // 3. MP3 con bitrate bajo (< 250 kbps, o < 310 kbps si no supera 19.5 kHz en FFT)
         const bitrate = Number(t.bitrate_kbps) || 0;
-        if (fmt === 'MP3' && bitrate > 0 && bitrate < 310) {
+        const cutoff = Number(t.cutoff_khz) || 0;
+        if (fmt === 'MP3' && bitrate > 0 && (bitrate < 250 || (bitrate < 310 && cutoff > 0 && cutoff < 19.5))) {
             return true;
         }
         // 4. Corte espectral bajo en pistas auditadas
-        const cutoff = Number(t.cutoff_khz) || 0;
-        const minCutoff = (fmt === 'FLAC' || fmt === 'WAV' || fmt === 'AIFF' || fmt === 'AIF' || fmt === 'ALAC') ? 20.0 : 18.0;
+        const minCutoff = (fmt === 'FLAC' || fmt === 'WAV' || fmt === 'AIFF' || fmt === 'AIF' || fmt === 'ALAC') ? 19.5 : 18.0;
         if (cutoff > 0 && cutoff < minCutoff) {
             return true;
         }
@@ -6631,7 +6631,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                         style={{
                                                             height: `${heightPct}%`,
                                                             backgroundColor: isHighFreq 
-                                                                ? (fftAnalysisData.cutoff_khz >= 20.0 ? '#06b6d4' : '#ef4444')
+                                                                ? (fftAnalysisData.cutoff_khz >= 19.5 ? '#06b6d4' : '#ef4444')
                                                                 : (i < 15 ? '#22d3ee' : '#f59e0b')
                                                         }}
                                                         title={`Banda #${i + 1}: ${Math.round((i / 64) * 24)} kHz (${heightPct}%)`}
@@ -6650,7 +6650,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         <p>
                                             {fftAnalysisData.cutoff_khz >= 20.0 
                                                 ? "✅ El archivo contiene armónicos reales y energía sostenida por encima de los 20 kHz. Se certifica como audio auténticamente Lossless (no re-codificado desde MP3 a 320kbps)."
-                                                : "⚠️ Se detecta una caída vertical de energía en el corte de alta frecuencia típico de transcodificaciones con pérdida (MP3/AAC inflado a WAV/FLAC)."}
+                                                : fftAnalysisData.cutoff_khz >= 19.5
+                                                    ? "ℹ️ Caída suave entre 19.5 y 19.9 kHz (típica de másters clásicos o grabaciones analógicas). Aceptado sin alerta de transcode."
+                                                    : "⚠️ Se detecta una caída vertical de energía en el corte de alta frecuencia típico de transcodificaciones con pérdida (MP3/AAC inflado a WAV/FLAC)."}
                                         </p>
                                     </div>
                                 </>

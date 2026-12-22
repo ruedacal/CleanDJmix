@@ -56,7 +56,7 @@ class TagSanitizerService:
         """
         if not texto:
             return "standard"
-        s = texto.lower()
+        s = re.sub(r'\.(?:flac|mp3|wav|aiff?|m4a|ogg|opus|aac)\b', '', str(texto), flags=re.IGNORECASE).lower().strip()
         if "acapella" in s or "a capella" in s or "accapella" in s:
             return "acapella"
         if "instrumental" in s:
@@ -94,7 +94,8 @@ class TagSanitizerService:
         """
         if not texto:
             return "standard"
-        s = str(texto).lower().strip()
+        texto_clean = re.sub(r'\.(?:flac|mp3|wav|aiff?|m4a|ogg|opus|aac)\b', '', str(texto), flags=re.IGNORECASE).strip()
+        s = texto_clean.lower()
         
         # 1. Acapella
         if any(k in s for k in ["acapella", "a capella", "accapella"]):
@@ -123,24 +124,24 @@ class TagSanitizerService:
         # 9. Original Mix
         if any(k in s for k in ["original mix", "original version"]):
             return "original"
-        # 10. Intro / Outro / Live
-        if any(k in s for k in ["intro version", "intro edit", "intro mix", "intro"]):
+        # 10. Intro / Outro / Live (anclado a palabra completa para no confundir 'Live Fast' o 'Played a Live')
+        if any(k in s for k in ["intro version", "intro edit", "intro mix"]) or re.search(r'\bintro\b', s):
             return "intro"
         if any(k in s for k in ["outro version", "outro edit", "outro mix"]):
             return "outro"
-        if "live" in s and any(k in s for k in ["live version", "live mix", "[live]", "(live)"]):
+        if re.search(r'\b(?:live version|live mix|live edit|live recording|en vivo)\b|[\(\[]\s*live\s*[\)\]]', s):
             return "live"
 
         # 11. Remix o versión específica nombrada
-        m = re.search(r'[\(\[\{]([^\)\]\}]+)[\)\]\}]', texto)
+        m = re.search(r'[\(\[\{]([^\)\]\}]+)[\)\]\}]', texto_clean)
         if not m:
-            m = re.search(r'[-–—]\s*([^-\(\[\{]+)$', texto)
+            m = re.search(r'[-–—]\s*([^-\(\[\{]+)$', texto_clean)
 
         if m:
             sub = m.group(1).strip()
             sub_l = sub.lower()
-            if any(w in sub_l for w in ["remix", "re-edit", "reedit", "rework", "flip", "rmx", "version", "edit", "mix", "jam", "cut", "intro", "outro", "live", "dub"]):
-                norm_sub = re.sub(r'\b(remix|re-edit|reedit|rework|flip|rmx|version|edit|mix|jam|cut|intro|outro|live|dub)\b', '', sub_l)
+            if re.search(r'\b(remix|re-edit|reedit|rework|flip|rmx|version|edit|mix|jam|cut|intro|outro|dub)\b', sub_l):
+                norm_sub = re.sub(r'\b(remix|re-edit|reedit|rework|flip|rmx|version|edit|mix|jam|cut|intro|outro|dub)\b', '', sub_l)
                 norm_sub = re.sub(r'[^a-z0-9]', '', norm_sub)
                 if norm_sub:
                     return f"remix_{norm_sub}"

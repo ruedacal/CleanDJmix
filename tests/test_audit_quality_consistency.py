@@ -407,3 +407,67 @@ def test_api_audit_hydrate_endpoint_enriches_pending_tracks(monkeypatch, tmp_pat
     assert tr["calidad"] != "Pendiente Auditoría"
     assert tr["perdida"] != "Sin auditar"
     assert tr["comment"].startswith("Ubicación DJ: Peak time.")
+
+
+def test_quality_thresholds_tolerate_soft_flac_195_and_high_vbr_mp3(monkeypatch, tmp_path):
+    from services.export_service import ExportService
+
+    svc = _make_isolated_service(monkeypatch, tmp_path)
+    exp = ExportService()
+
+    # 1) FLAC con caída suave 19.7 kHz -> NO se marca FLAC FAKE
+    flac_soft = svc.diagnosticar_calidad_audio(
+        filepath="classic_90s.flac",
+        cutoff_khz=19.7,
+        samplerate=44100,
+        bit_depth=16,
+        bitrate_kbps=890,
+        fmt="FLAC",
+    )
+    assert flac_soft["es_fake"] is False
+    assert flac_soft["status"] == "FLAC (Corte Suave)"
+    assert exp._bad_quality_reason({**flac_soft, "title": "Classic", "path": "/m/classic.flac"}) == ""
+
+    # 2) Caché antigua de FLAC 19.7 kHz marcada como FAKE se actualiza al hidratar
+    upgraded = AuditCacheDB.apply_audit_cache_row(
+        {"path": "/m/classic.flac", "format": "FLAC"},
+        {
+            "filepath": "/m/classic.flac",
+            "format": "FLAC",
+            "cutoff_khz": 19.7,
+            "bitrate_kbps": 890,
+            "sample_rate_khz": 44.1,
+            "status": "FLAC FAKE",
+            "calidad": "Media-Alta (Origen MP3 320k)",
+            "es_fake": 1,
+            "filesize": 35_000_000,
+        },
+        normalize_comment=False,
+    )
+    assert upgraded["es_fake"] is False
+    assert upgraded["status"] == "FLAC (Corte Suave)"
+    assert exp._bad_quality_reason(upgraded) == ""
+
+    # 3) MP3 VBR >= 250 kbps con corte >= 19.5 kHz -> calidad Alta sin alerta
+    mp3_vbr = svc.diagnosticar_calidad_audio(
+        filepath="vbr_ok.mp3",
+        cutoff_khz=19.8,
+        samplerate=48000,
+        bit_depth=16,
+        bitrate_kbps=256,
+        fmt="MP3",
+    )
+    assert mp3_vbr["calidad"] == "Alta"
+    assert exp._bad_quality_reason({**mp3_vbr, "title": "VBR OK", "path": "/m/vbr.mp3"}) == ""
+
+    # 4) MP3 320 kbps falso (corte 15.8 kHz) -> Baja y alertado en Excel
+    mp3_upscaled = svc.diagnosticar_calidad_audio(
+        filepath="upscaled_320.mp3",
+        cutoff_khz=15.8,
+        samplerate=44100,
+        bit_depth=16,
+        bitrate_kbps=320,
+        fmt="MP3",
+    )
+    assert mp3_upscaled["calidad"] == "Baja"
+    assert exp._bad_quality_reason({**mp3_upscaled, "title": "Upscaled", "path": "/m/up.mp3"}) != ""
