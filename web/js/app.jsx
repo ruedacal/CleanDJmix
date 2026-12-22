@@ -283,7 +283,21 @@ const App = () => {
                 return;
             }
             const lower = msg.toLowerCase();
-            const isLoading = lower.includes('leyendo') || lower.includes('carga') || lower.includes('tags') || lower.includes('archivo') || lower.includes('indexando') || lower.includes('localizados');
+            const isLoading = (
+                lower.includes('leyendo') ||
+                lower.includes('carga') ||
+                lower.includes('tags') ||
+                lower.includes('archivo') ||
+                lower.includes('indexando') ||
+                lower.includes('localizados') ||
+                lower.includes('guardado') ||
+                lower.includes('guardando') ||
+                lower.includes('inyect') ||
+                lower.includes('carátula') ||
+                lower.includes('caratula') ||
+                lower.includes('serato') ||
+                lower.includes('sanitiz')
+            );
             if (isLoading || pct >= 100 || pct <= 0) {
                 setGlobalAuditInfo({
                     isAuditing: false,

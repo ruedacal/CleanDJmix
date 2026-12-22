@@ -324,11 +324,25 @@ def _cached_extract_cover(path: str, mtime_ns: int):
     return (None, None)
 
 
+def _resolve_existing_audio_path(path: str) -> str:
+    if path and os.path.isfile(path):
+        return path
+    try:
+        from services.audit_service import AuditService
+        resolved = AuditService.resolver_ruta_relocalizada(path, use_index=False)
+        if resolved and os.path.isfile(resolved):
+            return resolved
+    except Exception:
+        pass
+    return path
+
+
 @app.get("/cover")
 def get_cover(request: Request, path: str = Query(...)):
     """Extrae carátula en threadpool con LRU cache, ETag/304 y fallback nativo mutagen."""
+    resolved_path = _resolve_existing_audio_path(path)
     try:
-        st = os.stat(path)
+        st = os.stat(resolved_path)
     except OSError:
         raise HTTPException(status_code=404, detail="Archivo no encontrado")
 
@@ -340,7 +354,7 @@ def get_cover(request: Request, path: str = Query(...)):
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
 
-    data, mime = _cached_extract_cover(path, st.st_mtime_ns)
+    data, mime = _cached_extract_cover(resolved_path, st.st_mtime_ns)
     if data:
         return Response(content=data, media_type=mime, headers=headers)
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
@@ -415,6 +429,7 @@ def _get_browser_safe_audio_path(path: str) -> str:
 @app.get("/api/stream_audio")
 async def stream_audio(request: Request, path: str = Query(...)):
     """Streaming de audio local con soporte Range para reproductor de cabina y Radar."""
+    path = _resolve_existing_audio_path(path)
     if not os.path.exists(path) or not os.path.isfile(path):
         raise HTTPException(status_code=404, detail="Pista no encontrada en disco local")
 
@@ -1390,7 +1405,15 @@ async def api_metadata_save_batch(request: Request):
     data = await _safe_json(request)
     tracks = data.get("tracks", [])
     loop = asyncio.get_running_loop()
-    res = await loop.run_in_executor(None, lambda: mw.audit_svc.inyectar_lote_metadatos(tracks, mw._emitir_progreso_batch))
+
+    def _run_save():
+        try:
+            return mw.audit_svc.inyectar_lote_metadatos(tracks, mw._emitir_progreso_batch)
+        finally:
+            if hasattr(mw, "_limpiar_progreso_batch"):
+                mw._limpiar_progreso_batch()
+
+    res = await loop.run_in_executor(None, _run_save)
     return {"status": "ok", "result": res}
 
 

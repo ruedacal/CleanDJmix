@@ -12996,6 +12996,36 @@ img,svg{display:block;max-width:100%}
     const activeAbortControllerRef = useRef18(null);
     const activeLocalJobRef = useRef18(false);
     const lastProgressChangeRef = useRef18(Date.now());
+    const cleanupJobTimerRef = useRef18(null);
+    const cancelPendingUiReset = () => {
+      if (cleanupJobTimerRef.current) {
+        clearTimeout(cleanupJobTimerRef.current);
+        cleanupJobTimerRef.current = null;
+      }
+    };
+    const resetTransientProcessUi = () => {
+      cancelPendingUiReset();
+      activeLocalJobRef.current = false;
+      stopProgressPolling();
+      setIsAuditPaused(false);
+      setIsAuditing(false);
+      setIsLoadingDir(false);
+      setIsInjecting(false);
+      setIsExporting(false);
+      setBatchProgress(0);
+      setBatchStatusMsg("");
+      if (typeof onAuditProgressChange === "function") {
+        onAuditProgressChange({ isAuditing: false, progress: 0, statusMsg: "" });
+      }
+    };
+    const scheduleUiReset = (delayMs = 800, resetFn = null) => {
+      cancelPendingUiReset();
+      cleanupJobTimerRef.current = setTimeout(() => {
+        cleanupJobTimerRef.current = null;
+        if (activeLocalJobRef.current) return;
+        if (typeof resetFn === "function") resetFn();
+      }, delayMs);
+    };
     const [metricsCollapsed, setMetricsCollapsed] = useState20(() => {
       try {
         return localStorage.getItem("bw_metrics_collapsed") !== "false";
@@ -13092,11 +13122,6 @@ img,svg{display:block;max-width:100%}
           setBatchStatusMsg(msg);
           return;
         }
-        const lowerMsg = String(msg).toLowerCase();
-        const isAuditActionMsg = !lowerMsg.includes("indexando") && !lowerMsg.includes("localizados") && !lowerMsg.includes("guardando") && !lowerMsg.includes("car\xE1tula") && !lowerMsg.includes("caratula");
-        if (pct > 0 && pct < 100 && isAuditActionMsg) {
-          setIsAuditing(true);
-        }
         setBatchProgress(pct);
         setBatchStatusMsg(msg);
       };
@@ -13174,6 +13199,7 @@ img,svg{display:block;max-width:100%}
       var _a2;
       const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
       const colTracks = extractLibraryTracks(activeLib);
+      resetTransientProcessUi();
       if (colTracks.length > 0) {
         setSelectedAuditIds(/* @__PURE__ */ new Set());
         setSelectedLooseFiles([]);
@@ -14007,7 +14033,11 @@ img,svg{display:block;max-width:100%}
         resetAuditWorkspace(true);
       }
       if (true) {
+        cancelPendingUiReset();
+        isProcessCancelledRef.current = false;
+        setIsAuditPaused(false);
         activeLocalJobRef.current = true;
+        setIsAuditing(false);
         setIsLoadingDir(true);
         setBatchProgress(0);
         startProgressPolling();
@@ -14071,6 +14101,7 @@ img,svg{display:block;max-width:100%}
           activeLocalJobRef.current = false;
           setIsAppendMode(false);
           setIsLoadingDir(false);
+          setIsAuditing(false);
           setBatchProgress(0);
           setBatchStatusMsg("");
           if (typeof onAuditProgressChange === "function") {
@@ -14122,13 +14153,14 @@ img,svg{display:block;max-width:100%}
         auditedTracks.forEach((tr) => {
           const p = (tr == null ? void 0 : tr.path) || (tr == null ? void 0 : tr.file_path) || (tr == null ? void 0 : tr.filepath) || (tr == null ? void 0 : tr.f);
           if (p) byPath.set(String(p), tr);
+          if (tr == null ? void 0 : tr.original_path) byPath.set(String(tr.original_path), tr);
         });
         const targetedSet = new Set(target.map(String));
         nextTracks = prevTracks.map((orig) => {
           const p = (orig == null ? void 0 : orig.path) || (orig == null ? void 0 : orig.file_path) || (orig == null ? void 0 : orig.filepath) || (orig == null ? void 0 : orig.f);
           if (p && byPath.has(String(p))) {
             const updated = byPath.get(String(p));
-            return { ...orig, ...updated, id: orig.id !== void 0 ? orig.id : updated.id };
+            return { ...orig, ...updated, path: updated.path || orig.path, id: orig.id !== void 0 ? orig.id : updated.id };
           }
           if (p && targetedSet.has(String(p))) {
             return { ...orig, status: "Archivo no encontrado en disco", missing_file: true };
@@ -14155,7 +14187,10 @@ img,svg{display:block;max-width:100%}
         alert("Por favor selecciona una carpeta o carga pistas sueltas primero.");
         return;
       }
-      if (!isAuditing) {
+      if (!isAuditing && !isLoadingDir && !isInjecting) {
+        cancelPendingUiReset();
+        isProcessCancelledRef.current = false;
+        setIsAuditPaused(false);
         activeLocalJobRef.current = true;
         setIsAuditing(true);
         setBatchProgress(0);
@@ -14200,24 +14235,28 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
         } finally {
           stopProgressPolling();
           activeLocalJobRef.current = false;
-          setTimeout(() => {
+          scheduleUiReset(800, () => {
             setIsAuditing(false);
             setBatchProgress(0);
             setBatchStatusMsg("");
             if (typeof onAuditProgressChange === "function") {
               onAuditProgressChange({ isAuditing: false, progress: 0, statusMsg: "" });
             }
-          }, 800);
+          });
         }
       }
     };
     const handleEjecutarAuditoriaLote = async (overrideOpts = null) => {
+      if (isAuditing || isLoadingDir || isInjecting) return;
       const target = resolveAuditTargets(null, { preferTracks: true });
       if (!target || Array.isArray(target) && target.length === 0) {
         alert("Por favor selecciona una carpeta o carga pistas sueltas primero con 'Cargar Colecci\xF3n'.");
         return;
       }
       const opts = overrideOpts || batchConfigOpts || {};
+      cancelPendingUiReset();
+      isProcessCancelledRef.current = false;
+      setIsAuditPaused(false);
       activeLocalJobRef.current = true;
       setIsAuditing(true);
       setBatchProgress(0);
@@ -14251,9 +14290,13 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
             }
             setBatchProgress(100);
             const missingOnDiskCount = Array.isArray(target) ? Math.max(0, target.length - auditedOnly.length) : 0;
-            const doneMsg = missingOnDiskCount > 0 ? `\u2713 ${auditedOnly.length} pistas analizadas (${missingOnDiskCount} no encontradas en disco)` : `\u2713 An\xE1lisis completado con \xE9xito (${auditedOnly.length} pistas)`;
+            const relocatedCount = Number(res.relocated_count || 0);
+            const extras = [];
+            if (relocatedCount > 0) extras.push(`${relocatedCount} reubicadas en disco`);
+            if (missingOnDiskCount > 0) extras.push(`${missingOnDiskCount} no encontradas en disco`);
+            const doneMsg = extras.length > 0 ? `\u2713 ${auditedOnly.length} pistas analizadas (${extras.join(" \xB7 ")})` : `\u2713 An\xE1lisis completado con \xE9xito (${auditedOnly.length} pistas)`;
             setSaveFeedback(doneMsg);
-            setTimeout(() => setSaveFeedback(""), 5e3);
+            setTimeout(() => setSaveFeedback(""), missingOnDiskCount > 0 || relocatedCount > 0 ? 9e3 : 5e3);
             if (opts.detectDuplicates && (res.duplicates || 0) > 0) {
               setDuplicateModalOpen(true);
             }
@@ -14284,11 +14327,11 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       } finally {
         stopProgressPolling();
         activeLocalJobRef.current = false;
-        setTimeout(() => {
+        scheduleUiReset(800, () => {
           setIsAuditing(false);
           setBatchProgress(0);
           setBatchStatusMsg("");
-        }, 800);
+        });
       }
     };
     const handleExportarXLS = async () => {
@@ -14685,6 +14728,7 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         genre_mood: true,
         cover: true
       };
+      cancelPendingUiReset();
       isProcessCancelledRef.current = false;
       activeLocalJobRef.current = true;
       activeAbortControllerRef.current = new AbortController();
@@ -14755,11 +14799,12 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         activeAbortControllerRef.current = null;
         activeLocalJobRef.current = false;
         stopProgressPolling();
-        setTimeout(() => {
+        scheduleUiReset(1200, () => {
           setIsInjecting(false);
+          setIsAuditing(false);
           setBatchProgress(0);
           setBatchStatusMsg("");
-        }, 1200);
+        });
       }
     };
     const handleInyectarSeratoLote = handleGuardarTodoEnFicheros;
@@ -14768,7 +14813,9 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
         if (!tracks || tracks.length === 0) alert("No hay pistas cargadas para verificar el BeatGrid.");
         return;
       }
+      cancelPendingUiReset();
       isProcessCancelledRef.current = false;
+      setIsAuditPaused(false);
       activeLocalJobRef.current = true;
       setIsAuditing(true);
       setBatchProgress(0);
@@ -14822,11 +14869,11 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
       } finally {
         activeLocalJobRef.current = false;
         stopProgressPolling();
-        setTimeout(() => {
+        scheduleUiReset(1400, () => {
           setIsAuditing(false);
           setBatchProgress(0);
           setBatchStatusMsg("");
-        }, 1400);
+        });
       }
     };
     const [isAuditPaused, setIsAuditPaused] = useState20(false);
@@ -14850,6 +14897,7 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
       }
     };
     const handleCancelarProceso = async () => {
+      cancelPendingUiReset();
       isProcessCancelledRef.current = true;
       activeLocalJobRef.current = false;
       stopProgressPolling();
@@ -15724,14 +15772,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           /* @__PURE__ */ React.createElement("span", { className: "truncate" }, item.name)
         );
       })
-    ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, saveFeedback && /* @__PURE__ */ React.createElement(
-      "span",
-      {
-        className: `text-xs font-mono font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md ${String(saveFeedback).includes("\u26A0\uFE0F") ? "text-amber-300" : "text-djgreen-400"}`,
-        title: saveFeedback
-      },
-      saveFeedback
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-djzinc-950/80 p-0.5 rounded-xl border border-djzinc-800 shrink-0" }, /* @__PURE__ */ React.createElement(
+    ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-djzinc-950/80 p-0.5 rounded-xl border border-djzinc-800 shrink-0" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -15771,7 +15812,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       },
       /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }),
       /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, t("btn_cancel") || "Cancelar")
-    ))), /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar select-none", role: "toolbar", "aria-label": "Acciones de biblioteca" }, /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar-group" }, /* @__PURE__ */ React.createElement(WsButton, { variant: "primary", icon: Icons.Folder, label: "Cargar Colecci\xF3n", onClick: handleExplorar, title: "Cargar carpetas completas o pistas desde el explorador" }), /* @__PURE__ */ React.createElement(WsButton, { icon: Icons.Layers, label: "Colecci\xF3n", onClick: handleCargarColeccionGuardada, title: "Cargar la colecci\xF3n guardada en la app en la tabla de auditor\xEDa" }), /* @__PURE__ */ React.createElement(
+    ))), /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar select-none", role: "toolbar", "aria-label": "Acciones de biblioteca" }, /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar-group" }, /* @__PURE__ */ React.createElement(WsButton, { variant: "primary", icon: Icons.Folder, label: "Cargar Colecci\xF3n", onClick: handleExplorar, title: "Cargar carpetas completas o pistas desde el explorador" }), /* @__PURE__ */ React.createElement(WsButton, { icon: Icons.Layers, label: "Colecci\xF3n", onClick: () => handleCargarColeccionGuardada(), title: "Cargar la colecci\xF3n guardada en la app en la tabla de auditor\xEDa" }), /* @__PURE__ */ React.createElement(
       AddToCollectionMenu,
       {
         customLibraries,
@@ -15837,7 +15878,25 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           { id: "xlsx", label: "Informe Excel", ext: ".XLSX", desc: "Hojas por destino y auditor\xEDa", Logo: null, onClick: handleExportarXLS }
         ]
       }
-    ))), (isAuditing || isLoadingDir || isExporting || isInjecting || batchProgress > 0) && /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-900 border-b border-djzinc-800 px-4 py-2.5 flex flex-col gap-1.5 shrink-0 transition-all" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center text-xs font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-semibold truncate flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `w-2 h-2 rounded-full ${isAuditPaused ? "bg-amber-400" : "bg-emerald-400"} animate-pulse` }), isAuditPaused ? "\u23F8 Auditor\xEDa en pausa (cero p\xE9rdida de datos, puedes reanudar cuando quieras)" : batchStatusMsg || (isLoadingDir ? "Leyendo metadatos de archivos..." : isAuditing ? "Auditando colecci\xF3n..." : isExporting ? "Generando Excel..." : isInjecting ? "Inyectando metadatos..." : "Procesando...")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-bold font-mono" }, batchProgress, "%"), /* @__PURE__ */ React.createElement(
+    ))), saveFeedback && /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        role: "status",
+        className: `px-4 py-2 border-b text-xs font-mono font-bold flex items-start justify-between gap-3 shrink-0 ${String(saveFeedback).includes("\u26A0\uFE0F") ? "bg-amber-950/60 border-amber-500/40 text-amber-200" : "bg-emerald-950/50 border-emerald-500/35 text-djgreen-400"}`
+      },
+      /* @__PURE__ */ React.createElement("span", { className: "whitespace-normal break-words leading-relaxed flex-1 min-w-0" }, saveFeedback),
+      /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => setSaveFeedback(""),
+          className: "shrink-0 px-1.5 py-0.5 rounded bg-black/40 hover:bg-black/70 border border-white/15 text-[11px] leading-none cursor-pointer",
+          "aria-label": "Cerrar aviso",
+          title: "Cerrar aviso"
+        },
+        "\xD7"
+      )
+    ), (isAuditing || isLoadingDir || isExporting || isInjecting || batchProgress > 0) && /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-900 border-b border-djzinc-800 px-4 py-2.5 flex flex-col gap-1.5 shrink-0 transition-all" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center text-xs font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-semibold truncate flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `w-2 h-2 rounded-full ${isAuditPaused ? "bg-amber-400" : "bg-emerald-400"} animate-pulse` }), isAuditPaused ? "\u23F8 Auditor\xEDa en pausa (cero p\xE9rdida de datos, puedes reanudar cuando quieras)" : batchStatusMsg || (isLoadingDir ? "Leyendo metadatos de archivos..." : isAuditing ? "Auditando colecci\xF3n..." : isExporting ? "Generando Excel..." : isInjecting ? "Inyectando metadatos..." : "Procesando...")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-emerald-400 font-bold font-mono" }, batchProgress, "%"), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -34432,7 +34491,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           return;
         }
         const lower = msg.toLowerCase();
-        const isLoading = lower.includes("leyendo") || lower.includes("carga") || lower.includes("tags") || lower.includes("archivo") || lower.includes("indexando") || lower.includes("localizados");
+        const isLoading = lower.includes("leyendo") || lower.includes("carga") || lower.includes("tags") || lower.includes("archivo") || lower.includes("indexando") || lower.includes("localizados") || lower.includes("guardado") || lower.includes("guardando") || lower.includes("inyect") || lower.includes("car\xE1tula") || lower.includes("caratula") || lower.includes("serato") || lower.includes("sanitiz");
         if (isLoading || pct >= 100 || pct <= 0) {
           setGlobalAuditInfo({
             isAuditing: false,

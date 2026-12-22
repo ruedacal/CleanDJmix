@@ -707,6 +707,39 @@ export const AuditWorkspace = ({
     const activeAbortControllerRef = useRef(null);
     const activeLocalJobRef = useRef(false);
     const lastProgressChangeRef = useRef(Date.now());
+    const cleanupJobTimerRef = useRef(null);
+
+    const cancelPendingUiReset = () => {
+        if (cleanupJobTimerRef.current) {
+            clearTimeout(cleanupJobTimerRef.current);
+            cleanupJobTimerRef.current = null;
+        }
+    };
+
+    const resetTransientProcessUi = () => {
+        cancelPendingUiReset();
+        activeLocalJobRef.current = false;
+        stopProgressPolling();
+        setIsAuditPaused(false);
+        setIsAuditing(false);
+        setIsLoadingDir(false);
+        setIsInjecting(false);
+        setIsExporting(false);
+        setBatchProgress(0);
+        setBatchStatusMsg('');
+        if (typeof onAuditProgressChange === 'function') {
+            onAuditProgressChange({ isAuditing: false, progress: 0, statusMsg: '' });
+        }
+    };
+
+    const scheduleUiReset = (delayMs = 800, resetFn = null) => {
+        cancelPendingUiReset();
+        cleanupJobTimerRef.current = setTimeout(() => {
+            cleanupJobTimerRef.current = null;
+            if (activeLocalJobRef.current) return;
+            if (typeof resetFn === 'function') resetFn();
+        }, delayMs);
+    };
 
     // UX CABINA: Estado de colapso de las 8 tarjetas de métricas (maximiza espacio vertical para ver más pistas y waveforms)
     const [metricsCollapsed, setMetricsCollapsed] = useState(() => {
@@ -813,11 +846,6 @@ export const AuditWorkspace = ({
                 setBatchStatusMsg(msg);
                 return;
             }
-            const lowerMsg = String(msg).toLowerCase();
-            const isAuditActionMsg = !lowerMsg.includes('indexando') && !lowerMsg.includes('localizados') && !lowerMsg.includes('guardando') && !lowerMsg.includes('carátula') && !lowerMsg.includes('caratula');
-            if (pct > 0 && pct < 100 && isAuditActionMsg) {
-                setIsAuditing(true);
-            }
             setBatchProgress(pct);
             setBatchStatusMsg(msg);
         };
@@ -900,6 +928,7 @@ export const AuditWorkspace = ({
     const handleCargarColeccionGuardada = (targetLibId = null) => {
         const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
         const colTracks = extractLibraryTracks(activeLib);
+        resetTransientProcessUi();
         if (colTracks.length > 0) {
             setSelectedAuditIds(new Set());
             setSelectedLooseFiles([]);
@@ -1876,7 +1905,11 @@ export const AuditWorkspace = ({
             resetAuditWorkspace(true);
         }
         if (true) {
+            cancelPendingUiReset();
+            isProcessCancelledRef.current = false;
+            setIsAuditPaused(false);
             activeLocalJobRef.current = true;
+            setIsAuditing(false);
             setIsLoadingDir(true);
             setBatchProgress(0);
             startProgressPolling();
@@ -1940,6 +1973,7 @@ export const AuditWorkspace = ({
                 activeLocalJobRef.current = false;
                 setIsAppendMode(false);
                 setIsLoadingDir(false);
+                setIsAuditing(false);
                 setBatchProgress(0);
                 setBatchStatusMsg('');
                 if (typeof onAuditProgressChange === 'function') {
@@ -1998,13 +2032,14 @@ export const AuditWorkspace = ({
             auditedTracks.forEach((tr) => {
                 const p = tr?.path || tr?.file_path || tr?.filepath || tr?.f;
                 if (p) byPath.set(String(p), tr);
+                if (tr?.original_path) byPath.set(String(tr.original_path), tr);
             });
             const targetedSet = new Set(target.map(String));
             nextTracks = prevTracks.map((orig) => {
                 const p = orig?.path || orig?.file_path || orig?.filepath || orig?.f;
                 if (p && byPath.has(String(p))) {
                     const updated = byPath.get(String(p));
-                    return { ...orig, ...updated, id: orig.id !== undefined ? orig.id : updated.id };
+                    return { ...orig, ...updated, path: updated.path || orig.path, id: orig.id !== undefined ? orig.id : updated.id };
                 }
                 if (p && targetedSet.has(String(p))) {
                     return { ...orig, status: 'Archivo no encontrado en disco', missing_file: true };
@@ -2033,7 +2068,10 @@ export const AuditWorkspace = ({
             alert("Por favor selecciona una carpeta o carga pistas sueltas primero.");
             return;
         }
-        if (true && !isAuditing) {
+        if (true && !isAuditing && !isLoadingDir && !isInjecting) {
+            cancelPendingUiReset();
+            isProcessCancelledRef.current = false;
+            setIsAuditPaused(false);
             activeLocalJobRef.current = true;
             setIsAuditing(true);
             setBatchProgress(0);
@@ -2070,25 +2108,29 @@ export const AuditWorkspace = ({
             } finally {
                 stopProgressPolling();
                 activeLocalJobRef.current = false;
-                setTimeout(() => {
-                    setIsAuditing(false); 
-                    setBatchProgress(0); 
-                    setBatchStatusMsg(''); 
+                scheduleUiReset(800, () => {
+                    setIsAuditing(false);
+                    setBatchProgress(0);
+                    setBatchStatusMsg('');
                     if (typeof onAuditProgressChange === 'function') {
                         onAuditProgressChange({ isAuditing: false, progress: 0, statusMsg: '' });
                     }
-                }, 800);
+                });
             }
         }
     };
 
     const handleEjecutarAuditoriaLote = async (overrideOpts = null) => {
+        if (isAuditing || isLoadingDir || isInjecting) return;
         const target = resolveAuditTargets(null, { preferTracks: true });
         if (!target || (Array.isArray(target) && target.length === 0)) {
             alert("Por favor selecciona una carpeta o carga pistas sueltas primero con 'Cargar Colección'.");
             return;
         }
         const opts = overrideOpts || batchConfigOpts || {};
+        cancelPendingUiReset();
+        isProcessCancelledRef.current = false;
+        setIsAuditPaused(false);
         activeLocalJobRef.current = true;
         setIsAuditing(true);
         setBatchProgress(0);
@@ -2122,11 +2164,15 @@ export const AuditWorkspace = ({
                     }
                     setBatchProgress(100);
                     const missingOnDiskCount = Array.isArray(target) ? Math.max(0, target.length - auditedOnly.length) : 0;
-                    const doneMsg = missingOnDiskCount > 0
-                        ? `✓ ${auditedOnly.length} pistas analizadas (${missingOnDiskCount} no encontradas en disco)`
+                    const relocatedCount = Number(res.relocated_count || 0);
+                    const extras = [];
+                    if (relocatedCount > 0) extras.push(`${relocatedCount} reubicadas en disco`);
+                    if (missingOnDiskCount > 0) extras.push(`${missingOnDiskCount} no encontradas en disco`);
+                    const doneMsg = extras.length > 0
+                        ? `✓ ${auditedOnly.length} pistas analizadas (${extras.join(' · ')})`
                         : `✓ Análisis completado con éxito (${auditedOnly.length} pistas)`;
                     setSaveFeedback(doneMsg);
-                    setTimeout(() => setSaveFeedback(''), 5000);
+                    setTimeout(() => setSaveFeedback(''), missingOnDiskCount > 0 || relocatedCount > 0 ? 9000 : 5000);
                     if (opts.detectDuplicates && (res.duplicates || 0) > 0) {
                         setDuplicateModalOpen(true);
                     }
@@ -2152,11 +2198,11 @@ export const AuditWorkspace = ({
         } finally {
             stopProgressPolling();
             activeLocalJobRef.current = false;
-            setTimeout(() => {
+            scheduleUiReset(800, () => {
                 setIsAuditing(false);
                 setBatchProgress(0);
                 setBatchStatusMsg('');
-            }, 800);
+            });
         }
     };
 
@@ -2574,6 +2620,7 @@ export const AuditWorkspace = ({
             cover: true,
         };
 
+        cancelPendingUiReset();
         isProcessCancelledRef.current = false;
         activeLocalJobRef.current = true;
         activeAbortControllerRef.current = new AbortController();
@@ -2653,11 +2700,12 @@ export const AuditWorkspace = ({
             activeAbortControllerRef.current = null;
             activeLocalJobRef.current = false;
             stopProgressPolling();
-            setTimeout(() => {
+            scheduleUiReset(1200, () => {
                 setIsInjecting(false);
+                setIsAuditing(false);
                 setBatchProgress(0);
                 setBatchStatusMsg('');
-            }, 1200);
+            });
         }
     };
 
@@ -2668,7 +2716,9 @@ export const AuditWorkspace = ({
             if (!tracks || tracks.length === 0) alert("No hay pistas cargadas para verificar el BeatGrid.");
             return;
         }
+        cancelPendingUiReset();
         isProcessCancelledRef.current = false;
+        setIsAuditPaused(false);
         activeLocalJobRef.current = true;
         setIsAuditing(true);
         setBatchProgress(0);
@@ -2722,11 +2772,11 @@ export const AuditWorkspace = ({
         } finally {
             activeLocalJobRef.current = false;
             stopProgressPolling();
-            setTimeout(() => {
+            scheduleUiReset(1400, () => {
                 setIsAuditing(false);
                 setBatchProgress(0);
                 setBatchStatusMsg('');
-            }, 1400);
+            });
         }
     };
 
@@ -2751,6 +2801,7 @@ export const AuditWorkspace = ({
     };
 
     const handleCancelarProceso = async () => {
+        cancelPendingUiReset();
         isProcessCancelledRef.current = true;
         activeLocalJobRef.current = false;
         stopProgressPolling();
@@ -3716,18 +3767,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         )}
                     </div>
 
-                    {/* DERECHA: Vista y Herramientas (Columnas, HUD, Inspector) + Feedback & Cancelar */}
+                    {/* DERECHA: Vista y Herramientas (Columnas, HUD, Inspector) & Cancelar */}
                     <div className="flex items-center gap-2 shrink-0 ml-auto">
-                        {saveFeedback && (
-                            <span
-                                className={`text-xs font-mono font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md ${
-                                    String(saveFeedback).includes('⚠️') ? 'text-amber-300' : 'text-djgreen-400'
-                                }`}
-                                title={saveFeedback}
-                            >
-                                {saveFeedback}
-                            </span>
-                        )}
 
                         {/* Grupo Vista y Herramientas (Alineado a la derecha en la barra superior) */}
                         <div className="flex items-center gap-1.5 bg-djzinc-950/80 p-0.5 rounded-xl border border-djzinc-800 shrink-0">
@@ -3798,7 +3839,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 <div className="ws-toolbar select-none" role="toolbar" aria-label="Acciones de biblioteca">
                     <div className="ws-toolbar-group">
                         <WsButton variant="primary" icon={Icons.Folder} label="Cargar Colección" onClick={handleExplorar} title="Cargar carpetas completas o pistas desde el explorador" />
-                        <WsButton icon={Icons.Layers} label="Colección" onClick={handleCargarColeccionGuardada} title="Cargar la colección guardada en la app en la tabla de auditoría" />
+                        <WsButton icon={Icons.Layers} label="Colección" onClick={() => handleCargarColeccionGuardada()} title="Cargar la colección guardada en la app en la tabla de auditoría" />
                         <AddToCollectionMenu
                             customLibraries={customLibraries}
                             activeCustomLibId={activeCustomLibId}
@@ -3870,6 +3911,30 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                         />
                     </div>
                 </div>
+
+                {saveFeedback && (
+                    <div
+                        role="status"
+                        className={`px-4 py-2 border-b text-xs font-mono font-bold flex items-start justify-between gap-3 shrink-0 ${
+                            String(saveFeedback).includes('⚠️')
+                                ? 'bg-amber-950/60 border-amber-500/40 text-amber-200'
+                                : 'bg-emerald-950/50 border-emerald-500/35 text-djgreen-400'
+                        }`}
+                    >
+                        <span className="whitespace-normal break-words leading-relaxed flex-1 min-w-0">
+                            {saveFeedback}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => setSaveFeedback('')}
+                            className="shrink-0 px-1.5 py-0.5 rounded bg-black/40 hover:bg-black/70 border border-white/15 text-[11px] leading-none cursor-pointer"
+                            aria-label="Cerrar aviso"
+                            title="Cerrar aviso"
+                        >
+                            ×
+                        </button>
+                    </div>
+                )}
 
                 {(isAuditing || isLoadingDir || isExporting || isInjecting || batchProgress > 0) && (
                     <div className="bg-djzinc-900 border-b border-djzinc-800 px-4 py-2.5 flex flex-col gap-1.5 shrink-0 transition-all">

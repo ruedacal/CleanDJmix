@@ -1949,7 +1949,10 @@ return folderPath'''
         self.detener_auditoria_silenciosa()
         extensiones = (".flac", ".mp3", ".wav", ".aiff", ".m4a", ".aac", ".ogg", ".wma", ".alac", ".opus")
         
-        archivos_escaneados = self._escanear_archivos_audio_recursivo(ruta_directorio, extensiones, max_files=50000)
+        relocated_map = {}
+        archivos_escaneados = self._escanear_archivos_audio_recursivo(
+            ruta_directorio, extensiones, max_files=50000, relocated_map=relocated_map
+        )
         total_files = len(archivos_escaneados)
         if total_files == 0:
             return {"total": 0, "sin_meta": 0, "ready": 0, "errors": 0, "tracks": []}
@@ -2416,7 +2419,13 @@ return folderPath'''
                     print(f"[AUDIT META BATCH SAVE ERR] {e_msave}")
 
         # 3. RECONSTRUIR LISTA ORDENADA DE TODAS LAS PISTAS (CACHÉ + DELTA)
-        tracks_auditados = [indexed_tracks[i] for i in sorted(indexed_tracks.keys())]
+        tracks_auditados = []
+        for i in sorted(indexed_tracks.keys()):
+            tr = indexed_tracks[i]
+            tr_path = tr.get("path") or ""
+            if tr_path in relocated_map:
+                tr["original_path"] = relocated_map[tr_path]
+            tracks_auditados.append(tr)
 
         total = len(tracks_auditados)
         ready_count = max(0, total - sin_meta_count)
@@ -2448,13 +2457,117 @@ return folderPath'''
             "duplicates": dup_count,
             "ready": ready_count,
             "errors": fake_count,
+            "relocated_count": len(relocated_map),
             "tracks": tracks_auditados
         }
 
     @staticmethod
-    def _escanear_archivos_audio_recursivo(ruta_directorio, extensiones, max_files=50000):
+    def _construir_indice_musica(max_files=50000):
+        idx = {}
+        total = 0
+        skip_dirs = {".Trash", "$RECYCLE.BIN", "_Serato_Backup", "_Serato_ copia", ".git"}
+        for root_name in ("~/Music", "~/Downloads"):
+            base_dir = os.path.expanduser(root_name)
+            if not os.path.isdir(base_dir):
+                continue
+            stack = [base_dir]
+            while stack and total < max_files:
+                cur = stack.pop()
+                try:
+                    with os.scandir(cur) as it:
+                        for entry in it:
+                            if total >= max_files:
+                                break
+                            try:
+                                if entry.is_dir(follow_symlinks=False):
+                                    if not entry.name.startswith(".") and entry.name not in skip_dirs:
+                                        stack.append(entry.path)
+                                elif entry.is_file(follow_symlinks=False) and not entry.name.startswith("."):
+                                    total += 1
+                                    idx.setdefault(entry.name.lower(), []).append(
+                                        (os.path.basename(cur).lower(), entry.path)
+                                    )
+                            except Exception:
+                                continue
+                except Exception:
+                    continue
+        return idx
+
+    @staticmethod
+    def resolver_ruta_relocalizada(filepath: str, music_index=None, use_index: bool = True):
+        """Resuelve una ruta de audio movida (p. ej. Downloads -> Music) de forma multiplataforma."""
+        if not filepath or not isinstance(filepath, str):
+            return None
+        if os.path.isfile(filepath):
+            return filepath
+
+        norm = filepath.replace("\\", "/")
+        parts = [p for p in norm.split("/") if p]
+        fname = parts[-1] if parts else ""
+        if not fname:
+            return None
+        parent = parts[-2] if len(parts) >= 2 else ""
+
+        # 1. Prueba directa O(1) en carpetas estándar de música (ej. ~/Music/<carpeta>/<archivo>)
+        for root_name in ("~/Music", "~/Downloads"):
+            base_dir = os.path.expanduser(root_name)
+            if not os.path.isdir(base_dir):
+                continue
+            candidates = []
+            if parent:
+                candidates.append(os.path.join(base_dir, parent, fname))
+            candidates.append(os.path.join(base_dir, fname))
+            for cand in candidates:
+                if os.path.isfile(cand):
+                    return cand
+
+        # 2. Búsqueda indexada en subcarpetas de Música/Descargas si hace falta
+        if not use_index:
+            return None
+        idx = music_index if music_index is not None else AuditService._construir_indice_musica()
+        matches = idx.get(fname.lower()) or []
+        if not matches:
+            return None
+        parent_l = parent.lower()
+        if parent_l:
+            for p_l, full_p in matches:
+                if p_l == parent_l and os.path.isfile(full_p):
+                    return full_p
+        for _, full_p in matches:
+            if "_dj music_old_backup" not in full_p.lower() and os.path.isfile(full_p):
+                return full_p
+        for _, full_p in matches:
+            if os.path.isfile(full_p):
+                return full_p
+        return None
+
+    @staticmethod
+    def _escanear_archivos_audio_recursivo(ruta_directorio, extensiones, max_files=50000, relocated_map=None):
         archivos = []
         seen = set()
+        lazy_music_index = None
+
+        def _append_resolved_file(raw_item):
+            nonlocal lazy_music_index
+            resolved = raw_item
+            if not os.path.isfile(raw_item):
+                resolved = AuditService.resolver_ruta_relocalizada(raw_item, music_index=lazy_music_index, use_index=False)
+                if not resolved:
+                    if lazy_music_index is None:
+                        lazy_music_index = AuditService._construir_indice_musica(max_files=max_files)
+                    resolved = AuditService.resolver_ruta_relocalizada(raw_item, music_index=lazy_music_index, use_index=True)
+            if not resolved or not os.path.isfile(resolved):
+                return
+            name_lower = os.path.basename(resolved).lower()
+            if not os.path.basename(resolved).startswith(".") and name_lower.endswith(extensiones) and resolved not in seen:
+                seen.add(resolved)
+                try:
+                    st = os.stat(resolved)
+                    archivos.append((resolved, os.path.dirname(resolved), os.path.basename(resolved), float(st.st_mtime), int(st.st_size)))
+                    if isinstance(relocated_map, dict) and resolved != raw_item:
+                        relocated_map[resolved] = raw_item
+                except Exception:
+                    pass
 
         def _escanear_dir(dir_path):
             try:
@@ -2483,28 +2596,15 @@ return folderPath'''
             for item in ruta_directorio:
                 if not isinstance(item, str):
                     continue
-                if os.path.isfile(item):
-                    name_lower = os.path.basename(item).lower()
-                    if not os.path.basename(item).startswith(".") and name_lower.endswith(extensiones) and item not in seen:
-                        seen.add(item)
-                        try:
-                            st = os.stat(item)
-                            archivos.append((item, os.path.dirname(item), os.path.basename(item), float(st.st_mtime), int(st.st_size)))
-                        except Exception:
-                            pass
-                elif os.path.isdir(item):
+                if os.path.isdir(item):
                     _escanear_dir(item)
+                else:
+                    _append_resolved_file(item)
         elif isinstance(ruta_directorio, str):
-            if os.path.isfile(ruta_directorio):
-                name_lower = os.path.basename(ruta_directorio).lower()
-                if not os.path.basename(ruta_directorio).startswith(".") and name_lower.endswith(extensiones):
-                    try:
-                        st = os.stat(ruta_directorio)
-                        archivos.append((ruta_directorio, os.path.dirname(ruta_directorio), os.path.basename(ruta_directorio), float(st.st_mtime), int(st.st_size)))
-                    except Exception:
-                        pass
-            elif os.path.isdir(ruta_directorio):
+            if os.path.isdir(ruta_directorio):
                 _escanear_dir(ruta_directorio)
+            else:
+                _append_resolved_file(ruta_directorio)
 
         return archivos
 
@@ -2924,7 +3024,10 @@ return folderPath'''
         extensiones = (".flac", ".mp3", ".wav", ".aiff", ".m4a", ".aac", ".ogg", ".wma", ".alac", ".opus")
 
         # 1. ESCANEO CON OS.SCANDIR (Lectura dirent de kernel, sin stat() redundantes)
-        archivos = self._escanear_archivos_audio_recursivo(ruta_directorio, extensiones, max_files=50000)
+        relocated_map = {}
+        archivos = self._escanear_archivos_audio_recursivo(
+            ruta_directorio, extensiones, max_files=50000, relocated_map=relocated_map
+        )
         total_files = len(archivos)
         if total_files == 0:
             return {"total": 0, "sin_meta": 0, "ready": 0, "errors": 0, "tracks": []}
@@ -3007,6 +3110,9 @@ return folderPath'''
         tracks_cargados.sort(key=lambda t: path_order.get(t.get("path") or "", 999999))
         for idx, t in enumerate(tracks_cargados, 1):
             t["id"] = idx
+            t_path = t.get("path") or ""
+            if t_path in relocated_map:
+                t["original_path"] = relocated_map[t_path]
 
         # 5. CÁLCULO DE MÉTRICAS Y DUPLICADOS
         total = len(tracks_cargados)
