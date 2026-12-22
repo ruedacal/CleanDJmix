@@ -178,3 +178,22 @@ def test_biblioteca_delete_invalidates_load_cache(monkeypatch, tmp_path):
     c2 = client.get("/api/biblioteca/cargar")
     assert c2.status_code == 200
     assert [l["id"] for l in c2.json()["data"]["libraries"]] == ["lib_1"]
+
+
+def test_reggaeton_and_afro_house_remix_not_misclassified_as_techno(tmp_path):
+    assert MusicTaxonomy.normalizar_genero_y_subgenero(
+        artist="Bad Bunny, Los Pleneros", title="CAFÉ CON RON - Afro House Remix - KLAAN"
+    ) == ("House", "Afro House")
+    assert MusicTaxonomy.normalizar_genero_y_subgenero(
+        artist="Nicky Jam", title="Yo No Soy Tu Marido"
+    ) == ("Reggaeton / Urbano", "Desconocido")
+
+    # Audio lento sintético (<116 BPM) sin tags jamás debe inventar TECHNO / Detroit / Peak-Time
+    sr = 44100
+    t = np.arange(int(sr * 10.0), dtype=np.float32) / sr
+    y = 0.35 * np.sin(2.0 * np.pi * 60.0 * t)
+    wav_slow = str(tmp_path / "slow_unknown.wav")
+    sf.write(wav_slow, np.column_stack([y, y]), sr, format="WAV")
+    dsp_res = GenreClassifierDSP.classify_track(wav_slow, known_bpm=95.0)
+    assert dsp_res["genre"] != "TECHNO"
+

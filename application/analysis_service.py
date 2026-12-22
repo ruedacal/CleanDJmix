@@ -1,22 +1,21 @@
 import os
 import csv
 import numpy as np
-import soundfile as sf
-import librosa
 from typing import Dict, Any, List, Optional, Callable
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from mutagen.easyid3 import EasyID3
 from mutagen.mp3 import MP3
+from infrastructure.audio_processor import AudioProcessorService
 
 NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
-def estimar_tonalidad(y: np.ndarray, sr: int) -> str:
-    """Calcula la tonalidad musical (Key) usando perfiles de cromagrama armónico."""
+def estimar_tonalidad(y: np.ndarray = None, sr: int = 22050, ruta_archivo: str = "") -> str:
+    """Calcula la tonalidad musical (Camelot / Key) usando el motor espectral CQT offline."""
     try:
-        chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
-        chroma_mean = np.mean(chroma, axis=1)
-        idx_max = int(np.argmax(chroma_mean))
-        return NOTAS[idx_max]
+        if ruta_archivo and os.path.exists(ruta_archivo):
+            res = AudioProcessorService.detectar_tonalidad_acustica(ruta_archivo)
+            return str(res.get("key") or "")
+        return ""
     except Exception:
         return ""
 
@@ -53,18 +52,11 @@ def procesar_archivo_audio(ruta_archivo: str) -> Optional[Dict[str, Any]]:
     except Exception:
         pass
 
-    # 2. Análisis Espectral (BPM y Key) optimizado con ventana de audio
+    # 2. Análisis Espectral (BPM y Key) sin dependencia de librosa/pkg_resources
     try:
-        # Cargar segmento de 60s central para máxima velocidad y precisión
-        y, sr = librosa.load(ruta_archivo, sr=22050, mono=True, duration=60.0, offset=30.0)
-        
-        # Detección de BPM
-        tempo, _ = librosa.beat.beat_track(y=y, sr=sr)
-        bpm_val = float(tempo[0] if isinstance(tempo, (np.ndarray, list)) else tempo)
-        resultado["bpm"] = round(bpm_val, 1)
-
-        # Detección de Tonalidad
-        resultado["key"] = estimar_tonalidad(y, sr)
+        bpm_val = AudioProcessorService.calcular_bpm_acustico_exacto(ruta_archivo, bpm_hint=0.0)
+        resultado["bpm"] = round(float(bpm_val), 2)
+        resultado["key"] = estimar_tonalidad(ruta_archivo=ruta_archivo)
     except Exception:
         pass
 

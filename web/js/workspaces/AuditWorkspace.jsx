@@ -2122,7 +2122,7 @@ export const AuditWorkspace = ({
             alert("No hay pistas auditadas para configurar para Serato.");
             return;
         }
-        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v5).length;
+        const unauditedCount = tracks.filter(t => !t.is_audited || !t.beatgrid_v6).length;
         if (unauditedCount > 0) {
             const runNow = window.confirm(
                 `Hay ${unauditedCount} de ${tracks.length} pistas sin auditoría acústica BPM / BeatGrid actualizados.\n\n` +
@@ -2609,6 +2609,8 @@ export const AuditWorkspace = ({
                         ...trk,
                         bpm: patch.bpm > 20 ? String(patch.b || patch.bpm) : trk.bpm,
                         b: patch.b || trk.b,
+                        key: patch.key || trk.key,
+                        k: patch.k || patch.key || trk.k,
                         trim_start_ms: patch.trim_start_ms !== undefined ? patch.trim_start_ms : trk.trim_start_ms,
                         first_downbeat_ms: patch.first_downbeat_ms !== undefined ? patch.first_downbeat_ms : trk.first_downbeat_ms,
                         grid_status: patch.grid_status,
@@ -2616,6 +2618,7 @@ export const AuditWorkspace = ({
                         grid_drift_ms: patch.grid_drift_ms,
                         grid_contrast: patch.grid_contrast,
                         beatgrid_v5: true,
+                        beatgrid_v6: true,
                         cues: patch.cues || trk.cues,
                     };
                 }));

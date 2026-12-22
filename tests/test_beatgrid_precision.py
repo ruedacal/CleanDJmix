@@ -234,3 +234,143 @@ def test_auditar_beatgrids_lote_recalibrates_offgrid_track(tmp_path):
     assert patch["first_downbeat_ms"] <= 12.0
     assert patch["recalibrated"] is True
 
+
+def _synth_reggaeton_dembow_track(tmp_path, name: str, bpm: float = 95.0, dur_sec: float = 36.0, downbeat_ms: float = 0.0) -> str:
+    """Genera un FLAC sintético de reggaetón con dembow real (bombo 4/4 + caja síncopa 3/8 y 3/4 de compás)."""
+    sr = 44100
+    total = int(dur_sec * sr)
+    audio = np.zeros(total, dtype=np.float32)
+    beat_sec = 60.0 / bpm
+
+    kick_len = int(0.14 * sr)
+    t_k = np.arange(kick_len, dtype=np.float64) / sr
+    kick = (np.sin(2.0 * np.pi * np.cumsum(48.0 + 85.0 * np.exp(-t_k / 0.018)) / sr) * np.exp(-t_k / 0.045) * 0.85).astype(np.float32)
+
+    snare_len = int(0.08 * sr)
+    t_s = np.arange(snare_len, dtype=np.float64) / sr
+    snare = (np.sin(2.0 * np.pi * 210.0 * t_s) * np.exp(-t_s / 0.025) * 0.72).astype(np.float32)
+
+    t_start = downbeat_ms / 1000.0
+    n_beats = int((dur_sec - t_start - 0.3) / beat_sec)
+    for b in range(n_beats):
+        t_b = t_start + b * beat_sec
+        pos_k = int(round(t_b * sr))
+        if pos_k + kick_len < total:
+            audio[pos_k:pos_k + kick_len] += kick
+        # Tresillo dembow: golpe de caja en +0.375 beat (si b par) o siempre +0.375 y +0.75 beat
+        for frac in (0.375, 0.75):
+            pos_s = int(round((t_b + frac * beat_sec) * sr))
+            if pos_s + snare_len < total:
+                audio[pos_s:pos_s + snare_len] += snare
+
+    out = tmp_path / name
+    sf.write(str(out), np.clip(audio, -0.95, 0.95), sr, format="FLAC", subtype="PCM_16")
+    return str(out)
+
+
+def test_dembow_tresillo_95_not_misdetected_as_126_67_and_recalibrates(tmp_path):
+    """Un patrón dembow real a 95 BPM (con síncopa 4/3 = 126.67) debe resolverse a 95.00 BPM
+    y validar_beatgrid_acustico/auditar_beatgrids_lote deben detectar y recalibrar 126.67 -> 95.00."""
+    dembow_flac = _synth_reggaeton_dembow_track(tmp_path, "dembow_95.flac", bpm=95.00, dur_sec=38.0)
+
+    bpm_est = AudioProcessorService.calcular_bpm_acustico_exacto(dembow_flac, bpm_hint=126.67)
+    assert abs(bpm_est - 95.00) <= 0.10, f"Expected ~95.00 BPM (not 4/3=126.67), got {bpm_est}"
+
+    bad_grid = AudioProcessorService.validar_beatgrid_acustico(dembow_flac, 126.67, 0.0)
+    assert bad_grid["grid_status"] == "offbeat", f"Expected 4/3 BPM metric error to flag offbeat, got {bad_grid}"
+
+    svc = AuditService()
+    res = svc.auditar_beatgrids_lote(
+        [{"id": 1, "path": dembow_flac, "b": "126.67", "first_downbeat_ms": 0.0, "duration_sec": 38.0}],
+        recalibrar_offgrid=True,
+    )
+    assert res["status"] == "ok"
+    assert res["counts"]["recalibrated"] == 1
+    patch = res["patches"][0]
+    assert abs(float(patch["bpm"]) - 95.00) <= 0.10, f"Expected recalibrated BPM ~95.00, got {patch['bpm']}"
+    assert patch["grid_status"] == "ok"
+
+
+def test_slow_reggaeton_84_with_offbeat_hats_not_doubled_to_168(tmp_path):
+    """Un reggaetón lento a 84 BPM con hi-hats/caja a +0.5 beat no debe duplicarse a 168 BPM."""
+    sr = 44100
+    dur = 38.0
+    total = int(dur * sr)
+    audio = np.zeros(total, dtype=np.float32)
+    beat_sec = 60.0 / 84.0
+    kick_len = int(0.14 * sr)
+    t_k = np.arange(kick_len, dtype=np.float64) / sr
+    kick = (np.sin(2.0 * np.pi * np.cumsum(48.0 + 85.0 * np.exp(-t_k / 0.018)) / sr) * np.exp(-t_k / 0.045) * 0.85).astype(np.float32)
+    hat_len = int(0.05 * sr)
+    t_h = np.arange(hat_len, dtype=np.float64) / sr
+    hat = (np.sin(2.0 * np.pi * 240.0 * t_h) * np.exp(-t_h / 0.015) * 0.55).astype(np.float32)
+
+    for b in range(int((dur - 0.3) / beat_sec)):
+        pos_k = int(round((b * beat_sec) * sr))
+        if pos_k + kick_len < total:
+            audio[pos_k:pos_k + kick_len] += kick
+        pos_h = int(round(((b + 0.5) * beat_sec) * sr))
+        if pos_h + hat_len < total:
+            audio[pos_h:pos_h + hat_len] += hat
+
+    fpath = str(tmp_path / "slow_reggaeton_84.flac")
+    sf.write(fpath, np.clip(audio, -0.95, 0.95), sr, format="FLAC", subtype="PCM_16")
+    bpm_est = AudioProcessorService.calcular_bpm_acustico_exacto(fpath, bpm_hint=168.0)
+    assert abs(bpm_est - 84.00) <= 0.15, f"Expected ~84.00 BPM (not 2x=168.0), got {bpm_est}"
+
+
+def test_acoustic_key_detection_and_stale_tag_override(tmp_path):
+    """El detector CQT nativo identifica La menor (8A) sin depender de librosa/pkg_resources,
+    corrige un tag INITIALKEY/KEY erróneo (12A) en analizar_track_avanzado y escribir_metadatos_pro."""
+    from mutagen.flac import FLAC
+
+    sr = 44100
+    dur = 12.0
+    t = np.arange(int(dur * sr), dtype=np.float64) / sr
+    # Progresión inequívoca en La menor (Am - F - G - Am): fundamentales + armónicos claros
+    audio = np.zeros_like(t, dtype=np.float32)
+    chords = [
+        (0.0, 3.0, [110.0, 220.0, 261.63, 329.63, 440.0]),   # Am (A2, A3, C4, E4, A4)
+        (3.0, 6.0, [87.31, 174.61, 220.0, 261.63, 349.23]),  # F
+        (6.0, 9.0, [98.0, 196.0, 246.94, 293.66, 392.0]),    # G
+        (9.0, 12.0, [110.0, 220.0, 261.63, 329.63, 440.0]),  # Am
+    ]
+    for s0, s1, freqs in chords:
+        mask = (t >= s0) & (t < s1)
+        sig = np.zeros(np.sum(mask), dtype=np.float64)
+        for idx_f, hz in enumerate(freqs):
+            w = 0.28 if idx_f == 0 else 0.16
+            sig += w * np.sin(2.0 * np.pi * hz * t[mask])
+        audio[mask] = sig.astype(np.float32)
+
+    fpath = str(tmp_path / "am_progression.flac")
+    sf.write(fpath, np.column_stack([audio, audio]), sr, format="FLAC", subtype="PCM_16")
+    f_obj = FLAC(fpath)
+    f_obj["TITLE"] = ["Prog Am"]
+    f_obj["ARTIST"] = ["Test"]
+    f_obj["INITIALKEY"] = ["12A"]  # Tag erróneo previo
+    f_obj["KEY"] = ["12A"]
+    f_obj.save()
+
+    k_res = AudioProcessorService.detectar_tonalidad_acustica(fpath, existing_key="12A")
+    assert k_res["status"] == "ok"
+    assert k_res["key"] == "8A", f"Expected 8A (A minor), got {k_res}"
+    assert k_res["confidence"] >= 0.60
+
+    svc = AuditService()
+    lib_res = svc.detectar_bpm_tonalidad_librosa(fpath)
+    assert lib_res["status"] == "ok"
+    assert lib_res["key"] == "8A"
+
+    adv = AudioProcessorService.analizar_track_avanzado(fpath, fast_mode=False)
+    assert adv["key"] == "8A", f"Expected analizar_track_avanzado to replace stale 12A with 8A, got {adv['key']}"
+
+    ok_wr = AudioProcessorService.escribir_metadatos_pro(
+        fpath, {"title": "Prog Am", "artist": "Test", "bpm": "120.00", "key": "8A", "skip_cover": True}
+    )
+    assert ok_wr is True
+    updated = FLAC(fpath)
+    assert updated["INITIALKEY"] == ["8A"]
+    assert updated["KEY"] == ["8A"]
+
+

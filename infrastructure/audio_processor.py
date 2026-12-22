@@ -165,7 +165,13 @@ class AudioProcessorService:
 
         g_in = str(raw_genre or "").strip()
         s_in = str(raw_subgenre or "").strip()
-        if " / " in g_in:
+        g_in_low = g_in.lower()
+        is_atomic_canonical = (
+            g_in_low in MusicTaxonomy.STYLE_MAPPING
+            or any(ne.lower() == g_in_low for ne in MusicTaxonomy.NON_ELECTRONIC_GENRES)
+            or any(ef.lower() == g_in_low for ef in MusicTaxonomy.ELECTRONIC_TAXONOMY)
+        )
+        if " / " in g_in and not is_atomic_canonical:
             parts = [p.strip() for p in g_in.split(" / ") if p.strip()]
             if parts:
                 g_in = parts[0]
@@ -397,6 +403,279 @@ class AudioProcessorService:
         return trim_start_ms, trim_end_ms
 
     @staticmethod
+    def detectar_tonalidad_acustica(ruta: str, existing_key: str = "") -> dict:
+        """Detecta la tonalidad musical real (Camelot + notación clásica) en NumPy/SciPy puro
+        mediante espectrograma HPSS, calibración fina A4, banco CQT normalizado por semitono
+        (MIDI 36..91), raíz de subgraves y consenso Temperley + Krumhansl-Schmuckler.
+        Sin dependencia de librosa/pkg_resources."""
+        empty = {"status": "ok", "key": "", "classical_key": "", "confidence": 0.0, "margin": 0.0, "scores": {}}
+        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
+            return empty
+        try:
+            import numpy as np
+            import soundfile as sf
+            from scipy.ndimage import median_filter
+
+            k_maj_prof = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], dtype=np.float64)
+            k_min_prof = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17], dtype=np.float64)
+            t_maj_prof = np.array([5.0,  2.0,  3.5,  2.0,  4.5,  4.0,  2.0,  4.5,  2.0,  3.5,  1.5,  4.0], dtype=np.float64)
+            t_min_prof = np.array([5.0,  2.0,  3.5,  4.5,  2.0,  4.0,  2.0,  4.5,  3.5,  2.0,  1.5,  4.0], dtype=np.float64)
+            pitches = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+            camelot_lut = {
+                ("C", "maj"): "8B", ("G", "maj"): "9B", ("D", "maj"): "10B", ("A", "maj"): "11B",
+                ("E", "maj"): "12B", ("B", "maj"): "1B", ("F#", "maj"): "2B", ("C#", "maj"): "3B",
+                ("G#", "maj"): "4B", ("D#", "maj"): "5B", ("A#", "maj"): "6B", ("F", "maj"): "7B",
+                ("A", "min"): "8A", ("E", "min"): "9A", ("B", "min"): "10A", ("F#", "min"): "11A",
+                ("C#", "min"): "12A", ("G#", "min"): "1A", ("D#", "min"): "2A", ("A#", "min"): "3A",
+                ("F", "min"): "4A", ("C", "min"): "5A", ("G", "min"): "6A", ("D", "min"): "7A",
+            }
+
+            chunks = []
+            try:
+                info = sf.info(ruta)
+                sr = int(info.samplerate)
+                tf = int(info.frames)
+                dur = float(tf) / float(sr) if sr > 0 else 0.0
+                if dur <= 22.0 and tf > 0:
+                    d, _ = sf.read(ruta, start=0, frames=tf, dtype="float32")
+                    chunks.append((np.mean(d, axis=1) if d.ndim > 1 else d, sr))
+                elif tf > 0 and sr > 0:
+                    for frac in (0.18, 0.42, 0.68):
+                        st = min(tf - 1, int(tf * frac))
+                        fr = min(tf - st, int(20.0 * sr))
+                        if fr >= sr * 4:
+                            d, _ = sf.read(ruta, start=st, frames=fr, dtype="float32")
+                            chunks.append((np.mean(d, axis=1) if d.ndim > 1 else d, sr))
+            except Exception:
+                mono_fb, sr_fb = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=45.0)
+                if mono_fb is not None and len(mono_fb) > 0:
+                    chunks.append((mono_fb, sr_fb))
+
+            if not chunks:
+                return empty
+
+            sr0 = chunks[0][1]
+            dec = 2 if sr0 >= 40000 else 1
+            sr_eff = float(sr0) / float(dec)
+            n_fft = 16384 if len(chunks[0][0]) // dec >= 16384 else 8192
+            hop = max(512, n_fft // 4)
+            freqs = np.fft.rfftfreq(n_fft, 1.0 / sr_eff)
+            fmask = (freqs >= 55.0) & (freqs <= 1850.0)
+            f_v = freqs[fmask]
+            if len(f_v) < 12:
+                return empty
+            semi_base = 69.0 + 12.0 * np.log2(f_v / 440.0)
+
+            specs = []
+            for mono_c, sr_c in chunks:
+                y = mono_c
+                c_dec = 2 if (sr_c == sr0 and dec == 2) else 1
+                if c_dec > 1:
+                    y = y[:(len(y) // c_dec) * c_dec].reshape(-1, c_dec).mean(axis=1)
+                if len(y) < n_fft:
+                    if len(y) < n_fft // 2:
+                        continue
+                    y = np.pad(y, (0, n_fft - len(y)))
+                n_fr = 1 + (len(y) - n_fft) // hop
+                if n_fr < 1:
+                    continue
+                win = np.hanning(n_fft).astype(np.float32)
+                idx = np.arange(n_fft)[None, :] + (np.arange(n_fr) * hop)[:, None]
+                power = (np.abs(np.fft.rfft(y[idx] * win, n=n_fft, axis=1))[:, fmask]) ** 2
+                if float(np.max(power)) <= 1e-12:
+                    continue
+                if n_fr >= 5:
+                    h_part = median_filter(power, size=(5, 1))
+                    p_part = median_filter(power, size=(1, 5))
+                    power = power * (h_part / (h_part + 0.6 * p_part + 1e-12))
+                specs.append(power)
+
+            if not specs:
+                return empty
+
+            p_mat = np.concatenate(specs, axis=0)
+            mean_pow = np.mean(p_mat, axis=0)
+            if float(np.sum(mean_pow)) <= 1e-12:
+                return empty
+
+            rem = ((semi_base + 0.5) % 1.0) - 0.5
+            bins = np.linspace(-0.5, 0.5, 25)
+            h_idx = np.clip(np.digitize(rem, bins) - 1, 0, 23)
+            h_val = np.bincount(h_idx, weights=mean_pow, minlength=24)
+            tune = float(bins[int(np.argmax(h_val))] + (bins[1] - bins[0]) * 0.5)
+            semi_corr = semi_base - tune
+
+            midi_notes = np.arange(36, 92)
+            note_energies = np.zeros((p_mat.shape[0], len(midi_notes)), dtype=np.float64)
+            for idx_m, m_note in enumerate(midi_notes):
+                dist = np.abs(semi_corr - float(m_note))
+                sel = dist <= 0.48
+                if np.any(sel):
+                    w = np.exp(-0.5 * (dist[sel] / 0.18) ** 2)
+                    w_sum = float(np.sum(w))
+                    if w_sum > 0.0:
+                        w = w / w_sum
+                        note_energies[:, idx_m] = p_mat[:, sel] @ w
+
+            note_mag = np.sqrt(np.maximum(0.0, note_energies))
+            chroma_f = np.zeros((p_mat.shape[0], 12), dtype=np.float64)
+            for k in range(12):
+                cols = (midi_notes % 12) == k
+                if np.any(cols):
+                    chroma_f[:, k] = np.mean(note_mag[:, cols], axis=1)
+
+            fe = np.sum(chroma_f, axis=1)
+            if float(np.max(fe)) <= 1e-12:
+                return empty
+            act = chroma_f[fe >= np.percentile(fe, 20)]
+            if len(act) == 0:
+                act = chroma_f
+            norms = np.linalg.norm(act, axis=1, keepdims=True)
+            act = act[norms[:, 0] > 1e-9]
+            if len(act) == 0:
+                return empty
+            act = act / np.linalg.norm(act, axis=1, keepdims=True)
+            cv = np.mean(act, axis=0)
+            if float(np.std(cv)) < 1e-9:
+                return empty
+
+            b_cols = midi_notes <= 55
+            b_mean = np.mean(note_mag[:, b_cols], axis=0)
+            b_notes = midi_notes[b_cols]
+            bass = np.zeros(12, dtype=np.float64)
+            for k in range(12):
+                m = (b_notes % 12) == k
+                if np.any(m):
+                    bass[k] = float(np.mean(b_mean[m]))
+            b_sum = float(np.sum(bass))
+            if b_sum > 1e-9:
+                bass = bass / b_sum
+
+            scores_map = {}
+            cands = []
+            for i in range(12):
+                for mode, p_t, p_k in (("maj", t_maj_prof, k_maj_prof), ("min", t_min_prof, k_min_prof)):
+                    rt = float(np.corrcoef(cv, np.roll(p_t, i))[0, 1])
+                    rk = float(np.corrcoef(cv, np.roll(p_k, i))[0, 1])
+                    if math.isnan(rt):
+                        rt = 0.0
+                    if math.isnan(rk):
+                        rk = 0.0
+                    sc = 0.5 * rt + 0.5 * rk + 0.10 * float(bass[i])
+                    cam = camelot_lut[(pitches[i], mode)]
+                    scores_map[cam] = round(sc, 3)
+                    cands.append((sc, cam, f"{pitches[i]} {'Major' if mode == 'maj' else 'minor'}"))
+
+            cands.sort(key=lambda x: x[0], reverse=True)
+            best_sc, best_cam, best_cls = cands[0]
+            second_sc = cands[1][0] if len(cands) > 1 else 0.0
+            tag_norm = AudioProcessorService.normalizar_key(existing_key) if existing_key else ""
+            tag_sc = scores_map.get(tag_norm, -1.0) if tag_norm else -1.0
+            return {
+                "status": "ok",
+                "key": best_cam,
+                "classical_key": best_cls,
+                "confidence": round(float(best_sc), 3),
+                "margin": round(float(best_sc - second_sc), 3),
+                "tag_confidence": tag_sc,
+                "scores": scores_map,
+            }
+        except Exception as exc:
+            return {"status": "error", "msg": str(exc), "key": "", "classical_key": "", "confidence": 0.0, "margin": 0.0, "scores": {}}
+
+    @staticmethod
+    def _evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, cand_bpm: float) -> dict:
+        """Evalúa simetría subgrave (<120 Hz) de un BPM candidato para distinguir tempo real
+        vs errores métricos 4/3 (dembow síncopa), 3/2 y 2x doble-tempo."""
+        import numpy as np
+        if cand_bpm < 60.0 or cand_bpm > 205.0 or len(t_vec) < 32:
+            return {"bpm": cand_bpm, "third_sub": 1.0, "alt_sub": 0.0, "sub_c": 0.0, "punch_c": 0.0}
+
+        nb24 = 24
+        ph24 = (t_vec * ((float(cand_bpm) / 60.0) * float(nb24))).astype(np.int64) % nb24
+        cnt24 = np.maximum(1.0, np.bincount(ph24, minlength=nb24).astype(np.float64))
+        p24_s = np.bincount(ph24, weights=w_sub_on, minlength=nb24) / cnt24
+        pk_s = int(np.argmax(p24_s))
+        ps_a = np.roll(p24_s, -pk_s)
+        e0 = max(float(ps_a[0]), float(ps_a[1]), float(ps_a[23]))
+        e_third = max(float(np.max(ps_a[7:10])), float(np.max(ps_a[15:18])))
+        third_sub = e_third / max(1e-9, e0)
+
+        ph2 = (t_vec * (((float(cand_bpm) * 0.5) / 60.0) * float(nb24))).astype(np.int64) % nb24
+        cnt2 = np.maximum(1.0, np.bincount(ph2, minlength=nb24).astype(np.float64))
+        p2_s = np.bincount(ph2, weights=w_sub_on, minlength=nb24) / cnt2
+        pk2 = int(np.argmax(p2_s))
+        p2_a = np.roll(p2_s, -pk2)
+        alt_sub = float(np.max(p2_a[11:14])) / max(1e-9, max(float(p2_a[0]), float(p2_a[1]), float(p2_a[23])))
+
+        nb96 = 96
+        k5 = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
+        ph96 = (t_vec * ((float(cand_bpm) / 60.0) * float(nb96))).astype(np.int64) % nb96
+        cnt96 = np.maximum(1.0, np.bincount(ph96, minlength=nb96).astype(np.float64))
+        p96_s = np.bincount(ph96, weights=w_sub_on, minlength=nb96) / cnt96
+        p96_p = np.bincount(ph96, weights=w_punch, minlength=nb96) / cnt96
+        s_s = np.convolve(np.concatenate([p96_s[-2:], p96_s, p96_s[:2]]), k5, mode="valid")
+        s_p = np.convolve(np.concatenate([p96_p[-2:], p96_p, p96_p[:2]]), k5, mode="valid")
+        med_s = max(1e-9, float(np.median(s_s)))
+        med_p = max(1e-9, float(np.median(s_p)))
+        sub_c = (float(np.max(s_s)) - med_s) / med_s if float(np.max(s_s)) > 1e-9 else 0.0
+        punch_c = (float(np.max(s_p)) - med_p) / med_p if float(np.max(s_p)) > 1e-9 else 0.0
+        return {"bpm": float(cand_bpm), "third_sub": third_sub, "alt_sub": alt_sub, "sub_c": sub_c, "punch_c": punch_c}
+
+    @staticmethod
+    def _desambiguar_subarmonico_bpm(t_vec, w_punch, w_sub_on, cand_bpm: float, allow_refine: bool = True) -> tuple:
+        """Detecta y corrige errores 4/3 (0.75x), 3/2 (0.667x) por síncopa dembow
+        y errores 2x doble-tempo (0.5x) respetando 4/4 real (Techno/House/Schranz)."""
+        import numpy as np
+        d_cur = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, cand_bpm)
+        if cand_bpm < 106.0:
+            return cand_bpm, "", d_cur
+
+        def _refine_sub_center(center_b: float, span: float = 1.2) -> dict:
+            best_m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, center_b)
+            if not allow_refine:
+                for off in (-0.4, 0.4, -0.8, 0.8):
+                    cb = center_b + off
+                    if 68.0 <= cb <= 200.0:
+                        m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, cb)
+                        if m["sub_c"] > best_m["sub_c"]:
+                            best_m = m
+                return best_m
+            for cb in np.arange(center_b - span, center_b + span + 0.02, 0.08):
+                if 68.0 <= cb <= 200.0:
+                    m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, float(cb))
+                    if m["sub_c"] > best_m["sub_c"]:
+                        best_m = m
+            b0 = best_m["bpm"]
+            for cb in np.arange(b0 - 0.12, b0 + 0.13, 0.02):
+                m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, float(cb))
+                if m["sub_c"] > best_m["sub_c"]:
+                    best_m = m
+            return best_m
+
+        if d_cur["third_sub"] >= 0.72:
+            for factor, label_f, min_ratio in ((0.75, "4/3", 1.15), (2.0 / 3.0, "3/2", 1.10)):
+                c0 = float(cand_bpm) * factor
+                if c0 < 72.0:
+                    continue
+                d_sub = _refine_sub_center(c0, span=1.2)
+                third_ok = (
+                    d_sub["third_sub"] <= 0.65
+                    or (d_sub["third_sub"] <= 0.70 and d_sub["sub_c"] >= 1.50 * max(1e-6, d_cur["sub_c"]))
+                )
+                if third_ok and d_sub["sub_c"] >= min_ratio * max(1e-6, d_cur["sub_c"]):
+                    return d_sub["bpm"], label_f, d_sub
+
+        if cand_bpm >= 150.0 and d_cur["alt_sub"] <= 0.62:
+            c0 = float(cand_bpm) * 0.5
+            if c0 >= 70.0:
+                d_half = _refine_sub_center(c0, span=0.8)
+                if d_half["sub_c"] >= 0.85 * max(1e-6, d_cur["sub_c"]):
+                    return d_half["bpm"], "2x", d_half
+
+        return cand_bpm, "", d_cur
+
+    @staticmethod
     def _resolver_bpm_y_downbeat_acustico(ruta: str, bpm_hint: float = 0.0, incluir_cola: bool = False) -> tuple:
         """Resuelve en una única pasada decodificada:
         (bpm_exacto, trim_start_ms, first_downbeat_ms, trim_end_ms).
@@ -472,28 +751,31 @@ class AudioProcessorService:
                 downbeat_ms = max(trim_start_ms, k_ms)
                 return (fallback_bpm, trim_start_ms, downbeat_ms, trim_end_ms)
 
+            on_early_sub = np.maximum(0.0, np.diff(env_early_sub, prepend=env_early_sub[0]))
             windows_data = [
                 (
                     0.0,
                     on_early_punch,
                     on_early_bb,
                     env_early_sub,
+                    on_early_sub,
                     float(np.percentile(on_early_punch, 95)),
                 )
             ]
             for off_w, mw in extra_windows:
                 pw, bw, sw, _ = AudioProcessorService._extraer_envolventes_bpm_grid(mw, sr)
                 if pw is not None and len(pw) > 100:
-                    windows_data.append((off_w, pw, bw, sw, float(np.percentile(pw, 95))))
+                    osw = np.maximum(0.0, np.diff(sw, prepend=sw[0]))
+                    windows_data.append((off_w, pw, bw, sw, osw, float(np.percentile(pw, 95))))
 
-            # Autocorrelación FFT por ventana para no quedar atrapado en intros largas sin bombo (Born Slippy, Viserion, Ayla...)
+            # Autocorrelación FFT por ventana (punch + sub-kick) para no quedar atrapado en intros o síncopas 4/3
             lag_min = max(4, int(actual_fs * 60.0 / 185.0))
             seed_bpms = []
             best_comb_quality = -1.0
             best_comb_data = None
             coarse_bpm = fallback_bpm
 
-            for w_idx_pos, (w_off, pw, bw, sw, wp95) in enumerate(windows_data):
+            for w_idx_pos, (w_off, pw, bw, sw, osw, wp95) in enumerate(windows_data):
                 skip_s = int(min(12.0, dur_total * 0.12) * actual_fs) if (w_idx_pos == 0 and dur_total > 40.0) else 0
                 g_sig = pw[skip_s:] if len(pw) - skip_s > int(actual_fs * 12.0) else pw
                 if float(np.percentile(g_sig, 99.5)) < 1e-5:
@@ -541,18 +823,34 @@ class AudioProcessorService:
                     coarse_bpm = float(best_c)
                     best_comb_data = (lag_min, w_lag_max, comb)
 
+                # Semilla adicional directa en envolvente subgrave (<120 Hz) para capturar el bombo dembow real
+                s_sig = osw[skip_s:] if len(osw) - skip_s > int(actual_fs * 12.0) else osw
+                if float(np.percentile(s_sig, 99.5)) >= 1e-5:
+                    xs = s_sig - float(np.mean(s_sig))
+                    fxs = np.fft.rfft(xs, n=n_fft)
+                    acs = np.fft.irfft(fxs * np.conj(fxs), n=n_fft)[:len(xs)]
+                    acs = acs / np.maximum(1.0, np.arange(len(xs), 0, -1, dtype=np.float64))
+                    if acs[0] > 0.0:
+                        acs = acs / acs[0]
+                    comb_s = acs[lags] + 0.85 * acs[2 * lags] + 0.65 * acs[4 * lags]
+                    pk_s = int(lags[int(np.argmax(comb_s))])
+                    sub_b = (60.0 * actual_fs) / float(pk_s)
+                    if 68.0 <= sub_b <= 190.0:
+                        seed_bpms.append((qual * 0.9, float(sub_b)))
+
             # Evaluar también la relación de ritmo percibido en ventanas activas
-            max_wp95 = max(wd[4] for wd in windows_data)
-            active_windows = [wd for wd in windows_data if wd[4] >= 0.28 * max_wp95] or windows_data
+            max_wp95 = max(wd[5] for wd in windows_data)
+            active_windows = [wd for wd in windows_data if wd[5] >= 0.28 * max_wp95] or windows_data
 
             def _cat_windows(win_list):
-                ts = np.concatenate([w_off + np.arange(len(pw), dtype=np.float64) / actual_fs for w_off, pw, _, _, _ in win_list])
-                ps = np.concatenate([pw for _, pw, _, _, _ in win_list])
-                bs = np.concatenate([bw for _, _, bw, _, _ in win_list])
-                ss = np.concatenate([sw for _, _, _, sw, _ in win_list])
-                return ts, ps, bs, ss
+                ts = np.concatenate([w_off + np.arange(len(pw), dtype=np.float64) / actual_fs for w_off, pw, _, _, _, _ in win_list])
+                ps = np.concatenate([pw for _, pw, _, _, _, _ in win_list])
+                bs = np.concatenate([bw for _, _, bw, _, _, _ in win_list])
+                ss = np.concatenate([sw for _, _, _, sw, _, _ in win_list])
+                ons = np.concatenate([osw for _, _, _, _, osw, _ in win_list])
+                return ts, ps, bs, ss, ons
 
-            t_all, w_punch_all, w_bb_all, w_sub_lvl_all = _cat_windows(active_windows)
+            t_all, w_punch_all, w_bb_all, w_sub_lvl_all, w_sub_on_all = _cat_windows(active_windows)
             w_bpm_all = w_punch_all * 0.65 + w_bb_all * 0.35
 
             smooth_k = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
@@ -607,7 +905,7 @@ class AudioProcessorService:
                     return float(np.max(prof))
                 return float(np.max(prof) - med) / med
 
-            # Construir candidatos de todas las ventanas rítmicas + octavas 2x / 0.75x + bpm_hint
+            # Construir candidatos de todas las ventanas rítmicas + subarmónicos 4/3, 3/2, 0.5x + octava 2x + bpm_hint
             raw_centers = [s_bpm for _, s_bpm in seed_bpms]
             if bpm_hint and float(bpm_hint) > 40.0:
                 raw_centers.append(float(bpm_hint))
@@ -619,8 +917,12 @@ class AudioProcessorService:
                 cands_c = [c_raw]
                 if c_raw < 96.0 and c_raw * 2.0 <= 185.0:
                     cands_c.append(c_raw * 2.0)
-                if c_raw > 145.0:
+                if c_raw >= 106.0:
                     cands_c.append(c_raw * 0.75)
+                if c_raw >= 115.0:
+                    cands_c.append(c_raw * (2.0 / 3.0))
+                if c_raw >= 145.0:
+                    cands_c.append(c_raw * 0.5)
                 for cv in cands_c:
                     if 68.0 <= cv <= 190.0 and not any(abs(cv - u) < 0.35 for u in unique_centers):
                         unique_centers.append(cv)
@@ -664,13 +966,22 @@ class AudioProcessorService:
                     best_score = sc
                     best_bpm = float(cb)
 
-            # Desambiguar octava residual usando comb de la ventana de mayor energía rítmica
+            # Desambiguar octava residual exigiendo confirmación real en subgraves (<120 Hz) para evitar 2x en reggaetón
             if best_bpm < 96.0 and best_bpm * 2.0 <= 185.0:
                 fold_oct, _, _, _ = _fold_profile(best_bpm, bins_count=64, weights=w_punch_all)
                 pk_oct = int(np.argmax(fold_oct))
                 half_oct = (pk_oct + 32) % 64
                 pv_oct = max(float(fold_oct[(pk_oct + d) % 64]) for d in range(-3, 4))
                 hv_oct = max(float(fold_oct[(half_oct + d) % 64]) for d in range(-3, 4))
+
+                fold_sub_oct, _, _, _ = _fold_profile(best_bpm, bins_count=64, weights=w_sub_on_all)
+                sub_has_signal = float(np.max(fold_sub_oct)) > 1e-4
+                sub_oct_ok = True
+                if sub_has_signal:
+                    spv = max(float(fold_sub_oct[(pk_oct + d) % 64]) for d in range(-3, 4))
+                    shv = max(float(fold_sub_oct[(half_oct + d) % 64]) for d in range(-3, 4))
+                    sub_oct_ok = (spv <= 0.0) or (shv >= 0.72 * spv)
+
                 comb_ok = True
                 if best_comb_data is not None:
                     c_lo, c_hi, c_arr = best_comb_data
@@ -678,7 +989,7 @@ class AudioProcessorService:
                     l2 = int(round(60.0 * actual_fs / (best_bpm * 2.0)))
                     if c_lo <= l1 <= c_hi and c_lo <= l2 <= c_hi:
                         comb_ok = float(c_arr[l2 - c_lo]) >= 0.48 * max(1e-6, float(c_arr[l1 - c_lo]))
-                if comb_ok and pv_oct > 0.0 and hv_oct >= 0.45 * pv_oct:
+                if comb_ok and sub_oct_ok and pv_oct > 0.0 and hv_oct >= 0.45 * pv_oct:
                     c2 = best_bpm * 2.0
                     best_b2 = c2
                     best_s2_f = _fold_score_fast(c2)
@@ -699,7 +1010,7 @@ class AudioProcessorService:
             # Auto-verificación y selección estricta de ventanas con bombo real (descarta intros beatless / breakdowns)
             beat_sec_chk = 60.0 / float(best_bpm)
             drum_windows = []
-            for w_off, pw, bw, sw, wp95 in active_windows:
+            for w_off, pw, bw, sw, osw, wp95 in active_windows:
                 tw = w_off + np.arange(len(pw), dtype=np.float64) / actual_fs
                 nb_w = max(96, int(round(beat_sec_chk * 333.0)))
                 phi_w = (tw * ((float(best_bpm) / 60.0) * float(nb_w))).astype(np.int64) % nb_w
@@ -707,7 +1018,7 @@ class AudioProcessorService:
                 w_fold = np.bincount(phi_w, weights=pw, minlength=nb_w) / cnt_w
                 w_med = float(np.median(w_fold)) + 1e-9
                 w_contrast = float(np.max(w_fold)) / w_med
-                drum_windows.append((w_contrast, (w_off, pw, bw, sw, wp95)))
+                drum_windows.append((w_contrast, (w_off, pw, bw, sw, osw, wp95)))
 
             strong_drums = [wd for c_val, wd in drum_windows if c_val >= 1.45]
             if not strong_drums:
@@ -716,7 +1027,7 @@ class AudioProcessorService:
                 strong_drums = [drum_windows[0][1]]
 
             if len(strong_drums) != len(active_windows):
-                t_all, w_punch_all, w_bb_all, w_sub_lvl_all = _cat_windows(strong_drums)
+                t_all, w_punch_all, w_bb_all, w_sub_lvl_all, w_sub_on_all = _cat_windows(strong_drums)
                 w_bpm_all = w_punch_all * 0.65 + w_bb_all * 0.35
                 t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
                 # Re-afinar BPM ±0.35 BPM en modo rápido y luego fine exacto sobre ventanas limpias
@@ -733,6 +1044,26 @@ class AudioProcessorService:
                         best_s_clean = sc
                         best_bpm = float(cb)
                 best_score = best_s_clean
+
+            # Guard métrico 4/3, 3/2 y 2x: si los subgraves se reparten en 1/3+2/3 o alternan par/impar, corregir y re-afinar
+            resolved_sub_bpm, metric_fix, _ = AudioProcessorService._desambiguar_subarmonico_bpm(
+                t_all, w_punch_all, w_sub_on_all, best_bpm, allow_refine=True
+            )
+            if metric_fix:
+                best_bpm = resolved_sub_bpm
+                best_f_m = _fold_score_fast(best_bpm)
+                for cb in np.arange(best_bpm - 0.60, best_bpm + 0.62, 0.02):
+                    sc = _fold_score_fast(float(cb))
+                    if sc > best_f_m:
+                        best_f_m = sc
+                        best_bpm = float(cb)
+                best_s_m = _fold_score(best_bpm)
+                for cb in np.arange(best_bpm - 0.06, best_bpm + 0.062, 0.004):
+                    sc = _fold_score(float(cb))
+                    if sc > best_s_m:
+                        best_s_m = sc
+                        best_bpm = float(cb)
+                best_score = best_s_m
 
             # Elegir el BPM cuantizado a 2 decimales más coherente y snapping entero estricto (±0.025 BPM)
             r0 = round(best_bpm, 2)
@@ -952,6 +1283,7 @@ class AudioProcessorService:
                 anchor_s, hb_ratio, k_ratio = AudioProcessorService._anclar_frente_ataque_bombo(b_w, p_w, s_w, beat_sec)
                 anchor_ms = (anchor_s * 1000.0) % beat_ms
                 signed_err = ((grid_phase_ms - anchor_ms + 0.5 * beat_ms) % beat_ms) - 0.5 * beat_ms
+                osw = np.maximum(0.0, np.diff(sw, prepend=sw[0]))
                 window_results.append({
                     "contrast": w_contrast,
                     "wp95": float(np.percentile(pw, 95)),
@@ -966,6 +1298,7 @@ class AudioProcessorService:
                     "pw": pw,
                     "bw": bw,
                     "sw": sw,
+                    "osw": osw,
                 })
 
             if not window_results:
@@ -989,6 +1322,11 @@ class AudioProcessorService:
             p_all = np.concatenate([w["pw"] for w in active_results])
             b_all = np.concatenate([w["bw"] for w in active_results])
             s_all = np.concatenate([w["sw"] for w in active_results])
+            os_all = np.concatenate([w["osw"] for w in active_results])
+
+            _, metric_issue, _ = AudioProcessorService._desambiguar_subarmonico_bpm(
+                t_all, p_all, os_all, bpm_f, allow_refine=False
+            )
             phi_f = np.floor(((t_all % beat_sec) / beat_sec) * fine_bins).astype(np.int64) % fine_bins
             cnt_f = np.maximum(1.0, np.bincount(phi_f, minlength=fine_bins).astype(np.float64))
             p_g = np.bincount(phi_f, weights=p_all, minlength=fine_bins) / cnt_f
@@ -1030,7 +1368,7 @@ class AudioProcessorService:
 
             if global_contrast < 1.38:
                 status = "low_confidence"
-            elif offbeat_ratio >= 1.25 and abs(abs(global_err_ms) - (0.5 * beat_ms)) <= 40.0:
+            elif metric_issue or (offbeat_ratio >= 1.25 and abs(abs(global_err_ms) - (0.5 * beat_ms)) <= 40.0):
                 status = "offbeat"
             elif drift_ms >= 22.0:
                 status = "drift"
@@ -1293,12 +1631,24 @@ class AudioProcessorService:
         if bpm <= 0.0:
             bpm = 128.00
 
-        if not key:
-            pool = ["8A", "9A", "10A", "11A", "12A", "5A", "6A", "7A", "8B", "9B"]
+        # Tonalidad acústica real (reemplaza cualquier tag erróneo o faltante; jamás inventar por tamaño de archivo)
+        if not fast_mode or not key or key == "--":
             try:
-                key = pool[os.path.getsize(ruta) % len(pool)]
+                key_res = AudioProcessorService.detectar_tonalidad_acustica(ruta, existing_key=key)
+                dsp_key = str(key_res.get("key") or "").strip()
+                best_r = float(key_res.get("confidence") or 0.0)
+                tag_r = float(key_res.get("tag_confidence") if key_res.get("tag_confidence") is not None else -1.0)
+                if dsp_key:
+                    if not key or key == "--":
+                        if best_r >= 0.22:
+                            key = dsp_key
+                    elif not fast_mode:
+                        if (best_r >= 0.52 and (best_r - tag_r) >= 0.20) or (tag_r < 0.22 and best_r >= 0.45):
+                            key = dsp_key
             except Exception:
-                key = "8A"
+                pass
+        if key == "--":
+            key = ""
 
         # El Downbeat siempre debe ser >= trim_start_ms
         if first_downbeat_ms < trim_start_ms:
@@ -1358,27 +1708,23 @@ class AudioProcessorService:
             subtag_val = f"{mood_val} / Driving"
             tactical_comment = f"[{bpm:.1f} BPM | {key}] Intro limpia 32b • Drop contundente • Outro 64b"
 
-        # Resolución y normalización canónica de Género y Subgénero
-        if genre_val and " / " in genre_val:
-            parts = [p.strip() for p in genre_val.split(" / ") if p.strip()]
-            if parts:
-                genre_val = parts[0]
-                if not subgenre_val and len(parts) > 1:
-                    subgenre_val = parts[1]
-
-        if not genre_val or genre_val == "Desconocido":
-            try:
-                from services.discogs_service import DiscogsService
-                resolved_g, resolved_sub = DiscogsService.resolver_genero_disco(
-                    artist=artist,
-                    title=title,
-                    raw_genre=None,
-                    raw_subgenre=subgenre_val if subgenre_val and subgenre_val != "Desconocido" else None,
-                    bpm=bpm
-                )
-                genre_val = resolved_g
-                subgenre_val = resolved_sub
-            except Exception:
+        # Resolución y normalización canónica de Género y Subgénero (corrige tags erróneos por Tier 0/1)
+        allow_online_lookup = (not genre_val or genre_val == "Desconocido")
+        try:
+            canon_g, canon_sub = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                raw_genre=genre_val if not allow_online_lookup else "",
+                raw_subgenre=subgenre_val if subgenre_val and subgenre_val != "Desconocido" else "",
+                bpm=bpm,
+                filepath=ruta,
+                title=title,
+                artist=artist,
+                allow_online=allow_online_lookup,
+            )
+            if canon_g and canon_g != "Desconocido":
+                genre_val = canon_g
+                subgenre_val = canon_sub
+        except Exception:
+            if not genre_val or genre_val == "Desconocido":
                 from domain.music_taxonomy import MusicTaxonomy
                 genre_val, subgenre_val = MusicTaxonomy.normalizar_genero_y_subgenero(
                     raw_genre=None,
@@ -2266,12 +2612,25 @@ class AudioProcessorService:
 
         bpm_str = f"{bpm_float:.2f}"
 
-        raw_key = meta_track.get("key") or meta_track.get("k") or existing_tags.get("KEY") or existing_tags.get("INITIALKEY") or existing_tags.get("TKEY") or ""
+        explicit_key_in = meta_track.get("key") or meta_track.get("k")
+        raw_key = explicit_key_in or existing_tags.get("KEY") or existing_tags.get("INITIALKEY") or existing_tags.get("TKEY") or ""
         key_camelot = AudioProcessorService.normalizar_key(raw_key) if raw_key else ""
-        initial_key_val = str(meta_track.get("initialkey") or existing_tags.get("INITIALKEY") or key_camelot).strip()
+        if key_camelot in ("--", "NONE", "NULL"):
+            key_camelot = ""
+        initial_key_val = str(
+            meta_track.get("initialkey")
+            or (key_camelot if explicit_key_in else existing_tags.get("INITIALKEY"))
+            or key_camelot
+        ).strip()
         comment = str(meta_track.get("comment") or existing_tags.get("COMMENT") or existing_tags.get("COMM") or "")
-        raw_genre = str(meta_track.get("genre") or existing_tags.get("GENRE") or existing_tags.get("TCON") or meta_track.get("mood") or "Desconocido").strip()
-        subgenre_val = str(meta_track.get("subgenre") or existing_tags.get("SUBGENRE") or "").strip()
+        explicit_genre_in = meta_track.get("genre")
+        raw_genre = str(explicit_genre_in or existing_tags.get("GENRE") or existing_tags.get("TCON") or meta_track.get("mood") or "Desconocido").strip()
+        if explicit_genre_in is not None:
+            subgenre_val = str(meta_track.get("subgenre") or "").strip()
+            if subgenre_val.lower() in ("desconocido", "none", "null"):
+                subgenre_val = ""
+        else:
+            subgenre_val = str(meta_track.get("subgenre") or existing_tags.get("SUBGENRE") or "").strip()
         if not raw_genre or raw_genre == "Desconocido":
             if not es_rapido and not meta_track.get("skip_online_lookup"):
                 try:
@@ -2553,6 +2912,8 @@ class AudioProcessorService:
                 audio["GENRE"] = [genre_full]
                 if subgenre_val:
                     audio["SUBGENRE"] = [subgenre_val]
+                elif explicit_genre_in is not None and "SUBGENRE" in audio:
+                    del audio["SUBGENRE"]
                 if remixer_val:
                     audio["REMIXER"] = [remixer_val]
                 if composer_val:
@@ -2636,6 +2997,8 @@ class AudioProcessorService:
                 id3.add(TCON(encoding=1, text=[genre_full]))
                 if subgenre_val:
                     id3.add(TXXX(encoding=1, desc="SUBGENRE", text=[subgenre_val]))
+                elif explicit_genre_in is not None:
+                    id3.delall("TXXX:SUBGENRE")
                 if composer_val:
                     id3.add(TCOM(encoding=1, text=[composer_val]))
                 if year_str:

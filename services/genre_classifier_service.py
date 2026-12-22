@@ -24,7 +24,7 @@ class GenreClassifierDSP:
     y evalúa distancias multidimensionales contra arquetipos acústicos de club.
     """
 
-    UNKNOWN_DISTANCE = 4.0
+    UNKNOWN_DISTANCE = 2.65
 
     # Matriz de Arquetipos Acústicos (Centroides y tolerancias de normalización)
     ARCHETYPES: Dict[Tuple[str, str, str], Dict[str, Any]] = {
@@ -213,9 +213,6 @@ class GenreClassifierDSP:
             else:
                 bpm = 130.0
 
-        if 65.0 <= bpm <= 92.0:
-            bpm *= 2.0
-
         return {
             "bpm": round(bpm, 2),
             "crest_factor_db": round(crest_factor_db, 2),
@@ -279,8 +276,11 @@ class GenreClassifierDSP:
         if best_archetype is None or best_score > cls.UNKNOWN_DISTANCE:
             return cls._desconocido(sig)
 
-        confidence = round(min(99.0, 100.0 / (1.0 + best_score * 0.18)), 1)
         genre, subgenre, mood = best_archetype
+        if sig["bpm"] < 116.0 and genre in ("TECHNO", "HOUSE", "TRANCE"):
+            return cls._desconocido(sig)
+
+        confidence = round(min(99.0, 100.0 / (1.0 + best_score * 0.18)), 1)
 
         return {
             "genre": genre,

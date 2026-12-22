@@ -14047,7 +14047,7 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
         alert("No hay pistas auditadas para configurar para Serato.");
         return;
       }
-      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v5).length;
+      const unauditedCount = tracks.filter((t2) => !t2.is_audited || !t2.beatgrid_v6).length;
       if (unauditedCount > 0) {
         const runNow = window.confirm(
           `Hay ${unauditedCount} de ${tracks.length} pistas sin auditor\xEDa ac\xFAstica BPM / BeatGrid actualizados.
@@ -14505,6 +14505,8 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
               ...trk,
               bpm: patch.bpm > 20 ? String(patch.b || patch.bpm) : trk.bpm,
               b: patch.b || trk.b,
+              key: patch.key || trk.key,
+              k: patch.k || patch.key || trk.k,
               trim_start_ms: patch.trim_start_ms !== void 0 ? patch.trim_start_ms : trk.trim_start_ms,
               first_downbeat_ms: patch.first_downbeat_ms !== void 0 ? patch.first_downbeat_ms : trk.first_downbeat_ms,
               grid_status: patch.grid_status,
@@ -14512,6 +14514,7 @@ Si exportas sin analizar primero, Serato bloquear\xE1 (BPMLOCK) los BPM y BeatGr
               grid_drift_ms: patch.grid_drift_ms,
               grid_contrast: patch.grid_contrast,
               beatgrid_v5: true,
+              beatgrid_v6: true,
               cues: patch.cues || trk.cues
             };
           }));

@@ -53,7 +53,7 @@ def _signature_distance(a: dict, b: dict):
     return total ** 0.5
 
 
-AUDIT_CACHE_VERSION = 2
+AUDIT_CACHE_VERSION = 3
 
 
 class AuditCacheDB:
@@ -1733,14 +1733,30 @@ return folderPath'''
                 "grid_contrast": float(val.get("contrast") or 0.0),
                 "grid_offbeat_ratio": float(val.get("offbeat_ratio") or 0.0),
                 "beatgrid_v5": True,
+                "beatgrid_v6": True,
                 "recalibrated": False,
             }
 
             if recalibrar_offgrid and status in ("offgrid", "offbeat", "missing") and status != "corrupt":
                 new_bpm, new_trim, new_db, new_trim_end = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
-                    fpath, bpm_hint=bpm_cur, incluir_cola=True
+                    fpath, bpm_hint=0.0, incluir_cola=True
                 )
                 val_new = AudioProcessorService.validar_beatgrid_acustico(fpath, new_bpm, new_db)
+                cur_k = AudioProcessorService.normalizar_key(str(trk.get("k") or trk.get("key") or ""))
+                try:
+                    k_res = AudioProcessorService.detectar_tonalidad_acustica(fpath, existing_key=cur_k)
+                    dsp_k = str(k_res.get("key") or "").strip()
+                    best_r = float(k_res.get("confidence") or 0.0)
+                    tag_r = float(k_res.get("tag_confidence") if k_res.get("tag_confidence") is not None else -1.0)
+                    if dsp_k and (
+                        (not cur_k or cur_k == "--") and best_r >= 0.22
+                        or (best_r >= 0.52 and (best_r - tag_r) >= 0.20)
+                        or (tag_r < 0.22 and best_r >= 0.45)
+                    ):
+                        patch["key"] = dsp_k
+                        patch["k"] = dsp_k
+                except Exception:
+                    pass
                 dur_ms = int(float(trk.get("duration_sec") or 0.0) * 1000) if trk.get("duration_sec") else 0
                 if dur_ms <= 0 and new_trim_end > 0:
                     dur_ms = int(new_trim_end)
@@ -1772,8 +1788,9 @@ return folderPath'''
                     cached = self.db_cache.get_metadata_batch([(fpath, st.st_mtime, st.st_size)]).get(fpath)
                     if isinstance(cached, dict):
                         updated = dict(cached)
-                        for k_upd in ("bpm", "b", "trim_start_ms", "first_downbeat_ms", "grid_status", "grid_phase_err_ms", "grid_drift_ms", "grid_contrast", "beatgrid_v5"):
-                            updated[k_upd] = patch[k_upd]
+                        for k_upd in ("bpm", "b", "trim_start_ms", "first_downbeat_ms", "grid_status", "grid_phase_err_ms", "grid_drift_ms", "grid_contrast", "beatgrid_v5", "beatgrid_v6", "key", "k"):
+                            if k_upd in patch:
+                                updated[k_upd] = patch[k_upd]
                         if "cues" in patch:
                             updated["cues"] = patch["cues"]
                         self.db_cache.set_metadata_batch([(fpath, st.st_mtime, st.st_size, json.dumps(updated))])
@@ -1901,70 +1918,26 @@ return folderPath'''
 
     @staticmethod
     def detectar_bpm_tonalidad_librosa(filepath: str, duration_sec: float = 40.0) -> dict:
-        """Calcula BPM y Tonalidad Camelot de forma 100% nativa y offline mediante Librosa/DSP.
-        Analiza un segmento de audio del tema con perfil de armónicos Krumhansl-Schmuckler."""
+        """Calcula BPM y Tonalidad Camelot 100% nativo y offline (NumPy/SciPy sin librosa/pkg_resources)."""
         if not filepath or not os.path.exists(filepath):
             return {"status": "error", "msg": "Archivo no encontrado"}
 
         try:
-            import librosa
-            import numpy as np
-
-            # Carga de segmento central (25s a 65s) para capturar el drop/ritmo
-            y, sr = librosa.load(filepath, sr=22050, mono=True, offset=25.0, duration=duration_sec)
-            if len(y) == 0:
-                y, sr = librosa.load(filepath, sr=22050, mono=True, duration=duration_sec)
-            if len(y) == 0:
-                return {"status": "error", "msg": "Audio vacío o ilegible"}
-
-            # 1. Detección de BPM acústico exacto (FFT Comb + Phase-Fold Dual sin deriva)
-            bpm_res = AudioProcessorService.calcular_bpm_acustico_exacto(filepath)
-
-            # 2. Detección de Tonalidad Musical mediante Correlación Cromagrama Krumhansl-Schmuckler
-            chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
-            chroma_avg = np.mean(chroma, axis=1)
-
-            major_profile = np.array([6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88])
-            minor_profile = np.array([6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17])
-            pitches = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-
-            camelot_map = {
-                ('C', 'maj'): '8B', ('G', 'maj'): '9B', ('D', 'maj'): '10B', ('A', 'maj'): '11B',
-                ('E', 'maj'): '12B', ('B', 'maj'): '1B', ('F#', 'maj'): '2B', ('C#', 'maj'): '3B',
-                ('G#', 'maj'): '4B', ('D#', 'maj'): '5B', ('A#', 'maj'): '6B', ('F', 'maj'): '7B',
-                ('A', 'min'): '8A', ('E', 'min'): '9A', ('B', 'min'): '10A', ('F#', 'min'): '11A',
-                ('C#', 'min'): '12A', ('G#', 'min'): '1A', ('D#', 'min'): '2A', ('A#', 'min'): '3A',
-                ('F', 'min'): '4A', ('C', 'min'): '5A', ('G', 'min'): '6A', ('D', 'min'): '7A',
-            }
-
-            best_r = -2.0
-            best_pitch = 'C'
-            best_mode = 'maj'
-
-            for i in range(12):
-                r_maj = float(np.corrcoef(chroma_avg, np.roll(major_profile, i))[0, 1])
-                if r_maj > best_r:
-                    best_r = r_maj
-                    best_pitch = pitches[i]
-                    best_mode = 'maj'
-                r_min = float(np.corrcoef(chroma_avg, np.roll(minor_profile, i))[0, 1])
-                if r_min > best_r:
-                    best_r = r_min
-                    best_pitch = pitches[i]
-                    best_mode = 'min'
-
-            camelot_key = camelot_map.get((best_pitch, best_mode), '8A')
-            classical_name = f"{best_pitch} {'Major' if best_mode == 'maj' else 'minor'}"
-
+            bpm_res = AudioProcessorService.calcular_bpm_acustico_exacto(filepath, bpm_hint=0.0)
+            key_res = AudioProcessorService.detectar_tonalidad_acustica(filepath)
+            if key_res.get("status") == "error" and bpm_res <= 20.0:
+                return {"status": "error", "msg": key_res.get("msg", "Error DSP")}
+            camelot_key = str(key_res.get("key") or "--")
+            classical_name = str(key_res.get("classical_key") or "Desconocido")
             return {
                 "status": "ok",
                 "bpm": bpm_res,
                 "key": camelot_key,
                 "classical_key": classical_name,
-                "confidence": round(float(best_r), 3)
+                "confidence": round(float(key_res.get("confidence") or 0.0), 3),
             }
         except Exception as e:
-            print(f"[LIBROSA DSP] Error analizando {os.path.basename(filepath)}: {e}")
+            print(f"[DSP TONO/BPM] Error analizando {os.path.basename(filepath)}: {e}")
             return {"status": "error", "msg": str(e)}
 
     def iniciar_auditoria(self, ruta_directorio, emitir_log_cb=None, progreso_cb=None, opts=None):
@@ -2021,7 +1994,7 @@ return folderPath'''
             if not force_recheck and full_p in cached_audits:
                 c_aud = cached_audits[full_p]
                 c_met = cached_meta.get(full_p)
-                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v5")))
+                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v6")))
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
                     if not c_aud.get("es_fake"):
                         integro_c, _ = self._verificar_integridad_audio(full_p)
@@ -2101,9 +2074,9 @@ return folderPath'''
                 p_idx, idx, item = task_tuple
                 full_path, root, file, mtime_val, fsize_val = item
 
-                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v5
+                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v6
                 c_met = cached_meta.get(full_path)
-                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v5")):
+                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v6")):
                     info = dict(c_met)
                 else:
                     info = AudioProcessorService.analizar_track_avanzado(
@@ -2217,13 +2190,14 @@ return folderPath'''
 
                 # Clasificación de Fase en Sesión DJ
                 bpm_num = float(bpm_val) if bpm_val and str(bpm_val) != "--" else 126.0
-                key_clean = str(key_val or "8A")
+                key_clean = str(key_val or "--")
+                key_for_mood = key_clean if key_clean != "--" else "8A"
                 e_num = int(info.get("energy") or info.get("e") or 85)
                 dance_num = int(info.get("danceability") or info.get("dance") or 85)
                 
                 fase_info = MoodIntelligenceService.clasificar_fase_sesion_dj(
                     bpm=bpm_num,
-                    key=key_clean,
+                    key=key_for_mood,
                     energy=e_num,
                     danceability=dance_num,
                     genre=str(info.get("genre") or "Desconocido"),
@@ -2242,7 +2216,7 @@ return folderPath'''
                 if not tactical_comment or "Intro" not in tactical_comment:
                     tactical_comment = MoodIntelligenceService.generar_comentario_tactico(
                         bpm=bpm_num,
-                        key=key_clean,
+                        key=key_for_mood,
                         mood=fase_info.get("vibe", "Peak Time"),
                         subtag=fase_info.get("fase", "Clímax"),
                         energy=e_num,
@@ -2373,6 +2347,7 @@ return folderPath'''
                     "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
                     "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
                     "beatgrid_v5": bool(opt_beatgrid),
+                    "beatgrid_v6": bool(opt_beatgrid),
                     "grid_status": grid_val.get("grid_status", "pending"),
                     "grid_phase_err_ms": float(grid_val.get("phase_err_ms") or 0.0),
                     "grid_drift_ms": float(grid_val.get("drift_ms") or 0.0),
@@ -3240,6 +3215,16 @@ return folderPath'''
                     try:
                         t_mtime = os.path.getmtime(target_path)
                         t_fsize = os.path.getsize(target_path)
+                        if self.db_cache:
+                            prev = self.db_cache.get_metadata_batch([(target_path, t_mtime, t_fsize)]).get(target_path)
+                            if isinstance(prev, dict):
+                                merged = dict(prev)
+                                for mk, mv in t_in.items():
+                                    if mv is not None:
+                                        merged[mk] = mv
+                                merged["b"] = merged.get("bpm") or merged.get("b")
+                                merged["k"] = merged.get("key") or merged.get("k")
+                                t_in = merged
                     except Exception:
                         pass
 

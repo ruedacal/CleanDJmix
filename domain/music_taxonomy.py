@@ -248,6 +248,9 @@ class MusicTaxonomy:
         "nuevo flamenco": ("Flamenco", "Desconocido"),
         "reggaeton": ("Reggaeton / Urbano", "Desconocido"),
         "reggaetón": ("Reggaeton / Urbano", "Desconocido"),
+        "reggaeton / urbano": ("Reggaeton / Urbano", "Desconocido"),
+        "reggaetón / urbano": ("Reggaeton / Urbano", "Desconocido"),
+        "electro latino": ("Reggaeton / Urbano", "Desconocido"),
         "trap latino": ("Reggaeton / Urbano", "Desconocido"),
         "dembow": ("Reggaeton / Urbano", "Desconocido"),
         "urbano latino": ("Reggaeton / Urbano", "Desconocido"),
@@ -306,6 +309,28 @@ class MusicTaxonomy:
         "rauw alejandro": ("Reggaeton / Urbano", "Desconocido"),
         "j balvin": ("Reggaeton / Urbano", "Desconocido"),
         "anuel aa": ("Reggaeton / Urbano", "Desconocido"),
+        "karol g": ("Reggaeton / Urbano", "Desconocido"),
+        "maluma": ("Reggaeton / Urbano", "Desconocido"),
+        "ozuna": ("Reggaeton / Urbano", "Desconocido"),
+        "nicky jam": ("Reggaeton / Urbano", "Desconocido"),
+        "wisin & yandel": ("Reggaeton / Urbano", "Desconocido"),
+        "quevedo": ("Reggaeton / Urbano", "Desconocido"),
+        "manuel turizo": ("Reggaeton / Urbano", "Desconocido"),
+        "juan magán": ("Reggaeton / Urbano", "Desconocido"),
+        "juan magan": ("Reggaeton / Urbano", "Desconocido"),
+        "chimbala": ("Reggaeton / Urbano", "Desconocido"),
+        "justin quiles": ("Reggaeton / Urbano", "Desconocido"),
+        "zion & lennox": ("Reggaeton / Urbano", "Desconocido"),
+        "don miguelo": ("Reggaeton / Urbano", "Desconocido"),
+        "mach & daddy": ("Reggaeton / Urbano", "Desconocido"),
+        "dj nelson": ("Reggaeton / Urbano", "Desconocido"),
+        "beéle": ("Reggaeton / Urbano", "Desconocido"),
+        "feid": ("Reggaeton / Urbano", "Desconocido"),
+        "myke towers": ("Reggaeton / Urbano", "Desconocido"),
+        "rels b": ("Reggaeton / Urbano", "Desconocido"),
+        "fuego": ("Reggaeton / Urbano", "Desconocido"),
+        "ñengo flow": ("Reggaeton / Urbano", "Desconocido"),
+        "ñejo": ("Reggaeton / Urbano", "Desconocido"),
 
         # Hip Hop
         "2pac": ("Hip Hop / Rap", "Desconocido"),
@@ -420,7 +445,12 @@ class MusicTaxonomy:
         raw_gen_clean = str(raw_genre or "").strip().lower()
         raw_sub_clean = str(raw_subgenre or "").strip().lower()
 
-        if " / " in raw_gen_clean:
+        is_atomic_canonical = (
+            raw_gen_clean in cls.STYLE_MAPPING
+            or any(ne.lower() == raw_gen_clean for ne in cls.NON_ELECTRONIC_GENRES)
+            or any(ef.lower() == raw_gen_clean for ef in cls.ELECTRONIC_TAXONOMY)
+        )
+        if " / " in raw_gen_clean and not is_atomic_canonical:
             parts = [p.strip() for p in raw_gen_clean.split(" / ") if p.strip()]
             if parts:
                 raw_gen_clean = parts[0]
@@ -442,6 +472,16 @@ class MusicTaxonomy:
 
         sorted_styles = sorted(cls.STYLE_MAPPING.items(), key=lambda kv: len(kv[0]), reverse=True)
         sorted_artists = sorted(cls.ICONIC_ARTISTS.items(), key=lambda kv: len(kv[0]), reverse=True)
+
+        # Tier 0: Etiquetas explícitas de versión/remix en título ("Afro House Remix", "Schranz", "Tech House", etc.)
+        _explicit_title_styles = (
+            "afro house", "tech house", "hard techno", "industrial techno",
+            "minimal techno", "melodic techno", "deep house", "progressive house",
+            "psy-trance", "psytrance", "drum & bass", "schranz",
+        )
+        for t_style in _explicit_title_styles:
+            if cls._contiene_token(title_clean, t_style) and t_style in cls.STYLE_MAPPING:
+                return cls.STYLE_MAPPING[t_style]
 
         # Tier 1: Comprobación semántica de Artistas Icónicos (límite de token)
         for art_key, (target_g, target_sub) in sorted_artists:
