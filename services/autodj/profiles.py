@@ -111,10 +111,10 @@ GENRE_PROFILES: dict[DJGenre, GenreMixProfile] = {
         True, "highpass", "equal_power",
     ),
     DJGenre.REGGAETON: GenreMixProfile(
-        90.0, 102.0, 96.0, 4, 8, 4.0, 6.5,
-        "Corte limpio de low-end en caída de dembow + echo/reverb tail en frase.",
-        "Corte o blend corto de 4 compases sincronizado al dembow y entrada de coro.",
-        "Alta percusión con golpes de impacto en estribillos.",
+        90.0, 102.0, 95.0, 4, 4, 4.0, 6.5,
+        "Key Lock activo; entrada sin graves ni medios/agudos altos, relevo en últimos 4 tiempos + Echo Tail.",
+        "Mezcla corta (2-4 compases) por frases de 4/8/16 tiempos evitando choque vocal.",
+        "Percusión dembow firme con cortes limpios y tensión en estribillos.",
         True, "highpass", "sharp_cut",
     ),
     DJGenre.POP_ROCK: GenreMixProfile(
@@ -249,6 +249,9 @@ GENRE_TAG_ALIASES: dict[DJGenre, tuple[str, ...]] = {
     DJGenre.REGGAETON: (
         "reggaeton",
         "regueton",
+        "reggaeton moderno",
+        "reggaeton clasico",
+        "trapeton",
         "urbano",
         "dembow",
         "perreo",

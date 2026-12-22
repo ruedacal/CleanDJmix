@@ -39,6 +39,7 @@ class SessionTrack(BaseModel):
     cover: str | None = Field(default=None, max_length=1200)
     first_downbeat_sec: float = Field(default=0.0, ge=0.0, le=36000.0)
     lufs: float | None = Field(default=None, ge=-60.0, le=0.0)
+    version_type: str | None = Field(default=None, max_length=60)
     hot_cues: list[TrackCueMarker] = Field(default_factory=list, max_length=16)
 
 
@@ -63,6 +64,12 @@ class TrackCuePlan(SessionTrack):
     eq_low_swap_sec: float | None
     filter_type: str
     crossfade_curve: str
+    key_lock: bool = True
+    reggaeton_edition: str | None = None
+    transition_technique: str | None = None
+    vocal_safe_hint: str | None = None
+    echo_out_sec: float | None = None
+    loop_base_bars: int | None = None
 
 
 class SessionRequest(BaseModel):

@@ -27,8 +27,23 @@ from services.autodj.profiles import (
 _UNKNOWN_TOKENS = frozenset({"", "--"})
 _DURATION_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_REGGAETON_EXTENDED_RE = re.compile(
+    r"\b(?:extended|club\s*mix|intro(?:\s*(?:edit|clean|outro|8|16))?|dj\s*edit|clean\s*intro|mambo\s*intro|outro)\b",
+    re.IGNORECASE,
+)
 _UNTITLED = "Sin título"
 _DURATION_MAX_SEC = 36000.0
+_REGGAETON_SWEET_MIN = 92.0
+_REGGAETON_SWEET_MAX = 98.0
+_REGGAETON_SWEET_DEFAULT = 95.0
+
+
+def _is_reggaeton_profile(profile: GenreMixProfile) -> bool:
+    return (
+        profile.bpm_min == 90.0
+        and profile.bpm_max == 102.0
+        and profile.crossfade_curve == "sharp_cut"
+    )
 
 _HOT_CUE_PALETTE: dict[int, tuple[str, str]] = {
     1: ("Primer Golpe (Intro)", "#ef4444"),
@@ -126,6 +141,7 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
         duration_sec,
     )
     lufs = _clean_lufs(_first(record, "lufs", "integrated_lufs", "loudness_lufs"))
+    version_type = _text(_first(record, "version_type"), 60)
     hot_cues = _extract_hot_cues(record.get("cues"), duration_sec)
     return SessionTrack(
         path=path,
@@ -144,6 +160,7 @@ def normalize_record(record: dict[str, Any]) -> SessionTrack | None:
         cover=cover,
         first_downbeat_sec=downbeat_sec,
         lufs=lufs,
+        version_type=version_type,
         hot_cues=hot_cues,
     )
 
@@ -175,8 +192,21 @@ def select_tracks(
         seen_paths.add(track.path)
         unique.append(track)
 
+    is_reg = _is_reggaeton_profile(profile)
+
     def rank_key(item: tuple[int, SessionTrack]) -> tuple[int, float, int]:
         index, track = item
+        if is_reg:
+            if track.bpm is None:
+                return (3, 0.0, index)
+            if _REGGAETON_SWEET_MIN <= track.bpm <= _REGGAETON_SWEET_MAX:
+                return (0, abs(track.bpm - _REGGAETON_SWEET_DEFAULT), index)
+            if profile.bpm_min <= track.bpm <= profile.bpm_max:
+                return (1, abs(track.bpm - _REGGAETON_SWEET_DEFAULT), index)
+            genre_bpm = normalize_bpm_to_genre(track.bpm, profile)
+            if genre_bpm is not None:
+                return (2, abs(genre_bpm - _REGGAETON_SWEET_DEFAULT), index)
+            return (3, 0.0, index)
         if track.bpm is not None and profile.bpm_min <= track.bpm <= profile.bpm_max:
             return (0, abs(track.bpm - profile.default_bpm), index)
         genre_bpm = normalize_bpm_to_genre(track.bpm, profile)
@@ -242,6 +272,7 @@ def build_session_cues(
     cues: list[TrackCuePlan] = []
     timeline = 0.0
 
+    is_reggaeton = _is_reggaeton_profile(profile)
     for index, track in enumerate(tracks):
         source_bpm = genre_bpms[index]
         tempo_pct: float | None = None
@@ -267,50 +298,82 @@ def build_session_cues(
             else 0.0
         )
 
-        if mix_mode == "extended":
-            cue1_extended = _pick_extended_intro_cue(track, anchor, src_bar_sec, duration) if index == 0 else None
-            cue2_extended = _pick_extended_entry_cue(track, anchor, phrase_sec, duration) if index > 0 else None
-            if cue1_extended is not None:
-                cue_in, cue_in_label = cue1_extended
-            elif cue2_extended is not None:
-                cue_in, cue_in_label = cue2_extended
-            else:
-                cue_in = round(anchor, 3) if index == 0 else round(min(anchor + phrase_sec, duration * 0.15), 3)
-                cue_in_label = "Kick / Intro" if index == 0 else "Intro / Groove"
-            cue8_extended = _pick_extended_outro_cue(track, cue_in, transition_sec, duration)
-            if cue8_extended is not None:
-                cue_out, cue_out_label = cue8_extended
-            else:
-                usable = max(duration - cue_in, transition_sec * 2.0)
-                phrases = max(2, int(usable // phrase_sec))
-                cue_out = round(min(duration, cue_in + phrases * phrase_sec), 3)
-                cue_out_label = "Outro Mix"
-            transition_start = round(
-                min(cue_out, max(cue_in + bar_sec, cue_out - transition_sec)), 3
+        reg_edition: str | None = None
+        trans_technique: str | None = None
+        vocal_hint: str | None = None
+        echo_out_sec: float | None = None
+        loop_base_bars: int | None = None
+
+        if is_reggaeton:
+            (
+                cue_in,
+                cue_in_label,
+                cue_out,
+                cue_out_label,
+                transition_start,
+                transition_duration,
+                eq_swap,
+                reg_edition,
+                trans_technique,
+                vocal_hint,
+                echo_out_sec,
+                loop_base_bars,
+                resolved_hot_cues,
+            ) = _plan_reggaeton_track(
+                track=track,
+                index=index,
+                anchor=anchor,
+                duration=duration,
+                src_beat_sec=src_beat_sec,
+                src_bar_sec=src_bar_sec,
+                tempo_pct=tempo_pct,
+                mix_mode=mix_mode,
             )
         else:
-            cue_in, cue_in_label = _pick_structural_cue_in(
-                track, index, anchor, src_phrase_sec, src_bar_sec, duration
-            )
-            cue_out, cue_out_label = _pick_structural_cue_out(
-                track, cue_in, anchor, src_phrase_sec, src_trans_sec, src_bar_sec, duration, mix_mode
-            )
-            transition_start = round(
-                min(cue_out, max(cue_in + src_bar_sec, cue_out - src_trans_sec)), 3
+            if mix_mode == "extended":
+                cue1_extended = _pick_extended_intro_cue(track, anchor, src_bar_sec, duration) if index == 0 else None
+                cue2_extended = _pick_extended_entry_cue(track, anchor, phrase_sec, duration) if index > 0 else None
+                if cue1_extended is not None:
+                    cue_in, cue_in_label = cue1_extended
+                elif cue2_extended is not None:
+                    cue_in, cue_in_label = cue2_extended
+                else:
+                    cue_in = round(anchor, 3) if index == 0 else round(min(anchor + phrase_sec, duration * 0.15), 3)
+                    cue_in_label = "Kick / Intro" if index == 0 else "Intro / Groove"
+                cue8_extended = _pick_extended_outro_cue(track, cue_in, transition_sec, duration)
+                if cue8_extended is not None:
+                    cue_out, cue_out_label = cue8_extended
+                else:
+                    usable = max(duration - cue_in, transition_sec * 2.0)
+                    phrases = max(2, int(usable // phrase_sec))
+                    cue_out = round(min(duration, cue_in + phrases * phrase_sec), 3)
+                    cue_out_label = "Outro Mix"
+                transition_start = round(
+                    min(cue_out, max(cue_in + bar_sec, cue_out - transition_sec)), 3
+                )
+            else:
+                cue_in, cue_in_label = _pick_structural_cue_in(
+                    track, index, anchor, src_phrase_sec, src_bar_sec, duration
+                )
+                cue_out, cue_out_label = _pick_structural_cue_out(
+                    track, cue_in, anchor, src_phrase_sec, src_trans_sec, src_bar_sec, duration, mix_mode
+                )
+                transition_start = round(
+                    min(cue_out, max(cue_in + src_bar_sec, cue_out - src_trans_sec)), 3
+                )
+
+            transition_duration = round(max(0.0, min(cue_out - transition_start, src_trans_sec if mix_mode != "extended" else transition_sec)), 3)
+            eq_swap = (
+                round(transition_start + transition_duration * 0.5, 3)
+                if profile.low_cut_swap
+                else None
             )
 
-        transition_duration = round(max(0.0, min(cue_out - transition_start, src_trans_sec if mix_mode != "extended" else transition_sec)), 3)
-        eq_swap = (
-            round(transition_start + transition_duration * 0.5, 3)
-            if profile.low_cut_swap
-            else None
-        )
-
-        resolved_hot_cues = (
-            list(track.hot_cues)
-            if track.hot_cues
-            else _synthesize_structural_hot_cues(duration, anchor, src_bar_sec, src_phrase_sec)
-        )
+            resolved_hot_cues = (
+                list(track.hot_cues)
+                if track.hot_cues
+                else _synthesize_structural_hot_cues(duration, anchor, src_bar_sec, src_phrase_sec)
+            )
         annotated_hot_cues = _annotate_hot_cue_roles(
             resolved_hot_cues,
             cue_in=cue_in,
@@ -347,6 +410,12 @@ def build_session_cues(
                 eq_low_swap_sec=eq_swap,
                 filter_type=profile.filter_type,
                 crossfade_curve=profile.crossfade_curve,
+                key_lock=True,
+                reggaeton_edition=reg_edition,
+                transition_technique=trans_technique,
+                vocal_safe_hint=vocal_hint,
+                echo_out_sec=echo_out_sec,
+                loop_base_bars=loop_base_bars,
             )
         )
         timeline += max(beat_sec * 4.0, transition_start - cue_in)
@@ -363,6 +432,23 @@ def _transition_score(
     profile: GenreMixProfile,
 ) -> float:
     harmonic = camelot_score(current.camelot, candidate.camelot)
+    if _is_reggaeton_profile(profile):
+        if current_bpm is None or candidate_bpm is None:
+            tempo = 0.5
+        else:
+            diff = abs(current_bpm - candidate_bpm)
+            tempo = max(0.0, 1.0 - diff / 10.0)
+            if diff > 4.5:
+                tempo *= 0.6
+        fits_sweet = (
+            candidate.bpm is not None
+            and _REGGAETON_SWEET_MIN <= candidate.bpm <= _REGGAETON_SWEET_MAX
+        )
+        cur_e = current.energy if current.energy is not None else 75
+        cand_e = candidate.energy if candidate.energy is not None else 75
+        energy_flow = max(0.0, 1.0 - abs(cand_e - cur_e) / 40.0)
+        return 0.44 * harmonic + 0.36 * tempo + 0.08 * energy_flow + (0.12 if fits_sweet else 0.0)
+
     if current_bpm is None or candidate_bpm is None:
         tempo = 0.5
     else:
@@ -691,3 +777,207 @@ def _pick_structural_cue_out(
     if cue_out <= cue_in + src_bar_sec:
         cue_out = min(duration, max(cue_in + src_bar_sec * 2.0, duration * 0.85))
     return round(cue_out, 3), "Cierre Frase" if mix_mode == "club" else "Quick Drop Mix"
+
+
+def _detect_reggaeton_edition(
+    track: SessionTrack,
+    anchor: float,
+    src_bar_sec: float,
+) -> str:
+    """Distingue edición Extended/Intro de versión Original/Radio en reggaetón."""
+    hint_text = " ".join(
+        p for p in (track.version_type, track.name, track.path) if p
+    )
+    if hint_text and _REGGAETON_EXTENDED_RE.search(hint_text):
+        return "extended"
+    cue2 = next((c for c in track.hot_cues if c.id == 2), None)
+    if cue2 and cue2.pos_sec >= anchor + 6.0 * src_bar_sec:
+        return "extended"
+    if track.duration_sec >= 230.0:
+        return "extended"
+    return "original"
+
+
+def _synthesize_reggaeton_hot_cues(
+    duration_sec: float,
+    anchor: float,
+    src_bar_sec: float,
+    edition: str,
+) -> list[TrackCueMarker]:
+    """Genera marcas quirúrgicas de reggaetón: beat útil, entrada vocal, coro, loop y cierre."""
+    if duration_sec <= 0.5 or src_bar_sec <= 0.1:
+        return []
+    usable = max(0.5, duration_sec - anchor)
+    total_bars = max(8, int(usable / src_bar_sec))
+    is_ext = edition == "extended"
+
+    if is_ext:
+        candidates = [
+            (1, 0, "Beat Útil (Intro Dembow)"),
+            (2, 8 if total_bars >= 32 else 4, "Entrada Vocal"),
+            (3, 16 if total_bars >= 48 else 12, "Pre-Coro / Frase"),
+            (4, 24 if total_bars >= 64 else 16, "Coro / Estribillo 1"),
+            (5, 40 if total_bars >= 80 else 24, "Drop / Mambo Dembow"),
+            (6, 56 if total_bars >= 96 else 32, "Coro 2 (Quick Mix)"),
+            (7, max(24, total_bars - 16), "Base Rítmica (Loop 4T)"),
+            (8, max(28, int((total_bars - 8) / 4) * 4), "Outro Instrumental (Mix Out)"),
+        ]
+    else:
+        candidates = [
+            (1, 0, "Beat Útil (Golpe 1)"),
+            (2, 2 if total_bars >= 16 else 1, "Entrada Vocal"),
+            (3, 8 if total_bars >= 24 else 4, "Coro / Estribillo 1"),
+            (4, 16 if total_bars >= 40 else 8, "Estrofa 2 (Cierre Frase)"),
+            (5, 24 if total_bars >= 56 else 12, "Coro 2 / Clímax"),
+            (6, max(12, total_bars - 12), "Corte / Golpe Percusión"),
+            (7, max(14, total_bars - 8), "Base Rítmica (Loop Out)"),
+            (8, max(16, int((total_bars - 4) / 4) * 4), "Cierre Vocal (Echo Out)"),
+        ]
+
+    markers: list[TrackCueMarker] = []
+    guard_sec = max(0.4, min(2.0 * src_bar_sec, duration_sec * 0.08))
+    prev_bar = -1
+    for cue_id, bar_offset, name in candidates:
+        if bar_offset <= prev_bar and cue_id != 1:
+            continue
+        pos_sec = round(anchor + bar_offset * src_bar_sec, 3)
+        if pos_sec < 0.0 or pos_sec >= duration_sec - (0.05 if cue_id == 1 else guard_sec):
+            continue
+        prev_bar = bar_offset
+        _, color = _HOT_CUE_PALETTE.get(cue_id, (name, "#06b6d4"))
+        markers.append(
+            TrackCueMarker(
+                id=cue_id,
+                name=name,
+                pos_sec=pos_sec,
+                color=color,
+                bar=bar_offset + 1,
+            )
+        )
+    return markers
+
+
+def _plan_reggaeton_track(
+    *,
+    track: SessionTrack,
+    index: int,
+    anchor: float,
+    duration: float,
+    src_beat_sec: float,
+    src_bar_sec: float,
+    tempo_pct: float | None,
+    mix_mode: MixMode,
+) -> tuple[
+    float,
+    str,
+    float,
+    str,
+    float,
+    float,
+    float | None,
+    str,
+    str,
+    str,
+    float | None,
+    int | None,
+    list[TrackCueMarker],
+]:
+    """Calcula cues cortos y sin choque vocal propios del reggaetón moderno."""
+    edition = _detect_reggaeton_edition(track, anchor, src_bar_sec)
+    hot_cues = (
+        list(track.hot_cues)
+        if track.hot_cues
+        else _synthesize_reggaeton_hot_cues(duration, anchor, src_bar_sec, edition)
+    )
+    cues_by_id = {c.id: c for c in hot_cues}
+
+    # Nunca alargar transiciones como en House/Techno: 4 compases (Extended) o 2 compases (Original/Quick).
+    if mix_mode == "quick":
+        target_trans_bars = 2.0
+    elif edition == "extended":
+        target_trans_bars = 4.0
+    else:
+        target_trans_bars = 2.0
+
+    # Cue de entrada: siempre en Beat Útil antes de la vocal para no encimar estribillos.
+    cue1 = cues_by_id.get(1)
+    if cue1 and 0.0 <= cue1.pos_sec <= min(duration * 0.20, anchor + src_bar_sec * 4.0):
+        cue_in = round(cue1.pos_sec, 3)
+        cue_in_label = cue1.name if index > 0 else f"{cue1.name} (Arranque)"
+    else:
+        cue_in = round(anchor, 3)
+        cue_in_label = "Beat Útil (Intro Dembow)" if edition == "extended" else "Beat Útil (Golpe 1)"
+
+    # Cue de salida cuantizado en bloques de 4 compases (métricas de 4/8/16 tiempos).
+    trans_sec_target = target_trans_bars * src_bar_sec
+    min_playable = min(duration, cue_in + max(trans_sec_target + src_bar_sec, src_bar_sec * 4.0))
+    if mix_mode == "quick":
+        max_window = 95.0
+    elif mix_mode == "extended":
+        max_window = duration - cue_in
+    else:
+        max_window = 155.0 if edition == "extended" else 130.0
+    max_playable = min(duration, max(min_playable, cue_in + max_window))
+
+    cue_out: float | None = None
+    cue_out_label = "Outro Instrumental" if edition == "extended" else "Cierre Vocal (Echo Out)"
+    preferred_out_ids = (6, 8, 5, 7) if mix_mode == "quick" else (8, 7, 6, 5)
+    for cid in preferred_out_ids:
+        cand = cues_by_id.get(cid)
+        if cand and min_playable <= cand.pos_sec <= max_playable:
+            # Cuantizar salida a bloque de 4 compases sobre el beat útil para no cortar frases a medias.
+            bars_from_in = max(4, round((cand.pos_sec - cue_in) / src_bar_sec / 4.0) * 4)
+            quantized = min(duration, cue_in + bars_from_in * src_bar_sec)
+            if quantized >= min_playable:
+                cue_out = round(quantized, 3)
+                cue_out_label = cand.name
+                break
+
+    if cue_out is None:
+        usable = max(src_bar_sec * 4.0, max_playable - cue_in)
+        blocks_4bar = max(1, int(usable // (src_bar_sec * 4.0)))
+        cue_out = round(min(duration, cue_in + blocks_4bar * 4.0 * src_bar_sec), 3)
+        if cue_out <= cue_in + src_bar_sec:
+            cue_out = round(duration, 3)
+
+    actual_trans_sec = min(trans_sec_target, max(src_beat_sec * 2.0, (cue_out - cue_in) * 0.45))
+    transition_start = round(max(cue_in + src_bar_sec * 0.5, min(cue_out - src_beat_sec, cue_out - actual_trans_sec)), 3)
+    transition_start = min(cue_out, max(cue_in, transition_start))
+    transition_duration = round(max(0.0, cue_out - transition_start), 3)
+
+    # Cambio de graves exactamente en los últimos 4 tiempos antes de retirar el canal saliente.
+    four_beats_sec = 4.0 * src_beat_sec
+    eq_swap = round(max(transition_start, cue_out - four_beats_sec), 3)
+
+    stretch_mag = abs(tempo_pct or 0.0)
+    if edition == "extended" and mix_mode != "quick" and stretch_mag <= 4.0:
+        trans_technique = "EQ Clásica (4 compases · Swap últimos 4T)"
+        echo_out_sec = None
+        loop_base_bars = None
+        vocal_hint = "Intro instrumental entrante sobre cierre saliente · Cero choque vocal · Key Lock ON"
+    elif edition == "original" and (duration < 185.0 or mix_mode == "quick" or stretch_mag > 3.5):
+        trans_technique = "Loop Base 4T + Eco de Salida + Corte Dembow"
+        echo_out_sec = round(max(transition_start, cue_out - 2.0 * src_beat_sec), 3)
+        loop_base_bars = 1
+        vocal_hint = "Loop en base rítmica si falta intro + Echo Out final · Sin doblar estribillos · Key Lock ON"
+    else:
+        trans_technique = "EQ Corta (2-4T) + Eco/Reverb de Salida"
+        echo_out_sec = round(max(transition_start, cue_out - 2.5 * src_beat_sec), 3)
+        loop_base_bars = None
+        vocal_hint = "Cierre de frase 4/8/16T con Echo Out · Swap de graves en últimos 4T · Key Lock ON"
+
+    return (
+        cue_in,
+        cue_in_label,
+        cue_out,
+        cue_out_label,
+        transition_start,
+        transition_duration,
+        eq_swap,
+        edition,
+        trans_technique,
+        vocal_hint,
+        echo_out_sec,
+        loop_base_bars,
+        hot_cues,
+    )

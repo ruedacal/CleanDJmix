@@ -433,3 +433,72 @@ def test_hot_cues_preserve_colors_bars_and_roles_or_synthesize_all_8():
     assert [c.id for c in second.hot_cues] == [1, 2, 3, 4, 5, 6, 7, 8]
     assert all(c.color and c.color.startswith("#") for c in second.hot_cues)
     assert any(c.role == "cue_in" for c in second.hot_cues)
+
+
+REGGAETON = GENRE_PROFILES[DJGenre.REGGAETON]
+
+
+def test_reggaeton_selects_sweet_spot_92_to_98_first():
+    tracks = [
+        SessionTrack(path="/m/edge.mp3", name="Edge 90", duration_sec=200.0, bpm=90.5),
+        SessionTrack(path="/m/unknown.mp3", name="Unknown", duration_sec=200.0, bpm=None),
+        SessionTrack(path="/m/half.mp3", name="Half 47.5", duration_sec=200.0, bpm=47.5),
+        SessionTrack(path="/m/modern96.mp3", name="Modern 96", duration_sec=200.0, bpm=96.0),
+        SessionTrack(path="/m/modern95.mp3", name="Modern 95", duration_sec=200.0, bpm=95.0),
+    ]
+    selected = select_tracks(tracks, REGGAETON, 5)
+    assert [t.name for t in selected] == [
+        "Modern 95",
+        "Modern 96",
+        "Edge 90",
+        "Half 47.5",
+        "Unknown",
+    ]
+
+
+def test_reggaeton_extended_vs_original_transitions_and_last_4_beats_swap():
+    ext_track = normalize_record({
+        "path": "/m/perreo_extended.flac",
+        "title": "Perreo Nocturno (Extended Intro)",
+        "bpm": "95.0",
+        "key": "8A",
+        "duration": "4:15",
+    })
+    orig_track = normalize_record({
+        "path": "/m/hit_original.flac",
+        "title": "Hit Urbano",
+        "bpm": "96.0",
+        "key": "9A",
+        "duration": "2:55",
+    })
+    assert ext_track is not None and orig_track is not None
+
+    plan = build_session_cues([ext_track, orig_track], REGGAETON, master_bpm_override=95.0, mix_mode="club")
+    c_ext, c_orig = plan.cues
+
+    # Extended: transición de 4 compases (~10.1s a 95 BPM) y swap en los últimos 4 tiempos
+    assert c_ext.reggaeton_edition == "extended"
+    assert c_ext.key_lock is True
+    assert 9.5 <= c_ext.transition_duration_sec <= 10.6
+    assert c_ext.eq_low_swap_sec == pytest.approx(c_ext.cue_out_sec - 4.0 * c_ext.source_beat_sec, abs=0.05)
+    assert "Beat Útil" in c_ext.hot_cues[0].name
+    assert any("Entrada Vocal" in hc.name for hc in c_ext.hot_cues)
+    assert c_ext.echo_out_sec is None
+
+    # Original corta: transición directa de 2 compases (~5.0s), Loop Base 4T + Echo Tail + Key Lock
+    assert c_orig.reggaeton_edition == "original"
+    assert c_orig.key_lock is True
+    assert 4.5 <= c_orig.transition_duration_sec <= 5.5
+    assert c_orig.eq_low_swap_sec == pytest.approx(c_orig.cue_out_sec - 4.0 * c_orig.source_beat_sec, abs=0.05)
+    assert c_orig.echo_out_sec is not None and c_orig.transition_start_sec <= c_orig.echo_out_sec <= c_orig.cue_out_sec
+    assert c_orig.loop_base_bars == 1
+    assert c_orig.vocal_safe_hint is not None and "Key Lock" in c_orig.vocal_safe_hint
+
+
+def test_reggaeton_sequence_prefers_smooth_bpm_to_protect_vocals():
+    start = SessionTrack(path="/m/1.mp3", name="Start", duration_sec=200.0, bpm=95.0, camelot="8A", energy=78)
+    harsh_jump = SessionTrack(path="/m/2.mp3", name="Harsh", duration_sec=200.0, bpm=101.5, camelot="8A", energy=78)
+    smooth_next = SessionTrack(path="/m/3.mp3", name="Smooth", duration_sec=200.0, bpm=96.0, camelot="9A", energy=80)
+    ordered = sequence_tracks([start, harsh_jump, smooth_next], REGGAETON)
+    assert ordered[0].path == start.path
+    assert ordered[1].path == smooth_next.path

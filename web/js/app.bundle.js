@@ -31088,10 +31088,70 @@ Respuesta: ${qa.a}`).join("\n\n"),
     if (d > 0.5) d -= 1;
     return d;
   }
-  function computeTransitionMixState(genre, filterType, curve, hasLowSwap, progress) {
+  function computeTransitionMixState(genre, filterType, curve, hasLowSwap, progress, options = {}) {
     const p = clamp(progress, 0, 1);
+    if (genre === "reggaeton") {
+      const swapAt = clamp(Number(options.swapRatio) || 0.75, 0.35, 0.9);
+      const hasEcho = Boolean(options.echoEnabled);
+      let outGain2 = 1;
+      let inGain2 = 1;
+      let outLow2 = 0;
+      let outMid2 = 0;
+      let outHigh2 = 0;
+      let inLow2 = -24;
+      let inMid2 = 0;
+      let inHigh2 = 0;
+      let outFilterType2 = "none";
+      let outFilterFreq2 = 20;
+      let echoSend = 0;
+      let actionLabel2 = "REGGAET\xD3N \xB7 ENCAJE DE DEMBOW";
+      if (p < swapAt) {
+        const t = p / swapAt;
+        inGain2 = lerp(0.68, 1, clamp(t / 0.65, 0, 1));
+        outGain2 = lerp(1, 0.86, t);
+        inLow2 = -24;
+        inMid2 = lerp(-10, -3.5, t);
+        inHigh2 = lerp(-3.5, 0, t);
+        outLow2 = 0;
+        outMid2 = lerp(0, -11, Math.pow(t, 1.35));
+        outHigh2 = lerp(0, -3, t);
+        outFilterType2 = t > 0.45 ? "highpass" : "none";
+        outFilterFreq2 = t > 0.45 ? lerp(24, 240, (t - 0.45) / 0.55) : 20;
+        echoSend = hasEcho && t > 0.72 ? lerp(0, 0.2, (t - 0.72) / 0.28) : 0;
+        actionLabel2 = t < 0.45 ? "REGGAET\xD3N EQ \xB7 BASE SIN GRAVES \xB7 PROTEGIENDO VOCAL" : "ENCAJE DE COMP\xC1S \xB7 SUBIENDO MEDIOS/AGUDOS";
+      } else {
+        const t = (p - swapAt) / Math.max(0.05, 1 - swapAt);
+        inGain2 = 1;
+        outGain2 = lerp(0.86, 0, Math.pow(t, 1.2));
+        inLow2 = lerp(0.5, 0, t);
+        inMid2 = 0;
+        inHigh2 = 0;
+        outLow2 = -26;
+        outMid2 = lerp(-11, -22, t);
+        outHigh2 = lerp(-3, -14, t);
+        outFilterType2 = filterType === "none" ? "highpass" : filterType;
+        outFilterFreq2 = outFilterType2 === "lowpass" ? 920 * Math.pow(0.28, t) : lerp(240, 1450, t);
+        echoSend = hasEcho ? t < 0.65 ? lerp(0.2, 0.45, t / 0.65) : lerp(0.45, 0.06, (t - 0.65) / 0.35) : 0;
+        actionLabel2 = hasEcho ? "SWAP GRAVES \xDALTIMOS 4T \xB7 ECO DE SALIDA" : "SWAP GRAVES \xDALTIMOS 4T \xB7 CORTE DEMBOW";
+      }
+      return {
+        outGain: outGain2,
+        inGain: inGain2,
+        outLow: outLow2,
+        outMid: outMid2,
+        outHigh: outHigh2,
+        inLow: inLow2,
+        inMid: inMid2,
+        inHigh: inHigh2,
+        outFilterType: outFilterType2,
+        outFilterFreq: outFilterFreq2,
+        echoSend,
+        swapped: p >= swapAt,
+        actionLabel: actionLabel2
+      };
+    }
     const { outGain, inGain } = computeCrossfadeGains(curve, p);
-    const isUrbanParty = genre === "reggaeton" || genre === "house_reggaeton" || genre === "fiesta";
+    const isUrbanParty = genre === "house_reggaeton" || genre === "fiesta";
     const isMelodic = genre === "pop_rock" || genre === "musica_espanola" || genre === "flamenco";
     let outLow = 0;
     let outMid = 0;
@@ -31273,6 +31333,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
         highEQ: null,
         sweepFilter: null,
         gainNode: null,
+        echoSend: null,
+        echoSendLevel: 0,
         loadedPath: null,
         loadedIndex: -1,
         readyPromise: null,
@@ -31296,6 +31358,21 @@ Respuesta: ${qa.a}`).join("\n\n"),
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.masterVolume;
         this.masterGain.connect(this.ctx.destination);
+        this.echoDelay = this.ctx.createDelay(2);
+        this.echoDelay.delayTime.value = 0.316;
+        this.echoFilter = this.ctx.createBiquadFilter();
+        this.echoFilter.type = "lowpass";
+        this.echoFilter.frequency.value = 2300;
+        this.echoFilter.Q.value = 0.7;
+        this.echoFeedback = this.ctx.createGain();
+        this.echoFeedback.gain.value = 0.38;
+        this.echoReturn = this.ctx.createGain();
+        this.echoReturn.gain.value = 0.52;
+        this.echoDelay.connect(this.echoFilter);
+        this.echoFilter.connect(this.echoFeedback);
+        this.echoFeedback.connect(this.echoDelay);
+        this.echoFilter.connect(this.echoReturn);
+        this.echoReturn.connect(this.masterGain);
         for (const id of ["A", "B"]) {
           const deck = this.decks[id];
           deck.audio.volume = 1;
@@ -31322,12 +31399,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
           deck.sweepFilter.Q.value = 0.7;
           deck.gainNode = this.ctx.createGain();
           deck.gainNode.gain.value = id === this.activeDeckId ? 1 : 0;
+          deck.echoSend = this.ctx.createGain();
+          deck.echoSend.gain.value = 0;
           deck.source.connect(deck.trimGain);
           deck.trimGain.connect(deck.lowEQ);
           deck.lowEQ.connect(deck.midEQ);
           deck.midEQ.connect(deck.highEQ);
           deck.highEQ.connect(deck.sweepFilter);
           deck.sweepFilter.connect(deck.gainNode);
+          deck.sweepFilter.connect(deck.echoSend);
+          deck.echoSend.connect(this.echoDelay);
           deck.gainNode.connect(this.masterGain);
         }
         this.graphReady = true;
@@ -31452,6 +31533,19 @@ Respuesta: ${qa.a}`).join("\n\n"),
         node.gain.setTargetAtTime(db, now, 0.03);
       }
     }
+    _setDeckEchoSend(deck, level, delaySec = null) {
+      const clamped = clamp(Number(level) || 0, 0, 0.85);
+      deck.echoSendLevel = clamped;
+      if (delaySec && this.echoDelay && this.ctx) {
+        const targetDelay = clamp(delaySec, 0.12, 1.2);
+        this.echoDelay.delayTime.setTargetAtTime(targetDelay, this.ctx.currentTime, 0.03);
+      }
+      if (deck.echoSend && this.ctx) {
+        const now = this.ctx.currentTime;
+        deck.echoSend.gain.cancelScheduledValues(now);
+        deck.echoSend.gain.setTargetAtTime(clamped, now, 0.02);
+      }
+    }
     _setDeckLowDb(deck, db) {
       this._setDeckBandDb(deck, "lowEQ", "lowGainDb", db);
     }
@@ -31481,6 +31575,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this._setDeckMidDb(deck, 0);
       this._setDeckHighDb(deck, 0);
       this._setDeckFilter(deck, "none", 20, 0.7);
+      this._setDeckEchoSend(deck, 0);
     }
     _prepareDeck(deck, track, index, seekSec = 0) {
       if (!track || !track.path) return Promise.resolve(false);
@@ -31705,11 +31800,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
       } catch (_) {
       }
       this._setDeckLowDb(inDeck, -24);
-      this._setDeckMidDb(inDeck, -6);
-      this._setDeckHighDb(inDeck, 2);
+      this._setDeckMidDb(inDeck, this.genre === "reggaeton" ? -10 : -6);
+      this._setDeckHighDb(inDeck, this.genre === "reggaeton" ? -3.5 : 2);
       this._setDeckFilter(inDeck, "none", 20, 0.75);
-      this._setDeckGain(inDeck, 0.05);
-      this.activeActionLabel = "SINCRONIZANDO FASE Y ENTRANDO EN BEAT";
+      this._setDeckEchoSend(inDeck, 0);
+      this._setDeckGain(inDeck, this.genre === "reggaeton" ? 0.68 : 0.05);
+      this.activeActionLabel = this.genre === "reggaeton" ? "REGGAET\xD3N \xB7 BEAT \xDATIL SIN GRAVES (KEY LOCK)" : "SINCRONIZANDO FASE Y ENTRANDO EN BEAT";
       try {
         await inDeck.audio.play();
         if (this.transitionState) {
@@ -31749,6 +31845,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
         return;
       }
+      setPreservesPitch(inDeck.audio, true);
       if (Math.abs(errorMs) > 5) {
         const nudge = clamp(diffBeats * 0.42, -0.035, 0.035);
         inDeck.audio.playbackRate = targetBaseRate * (1 + nudge);
@@ -31771,7 +31868,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
         this._setDeckMidDb(inDeck, 0);
         this._setDeckHighDb(inDeck, 0);
         this._setDeckFilter(inDeck, "none", 20, 0.7);
+        this._setDeckEchoSend(inDeck, 0);
       }
+      setPreservesPitch(inDeck.audio, true);
       inDeck.audio.playbackRate = inDeck.baseRate || 1;
       this._setDeckGain(inDeck, 1);
       this.activeDeckId = ts.inDeckId;
@@ -31922,12 +32021,29 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
         if (!ts.starting) {
           this._runBeatPhaseLock(outDeck, inDeck, track, inTrack, ts);
+          if (this.genre === "reggaeton" && track.loop_base_bars >= 1 && !ts.loopedOnce && progress < 0.85 && track.cue_out_sec > 0 && outTime >= track.cue_out_sec - 0.14) {
+            const loopBarSec = (track.source_beat_sec || track.beat_duration_sec || 0.63) * (track.beats_per_bar || 4);
+            if (outTime > loopBarSec + 0.2) {
+              ts.loopedOnce = true;
+              try {
+                outDeck.audio.currentTime = Math.max(0, outTime - loopBarSec);
+              } catch (_) {
+              }
+            }
+          }
         }
         const p = clamp(progress, 0, 1);
         const hasLowSwap = track.eq_low_swap_sec != null;
-        const mix = computeTransitionMixState(this.genre, track.filter_type, track.crossfade_curve, hasLowSwap, p);
+        const totalSpan = Math.max(0.5, (track.cue_out_sec || 0) - (track.transition_start_sec || 0));
+        const computedSwapRatio = hasLowSwap && totalSpan > 0.5 ? clamp((track.eq_low_swap_sec - (track.transition_start_sec || 0)) / totalSpan, 0.35, 0.9) : 0.75;
+        const halfBeatDelaySec = (track.beat_duration_sec || 0.63) * 0.5;
+        const mix = computeTransitionMixState(this.genre, track.filter_type, track.crossfade_curve, hasLowSwap, p, {
+          swapRatio: computedSwapRatio,
+          echoEnabled: track.echo_out_sec != null || this.genre === "reggaeton"
+        });
         this._setDeckGain(outDeck, mix.outGain);
         this._setDeckGain(inDeck, mix.inGain);
+        this._setDeckEchoSend(outDeck, mix.echoSend || 0, halfBeatDelaySec);
         ts.swapped = mix.swapped;
         if (this.autoEqEnabled) {
           if (!outDeck.manualEqOverride) {
@@ -32245,15 +32361,18 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const cueIn = idx === 0 ? track.cue_in_sec > 0 && track.cue_in_sec < (track.duration_sec || 0) * 0.4 ? track.cue_in_sec : 0 : round3(
         track.cue_in_sec > 0 ? track.cue_in_sec : Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15)
       );
-      const barSec = (track.beat_duration_sec || 0.5) * 4;
+      const barSec = (track.beat_duration_sec || 0.5) * (track.beats_per_bar || 4);
       const cueOut = Math.max(cueIn + barSec, track.cue_out_sec || track.duration_sec || 0);
       const transStart = Math.max(cueIn + barSec, Math.min(cueOut, track.transition_start_sec || cueOut));
+      const srcBeat = track.source_beat_sec || track.beat_duration_sec || 0.63;
+      const nextEqSwap = track.eq_low_swap_sec !== null && track.eq_low_swap_sec !== void 0 ? track.reggaeton_edition ? round3(Math.max(transStart, cueOut - 4 * srcBeat)) : track.eq_low_swap_sec : null;
       return {
         ...track,
         position: idx + 1,
         cue_in_sec: round3(cueIn),
         cue_out_sec: round3(cueOut),
         transition_start_sec: round3(transStart),
+        eq_low_swap_sec: nextEqSwap,
         harmonic_to_next: harmonic
       };
     });
@@ -33654,7 +33773,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
               },
               hc.id
             );
-          })), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec2(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve))),
+          })), /* @__PURE__ */ React.createElement("span", { className: "text-[9.5px] text-zinc-500" }, t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec2(t.eq_low_swap_sec)} \xB7 ` : "", t.filter_type, " \xB7 ", t.crossfade_curve, t.key_lock && t.reggaeton_edition ? " \xB7 Key Lock" : ""), t.transition_technique && /* @__PURE__ */ React.createElement(
+            "span",
+            {
+              className: "text-[9px] text-amber-300 truncate",
+              style: { maxWidth: "220px" },
+              title: t.vocal_safe_hint || t.transition_technique
+            },
+            t.reggaeton_edition ? `${t.reggaeton_edition === "extended" ? "EXTENDED" : "ORIGINAL"} \xB7 ` : "",
+            t.transition_technique
+          ))),
           /* @__PURE__ */ React.createElement("td", { className: "py-2 px-3 text-right whitespace-nowrap" }, /* @__PURE__ */ React.createElement("div", { className: "inline-flex items-center gap-1.5" }, isLive && canMove && idx > lockedUntilIndex + 1 && /* @__PURE__ */ React.createElement(
             "button",
             {

@@ -217,9 +217,13 @@ function recomputeOrderedTracks(list, lockedUntilIndex) {
                     ? track.cue_in_sec
                     : Math.min(track.phrase_duration_sec || 16, (track.duration_sec || 0) * 0.15)
             );
-        const barSec = (track.beat_duration_sec || 0.5) * 4;
+        const barSec = (track.beat_duration_sec || 0.5) * (track.beats_per_bar || 4);
         const cueOut = Math.max(cueIn + barSec, track.cue_out_sec || track.duration_sec || 0);
         const transStart = Math.max(cueIn + barSec, Math.min(cueOut, track.transition_start_sec || cueOut));
+        const srcBeat = track.source_beat_sec || track.beat_duration_sec || 0.63;
+        const nextEqSwap = track.eq_low_swap_sec !== null && track.eq_low_swap_sec !== undefined
+            ? (track.reggaeton_edition ? round3(Math.max(transStart, cueOut - 4 * srcBeat)) : track.eq_low_swap_sec)
+            : null;
 
         return {
             ...track,
@@ -227,6 +231,7 @@ function recomputeOrderedTracks(list, lockedUntilIndex) {
             cue_in_sec: round3(cueIn),
             cue_out_sec: round3(cueOut),
             transition_start_sec: round3(transStart),
+            eq_low_swap_sec: nextEqSwap,
             harmonic_to_next: harmonic,
         };
     });
@@ -2352,7 +2357,18 @@ export const AutoDJWorkspace = ({
                                                 <span className="text-[9.5px] text-zinc-500">
                                                     {t.eq_low_swap_sec !== null ? `Swap ${formatTimeSec(t.eq_low_swap_sec)} · ` : ''}
                                                     {t.filter_type} · {t.crossfade_curve}
+                                                    {t.key_lock && t.reggaeton_edition ? ' · Key Lock' : ''}
                                                 </span>
+                                                {t.transition_technique && (
+                                                    <span
+                                                        className="text-[9px] text-amber-300 truncate"
+                                                        style={{ maxWidth: '220px' }}
+                                                        title={t.vocal_safe_hint || t.transition_technique}
+                                                    >
+                                                        {t.reggaeton_edition ? `${t.reggaeton_edition === 'extended' ? 'EXTENDED' : 'ORIGINAL'} · ` : ''}
+                                                        {t.transition_technique}
+                                                    </span>
+                                                )}
                                             </div>
                                         </td>
 
