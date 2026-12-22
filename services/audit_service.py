@@ -645,6 +645,12 @@ def _init_audit_mp_worker():
     os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     os.environ.setdefault("OMP_NUM_THREADS", "1")
+    try:
+        import scipy.signal  # noqa: F401
+        import scipy.ndimage  # noqa: F401
+        import soundfile  # noqa: F401
+    except Exception:
+        pass
     global _MP_AUDIT_SVC
     svc = AuditService.__new__(AuditService)
     svc._lock = threading.Lock()
@@ -918,6 +924,7 @@ def _procesar_pista_delta_puro(task_args, svc_override=None):
         "has_cover": bool(has_cover),
         "duration": str(info.get("duration") or "05:30"),
         "duration_sec": info.get("duration_sec"),
+        "filesize": int(fsize_val),
         "cover": track_cover,
         "format": tech_format,
         "sample_rate_khz": tech_sr_khz,
@@ -2448,7 +2455,18 @@ return folderPath'''
             if not force_recheck and full_p in cached_audits:
                 c_aud = cached_audits[full_p]
                 c_met = cached_meta.get(full_p)
-                needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v6")))
+                has_valid_v3_grid = bool(
+                    int(c_aud.get("audit_version") or 0) >= AUDIT_CACHE_VERSION
+                    and isinstance(c_met, dict)
+                    and c_met.get("first_downbeat_ms") is not None
+                    and float(c_met.get("first_downbeat_ms") or 0.0) >= 0.0
+                    and str(c_met.get("grid_status") or "") != "pending"
+                    and c_met.get("bpm") not in (None, "", "--", "0", "0.0", "0.00")
+                )
+                needs_grid_upgrade = bool(
+                    opt_beatgrid
+                    and not (isinstance(c_met, dict) and (c_met.get("beatgrid_v6") or has_valid_v3_grid))
+                )
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
                     if not c_aud.get("es_fake") and int(c_aud.get("audit_version") or 0) < AUDIT_CACHE_VERSION:
                         integro_c, _ = self._verificar_integridad_audio(full_p)
@@ -2489,6 +2507,9 @@ return folderPath'''
                         "acoustic_fp": str(c_aud.get("acoustic_fp") or ""),
                         "spectrum": spec_pts if spec_pts else track.get("spectrum", []),
                         "badge_color": "red" if is_fake_c else "green",
+                        "beatgrid_v5": bool(track.get("beatgrid_v5") or opt_beatgrid),
+                        "beatgrid_v6": bool(track.get("beatgrid_v6") or opt_beatgrid),
+                        "filesize": int(fsize_val),
                         "is_audited": True,
                         "audit_cached": True,
                         "audit_version": int(c_aud.get("audit_version") or AUDIT_CACHE_VERSION),
@@ -2524,7 +2545,7 @@ return folderPath'''
             main_mod = sys.modules.get("__main__")
             main_file = getattr(main_mod, "__file__", None)
             use_mp = bool(
-                total_pending >= 10
+                (total_pending >= 20 or (self._mp_pool is not None and total_pending >= 10))
                 and main_file
                 and os.path.isfile(main_file)
                 and "pytest" not in sys.modules
@@ -2599,17 +2620,25 @@ return folderPath'''
             ran_mp = False
             if use_mp:
                 try:
-                    nw_mp = min(8, max(2, (os.cpu_count() or 4)))
+                    nw_mp = min(12, max(4, (os.cpu_count() or 4)))
                     with self._mp_pool_lock:
                         if self._mp_pool is None:
                             os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
                             os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
                             os.environ.setdefault("OMP_NUM_THREADS", "1")
-                            self._mp_pool = concurrent.futures.ProcessPoolExecutor(
-                                max_workers=nw_mp,
-                                mp_context=mp.get_context("spawn"),
-                                initializer=_init_audit_mp_worker,
-                            )
+                            prev_aw = os.environ.get("BEATWAVE_AUDIT_WORKER")
+                            os.environ["BEATWAVE_AUDIT_WORKER"] = "1"
+                            try:
+                                self._mp_pool = concurrent.futures.ProcessPoolExecutor(
+                                    max_workers=nw_mp,
+                                    mp_context=mp.get_context("spawn"),
+                                    initializer=_init_audit_mp_worker,
+                                )
+                            finally:
+                                if prev_aw is None:
+                                    os.environ.pop("BEATWAVE_AUDIT_WORKER", None)
+                                else:
+                                    os.environ["BEATWAVE_AUDIT_WORKER"] = prev_aw
                             AuditService._ACTIVE_POOLS.append(self._mp_pool)
                             if not AuditService._ATEXIT_REGISTERED:
                                 atexit.register(AuditService._shutdown_all_pools)
@@ -3651,7 +3680,7 @@ return folderPath'''
                         if isinstance(prev, dict):
                             merged = dict(prev)
                             for mk, mv in t_in.items():
-                                if mv is not None:
+                                if mv is not None and mk not in ("modo_rapido", "skip_acoustic_bpm", "skip_remote_covers", "recalcular_grid", "skip_cover", "skip_cues"):
                                     merged[mk] = mv
                             for keep_k in ("audit_version", "beatgrid_v5", "beatgrid_v6", "is_audited", "grid_status", "grid_phase_err_ms", "grid_drift_ms", "grid_contrast", "grid_offbeat_ratio", "es_fake", "cutoff_khz", "calidad", "status"):
                                 if keep_k not in merged or merged[keep_k] is None:
@@ -3661,6 +3690,8 @@ return folderPath'''
                             merged["k"] = merged.get("key") or merged.get("k")
                             t_in = merged
                         else:
+                            for transient_k in ("modo_rapido", "skip_acoustic_bpm", "skip_remote_covers", "recalcular_grid", "skip_cover", "skip_cues"):
+                                t_in.pop(transient_k, None)
                             t_in["b"] = t_in.get("bpm") or t_in.get("b")
                             t_in["k"] = t_in.get("key") or t_in.get("k")
                     except Exception:

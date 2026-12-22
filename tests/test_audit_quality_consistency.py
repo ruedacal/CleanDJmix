@@ -283,3 +283,39 @@ def test_post_audit_tag_and_cover_injection_keeps_cache_valid(monkeypatch, tmp_p
     assert trk2["is_audited"] is True
     assert trk2["es_fake"] is False
     assert trk2["cutoff_khz"] == scan1["tracks"][0]["cutoff_khz"]
+
+
+def test_v3_audit_cache_recovers_stripped_beatgrid_flag_and_upgrades_pending(monkeypatch, tmp_path):
+    svc = _make_isolated_service(monkeypatch, tmp_path)
+    music_dir = tmp_path / "recover_v3"
+    music_dir.mkdir()
+    track_path = str(music_dir / "Artist - Track.flac")
+    _write_synthetic_flac(track_path, mode="dark_intro")
+
+    opts_on = {"fftLossless": True, "beatgrid": True, "hotCues8": True, "trimSilences": True}
+    opts_off = {"fftLossless": True, "beatgrid": False, "hotCues8": False, "trimSilences": False}
+
+    # 1) Auditoría v3 sin beatgrid (grid_status="pending") sí debe actualizarse al activar beatgrid=True
+    scan_no_grid = svc.iniciar_auditoria(str(music_dir), opts=opts_off)
+    assert scan_no_grid["tracks"][0]["grid_status"] == "pending"
+    scan_upgraded = svc.iniciar_auditoria(str(music_dir), opts=opts_on)
+    assert scan_upgraded["tracks"][0]["audit_cached"] is False
+    assert scan_upgraded["tracks"][0]["beatgrid_v6"] is True
+
+    # 2) Simular metadatos previos con v3 en audit_cache pero sin flag beatgrid_v6 (p. ej. colección 'flacs')
+    mtime = os.path.getmtime(track_path)
+    fsize = os.path.getsize(track_path)
+    stripped_meta = {
+        "id": 1,
+        "path": track_path,
+        "f": os.path.basename(track_path),
+        "bpm": "126.00",
+        "key": "8A",
+        "first_downbeat_ms": 0.0,
+    }
+    svc.db_cache.set_metadata_batch([(track_path, mtime, fsize, json.dumps(stripped_meta))])
+
+    scan_recovered = svc.iniciar_auditoria(str(music_dir), opts=opts_on)
+    trk = scan_recovered["tracks"][0]
+    assert trk["audit_cached"] is True
+    assert trk["beatgrid_v6"] is True

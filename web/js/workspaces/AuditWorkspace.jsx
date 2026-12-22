@@ -2150,17 +2150,20 @@ export const AuditWorkspace = ({
                         return;
                     }
                     const auditedOnly = applied.auditedTracks;
-                    if (auditedOnly.length > 0 && opts.injectCovers) {
-                        setBatchStatusMsg("Inyectando carátulas 1:1 en archivos físicos...");
-                        await apiClient.rpc('inyectar_caratulas_lote', auditedOnly);
+                    const deltaOnly = auditedOnly.filter((t) => !t.audit_cached);
+                    const coverTargets = auditedOnly.filter((t) => !t.audit_cached || t.missing_cover || (t.cover && !String(t.cover).startsWith('/cover?')));
+                    const compactPayload = (list) => list.map(({ spectrum, acoustic_fp, ...rest }) => rest);
+                    if (coverTargets.length > 0 && opts.injectCovers) {
+                        setBatchStatusMsg(`Inyectando carátulas 1:1 (${coverTargets.length} pistas)...`);
+                        await apiClient.rpc('inyectar_caratulas_lote', compactPayload(coverTargets));
                     }
-                    if (auditedOnly.length > 0 && opts.tacticalComments) {
-                        setBatchStatusMsg("Inyectando comentarios tácticos y tags en archivos físicos...");
-                        await apiClient.rpc('inyectar_lote_metadatos', auditedOnly);
+                    if (deltaOnly.length > 0 && opts.tacticalComments) {
+                        setBatchStatusMsg(`Inyectando comentarios tácticos y tags (${deltaOnly.length} pistas)...`);
+                        await apiClient.rpc('inyectar_lote_metadatos', compactPayload(deltaOnly));
                     }
-                    if (auditedOnly.length > 0 && opts.normalizeNames) {
-                        setBatchStatusMsg("Normalizando nombres de archivo y títulos...");
-                        await apiClient.rpc('sanitizar_metadatos_pistas', auditedOnly, false);
+                    if (deltaOnly.length > 0 && opts.normalizeNames) {
+                        setBatchStatusMsg(`Normalizando nombres de archivo y títulos (${deltaOnly.length} pistas)...`);
+                        await apiClient.rpc('sanitizar_metadatos_pistas', compactPayload(deltaOnly), false);
                     }
                     setBatchProgress(100);
                     const missingOnDiskCount = Array.isArray(target) ? Math.max(0, target.length - auditedOnly.length) : 0;

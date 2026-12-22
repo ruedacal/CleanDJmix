@@ -324,6 +324,22 @@ def _cached_extract_cover(path: str, mtime_ns: int):
     return (None, None)
 
 
+_MUSIC_INDEX_CACHE = {"ts": 0.0, "idx": None}
+_MUSIC_INDEX_LOCK = threading.Lock()
+_STREAM_EXECUTOR = None
+_STREAM_EXECUTOR_LOCK = threading.Lock()
+
+
+def _get_stream_executor():
+    global _STREAM_EXECUTOR
+    if _STREAM_EXECUTOR is None:
+        with _STREAM_EXECUTOR_LOCK:
+            if _STREAM_EXECUTOR is None:
+                import concurrent.futures
+                _STREAM_EXECUTOR = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="AudioStream")
+    return _STREAM_EXECUTOR
+
+
 def _resolve_existing_audio_path(path: str) -> str:
     if path and os.path.isfile(path):
         return path
@@ -332,6 +348,15 @@ def _resolve_existing_audio_path(path: str) -> str:
         resolved = AuditService.resolver_ruta_relocalizada(path, use_index=False)
         if resolved and os.path.isfile(resolved):
             return resolved
+        now_t = time.time()
+        with _MUSIC_INDEX_LOCK:
+            if _MUSIC_INDEX_CACHE["idx"] is None or (now_t - _MUSIC_INDEX_CACHE["ts"]) > 120.0:
+                _MUSIC_INDEX_CACHE["idx"] = AuditService._construir_indice_musica()
+                _MUSIC_INDEX_CACHE["ts"] = now_t
+            cached_idx = _MUSIC_INDEX_CACHE["idx"]
+        resolved2 = AuditService.resolver_ruta_relocalizada(path, music_index=cached_idx, use_index=True)
+        if resolved2 and os.path.isfile(resolved2):
+            return resolved2
     except Exception:
         pass
     return path
@@ -428,13 +453,18 @@ def _get_browser_safe_audio_path(path: str) -> str:
 @app.get("/stream_audio")
 @app.get("/api/stream_audio")
 async def stream_audio(request: Request, path: str = Query(...)):
-    """Streaming de audio local con soporte Range para reproductor de cabina y Radar."""
-    path = _resolve_existing_audio_path(path)
-    if not os.path.exists(path) or not os.path.isfile(path):
-        raise HTTPException(status_code=404, detail="Pista no encontrada en disco local")
+    """Streaming de audio local no bloqueante con soporte Range para reproductor de cabina y Radar."""
+    def _prepare_audio_file(raw_p: str):
+        rp = _resolve_existing_audio_path(raw_p)
+        if not rp or not os.path.exists(rp) or not os.path.isfile(rp):
+            return None, 0
+        sp = _get_browser_safe_audio_path(rp)
+        return sp, os.path.getsize(sp)
 
-    path = _get_browser_safe_audio_path(path)
-    file_size = os.path.getsize(path)
+    loop = asyncio.get_running_loop()
+    path, file_size = await loop.run_in_executor(_get_stream_executor(), lambda: _prepare_audio_file(path))
+    if not path:
+        raise HTTPException(status_code=404, detail="Pista no encontrada en disco local")
     range_header = request.headers.get("range")
 
     ext = os.path.splitext(path)[1].lower()

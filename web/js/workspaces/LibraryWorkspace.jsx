@@ -2048,7 +2048,7 @@ export const LibraryWorkspace = ({
                                                                         e.stopPropagation();
                                                                         setSelectedFolderId(fld.id);
                                                                         if (typeof setSelectedTrack === 'function') setSelectedTrack(trk.id);
-                                                                        if (typeof onPlayTrack === 'function') onPlayTrack(trk, 0, false);
+                                                                        if (typeof onPlayTrack === 'function') onPlayTrack(trk, 0, true);
                                                                     }}
                                                                     className="px-2 py-1 rounded-lg bg-[#0d0d16] hover:bg-djcyan-950/40 border border-zinc-800/70 hover:border-cyan-500/50 flex items-center gap-2 cursor-grab active:cursor-grabbing transition-colors"
                                                                     title="Arrastra esta pista a otra carpeta o haz clic para seleccionarla"
@@ -2509,7 +2509,12 @@ export const LibraryWorkspace = ({
                                         const trDance = tr.dance !== undefined ? Math.round(parseFloat(tr.dance) > 1.0 ? parseFloat(tr.dance) : parseFloat(tr.dance) * 100) : (tr.danceability || 80);
                                         const trIntensity = tr.intensity !== undefined ? Math.round(parseFloat(tr.intensity) > 1.0 ? parseFloat(tr.intensity) : parseFloat(tr.intensity) * 100) : (tr.int || 75);
 
-                                        const isRowPlaying = nowPlayingTrack && (String(nowPlayingTrack.id) === String(tr.id) || (nowPlayingTrack.path && nowPlayingTrack.path === tr.path));
+                                        const isRowPlaying = Boolean(
+                                            isPlaying && nowPlayingTrack && (
+                                                (tr.path && nowPlayingTrack.path && nowPlayingTrack.path === tr.path) ||
+                                                ((!tr.path || !nowPlayingTrack.path) && tr.id !== undefined && String(nowPlayingTrack.id) === String(tr.id))
+                                            )
+                                        );
                                         const coverSrc = getValidCover ? getValidCover(tr.cover) : (tr.cover || DEFAULT_VINYL_SVG);
 
                                         return (

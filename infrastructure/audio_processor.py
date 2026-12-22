@@ -122,15 +122,22 @@ class AudioProcessorService:
                 if is_lossless_sf and dur_total > 45.0 and fsize < 400_000:
                     return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": f"Archivo truncado ({fsize // 1024} KB para {dur_total:.0f}s)"}
 
-                head_sec = min(44.0 if dur_total > 110.0 else 58.0, dur_total)
+                def _to_mono(arr):
+                    if arr.ndim <= 1:
+                        return arr
+                    if arr.shape[1] == 2:
+                        return (arr[:, 0] + arr[:, 1]) * np.float32(0.5)
+                    return np.mean(arr, axis=1)
+
+                head_sec = min(32.0 if dur_total > 110.0 else (36.0 if dur_total > 50.0 else 44.0), dur_total)
                 head_frames = min(total_frames, max(1, int(round(head_sec * sr))))
                 f.seek(0)
                 d_head = f.read(head_frames, dtype="float32")
-                head_mono = np.mean(d_head, axis=1) if d_head.ndim > 1 else d_head
+                head_mono = _to_mono(d_head)
 
                 windows = []
                 if dur_total > 110.0:
-                    for w_frac, w_sec in ((0.30, 24.0), (0.66, 24.0)):
+                    for w_frac, w_sec in ((0.30, 16.0), (0.66, 16.0)):
                         off_w = round(dur_total * w_frac, 3)
                         st_w = min(total_frames - 1, int(round(off_w * sr)))
                         fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - off_w - 1.5)) * sr)))
@@ -139,19 +146,17 @@ class AudioProcessorService:
                             dw = f.read(fr_w, dtype="float32")
                             if len(dw) == 0:
                                 return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Tramo intermedio ilegible"}
-                            mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
-                            windows.append((off_w, mw))
+                            windows.append((off_w, _to_mono(dw)))
                 elif dur_total > 50.0:
                     off_w = round(dur_total * 0.55, 3)
                     st_w = min(total_frames - 1, int(round(off_w * sr)))
-                    fr_w = min(total_frames - st_w, int(round(24.0 * sr)))
+                    fr_w = min(total_frames - st_w, int(round(16.0 * sr)))
                     if fr_w > sr * 8:
                         f.seek(st_w)
                         dw = f.read(fr_w, dtype="float32")
                         if len(dw) == 0:
                             return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Tramo intermedio ilegible"}
-                        mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
-                        windows.append((off_w, mw))
+                        windows.append((off_w, _to_mono(dw)))
                 elif is_lossless_sf and total_frames > 2048:
                     mid_start = total_frames // 2
                     mid_frames = min(max(1024, sr // 4), total_frames - mid_start)
@@ -162,7 +167,7 @@ class AudioProcessorService:
 
                 tail_mono = None
                 tail_start_frame = 0
-                tail_sec = min(6.0, dur_total * 0.5)
+                tail_sec = min(4.5, dur_total * 0.5)
                 tail_frames = int(tail_sec * sr)
                 if tail_frames > 0 and total_frames > tail_frames:
                     tail_start_frame = total_frames - tail_frames
@@ -170,7 +175,7 @@ class AudioProcessorService:
                     td = f.read(tail_frames, dtype="float32")
                     if len(td) == 0 and is_lossless_sf:
                         return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Cola de audio vacía / truncada"}
-                    tail_mono = np.mean(td, axis=1) if td.ndim > 1 else td
+                    tail_mono = _to_mono(td)
                 elif is_lossless_sf and total_frames > 0:
                     tail_start_frame = max(0, total_frames - max(1, sr))
                     tf_chk = min(max(1024, sr // 4), total_frames - tail_start_frame)
@@ -565,11 +570,11 @@ class AudioProcessorService:
                     chunks.append((hm, sr))
                 elif wins:
                     if len(hm) >= sr * 4:
-                        st_h = min(max(0, len(hm) - sr * 14), int(dur * 0.14 * sr)) if len(hm) > sr * 14 else 0
-                        chunks.append((hm[st_h : st_h + sr * 14], sr))
+                        st_h = min(max(0, len(hm) - sr * 12), int(dur * 0.14 * sr)) if len(hm) > sr * 12 else 0
+                        chunks.append((hm[st_h : st_h + sr * 12], sr))
                     for _, wm in wins:
                         if wm is not None and len(wm) >= sr * 4:
-                            chunks.append((wm[: min(len(wm), sr * 14)], sr))
+                            chunks.append((wm[: min(len(wm), sr * 12)], sr))
                 else:
                     for frac in (0.18, 0.42, 0.68):
                         st = min(max(0, len(hm) - 1), int(len(hm) * frac))
@@ -604,7 +609,7 @@ class AudioProcessorService:
             dec = 4 if sr0 >= 40000 else (2 if sr0 >= 20000 else 1)
             sr_eff = float(sr0) / float(dec)
             n_fft = 8192 if len(chunks[0][0]) // dec >= 8192 else 4096
-            hop = max(256, n_fft // 4)
+            hop = max(512, n_fft // 2)
             freqs = np.fft.rfftfreq(n_fft, 1.0 / sr_eff)
             fmask = (freqs >= 55.0) & (freqs <= 1850.0)
             f_v = freqs[fmask]
@@ -652,24 +657,21 @@ class AudioProcessorService:
             tune = float(bins[int(np.argmax(h_val))] + (bins[1] - bins[0]) * 0.5)
             semi_corr = semi_base - tune
 
-            midi_notes = np.arange(36, 92)
-            note_energies = np.zeros((p_mat.shape[0], len(midi_notes)), dtype=np.float64)
-            for idx_m, m_note in enumerate(midi_notes):
-                dist = np.abs(semi_corr - float(m_note))
-                sel = dist <= 0.48
-                if np.any(sel):
-                    w = np.exp(-0.5 * (dist[sel] / 0.18) ** 2)
-                    w_sum = float(np.sum(w))
-                    if w_sum > 0.0:
-                        w = w / w_sum
-                        note_energies[:, idx_m] = p_mat[:, sel] @ w
+            midi_notes = np.arange(36, 92, dtype=np.float64)
+            dist_m = np.abs(semi_corr[:, None] - midi_notes[None, :])
+            sel_m = dist_m <= 0.48
+            weights_m = np.where(sel_m, np.exp(-0.5 * (dist_m / 0.18) ** 2), 0.0)
+            weights_m = weights_m / np.maximum(1e-12, np.sum(weights_m, axis=0, keepdims=True))
+            note_energies = p_mat @ weights_m
 
             note_mag = np.sqrt(np.maximum(0.0, note_energies))
-            chroma_f = np.zeros((p_mat.shape[0], 12), dtype=np.float64)
+            chroma_proj = np.zeros((len(midi_notes), 12), dtype=np.float64)
             for k in range(12):
                 cols = (midi_notes % 12) == k
-                if np.any(cols):
-                    chroma_f[:, k] = np.mean(note_mag[:, cols], axis=1)
+                n_cols = int(np.sum(cols))
+                if n_cols > 0:
+                    chroma_proj[cols, k] = 1.0 / float(n_cols)
+            chroma_f = note_mag @ chroma_proj
 
             fe = np.sum(chroma_f, axis=1)
             if float(np.max(fe)) <= 1e-12:
@@ -698,17 +700,33 @@ class AudioProcessorService:
             if b_sum > 1e-9:
                 bass = bass / b_sum
 
+            cv_z = cv - float(np.mean(cv))
+            cv_norm = float(np.linalg.norm(cv_z))
+            if cv_norm > 1e-12:
+                cv_z = cv_z / cv_norm
+            else:
+                cv_z = np.zeros(12, dtype=np.float64)
+
+            def _roll_norm_mat(prof):
+                mat = np.array([np.roll(prof, i) for i in range(12)], dtype=np.float64)
+                mat -= np.mean(mat, axis=1, keepdims=True)
+                norms_r = np.maximum(1e-12, np.linalg.norm(mat, axis=1, keepdims=True))
+                return mat / norms_r
+
+            r_tmaj = _roll_norm_mat(t_maj_prof) @ cv_z
+            r_tmin = _roll_norm_mat(t_min_prof) @ cv_z
+            r_kmaj = _roll_norm_mat(k_maj_prof) @ cv_z
+            r_kmin = _roll_norm_mat(k_min_prof) @ cv_z
+
             scores_map = {}
             cands = []
             for i in range(12):
-                for mode, p_t, p_k in (("maj", t_maj_prof, k_maj_prof), ("min", t_min_prof, k_min_prof)):
-                    rt = float(np.corrcoef(cv, np.roll(p_t, i))[0, 1])
-                    rk = float(np.corrcoef(cv, np.roll(p_k, i))[0, 1])
-                    if math.isnan(rt):
-                        rt = 0.0
-                    if math.isnan(rk):
-                        rk = 0.0
-                    sc = 0.5 * rt + 0.5 * rk + 0.10 * float(bass[i])
+                for mode, rt_v, rk_v in (("maj", float(r_tmaj[i]), float(r_kmaj[i])), ("min", float(r_tmin[i]), float(r_kmin[i]))):
+                    if math.isnan(rt_v):
+                        rt_v = 0.0
+                    if math.isnan(rk_v):
+                        rk_v = 0.0
+                    sc = 0.5 * rt_v + 0.5 * rk_v + 0.10 * float(bass[i])
                     cam = camelot_lut[(pitches[i], mode)]
                     scores_map[cam] = round(sc, 3)
                     cands.append((sc, cam, f"{pitches[i]} {'Major' if mode == 'maj' else 'minor'}"))
@@ -738,13 +756,24 @@ class AudioProcessorService:
         if cand_bpm < 60.0 or cand_bpm > 205.0 or len(t_vec) < 32:
             return {"bpm": cand_bpm, "third_sub": 1.0, "alt_sub": 0.0, "sub_c": 0.0, "punch_c": 0.0}
 
+        if len(t_vec) >= 12000 and (float(t_vec[min(100, len(t_vec) - 1)]) - float(t_vec[0])) < 0.12:
+            s_dec = 4
+            n_sd = len(t_vec) // s_dec
+            t_v = t_vec[: n_sd * s_dec : s_dec]
+            w_p_v = np.max(w_punch[: n_sd * s_dec].reshape((n_sd, s_dec)), axis=1)
+            w_s_v = np.max(w_sub_on[: n_sd * s_dec].reshape((n_sd, s_dec)), axis=1)
+        else:
+            t_v = t_vec
+            w_p_v = w_punch
+            w_s_v = w_sub_on
+
         nb96 = 96
         k5 = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
-        ph96 = (t_vec * ((float(cand_bpm) / 60.0) * float(nb96))).astype(np.int32) % nb96
+        ph96 = (t_v * ((float(cand_bpm) / 60.0) * float(nb96))).astype(np.int32) % nb96
         cnt96_raw = np.bincount(ph96, minlength=nb96).astype(np.float64)
         cnt96 = np.maximum(1.0, cnt96_raw)
-        w_s96 = np.bincount(ph96, weights=w_sub_on, minlength=nb96)
-        w_p96 = np.bincount(ph96, weights=w_punch, minlength=nb96)
+        w_s96 = np.bincount(ph96, weights=w_s_v, minlength=nb96)
+        w_p96 = np.bincount(ph96, weights=w_p_v, minlength=nb96)
         p96_s = w_s96 / cnt96
         p96_p = w_p96 / cnt96
 
@@ -757,9 +786,9 @@ class AudioProcessorService:
         e_third = max(float(np.max(ps_a[7:10])), float(np.max(ps_a[15:18])))
         third_sub = e_third / max(1e-9, e0)
 
-        ph2 = (t_vec * (((float(cand_bpm) * 0.5) / 60.0) * 24.0)).astype(np.int32) % 24
+        ph2 = (t_v * (((float(cand_bpm) * 0.5) / 60.0) * 24.0)).astype(np.int32) % 24
         cnt2 = np.maximum(1.0, np.bincount(ph2, minlength=24).astype(np.float64))
-        p2_s = np.bincount(ph2, weights=w_sub_on, minlength=24) / cnt2
+        p2_s = np.bincount(ph2, weights=w_s_v, minlength=24) / cnt2
         pk2 = int(np.argmax(p2_s))
         p2_a = np.roll(p2_s, -pk2)
         alt_sub = float(np.max(p2_a[11:14])) / max(1e-9, max(float(p2_a[0]), float(p2_a[1]), float(p2_a[23])))
@@ -782,7 +811,7 @@ class AudioProcessorService:
             return cand_bpm, "", d_cur
 
         k5 = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
-        dec_sub = 4
+        dec_sub = 8 if len(w_sub_on) >= 16000 else 4
         n_dec = len(w_sub_on) // dec_sub
         if n_dec >= 64:
             t_fast = t_vec[: n_dec * dec_sub : dec_sub]
@@ -813,14 +842,14 @@ class AudioProcessorService:
                 return AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, best_b)
             best_b = center_b
             best_sc = _sub_c_fast(center_b)
-            for cb in np.arange(center_b - span, center_b + span + 0.02, 0.08):
+            for cb in np.arange(center_b - span, center_b + span + 0.02, 0.12):
                 if 68.0 <= cb <= 200.0:
                     sc = _sub_c_fast(float(cb))
                     if sc > best_sc:
                         best_sc = sc
                         best_b = float(cb)
             b0 = best_b
-            for cb in np.arange(b0 - 0.12, b0 + 0.13, 0.02):
+            for cb in np.arange(b0 - 0.12, b0 + 0.13, 0.03):
                 if 68.0 <= cb <= 200.0:
                     sc = _sub_c_fast(float(cb))
                     if sc > best_sc:
@@ -965,21 +994,32 @@ class AudioProcessorService:
             coarse_bpm = fallback_bpm
 
             for w_idx_pos, (w_off, pw, bw, sw, osw, wp95) in enumerate(windows_data):
-                skip_s = int(min(12.0, dur_total * 0.12) * actual_fs) if (w_idx_pos == 0 and dur_total > 40.0) else 0
+                skip_s = int(min(10.0, dur_total * 0.12) * actual_fs) if (w_idx_pos == 0 and dur_total > 40.0) else 0
                 g_sig = pw[skip_s:] if len(pw) - skip_s > int(actual_fs * 12.0) else pw
                 if float(np.percentile(g_sig, 99.5)) < 1e-5:
                     continue
-                xg = g_sig - float(np.mean(g_sig))
+
+                ac_dec = 8 if len(g_sig) >= 2400 else 1
+                if ac_dec > 1:
+                    n_ac = len(g_sig) // ac_dec
+                    g_ac = np.max(g_sig[: n_ac * ac_dec].reshape((n_ac, ac_dec)), axis=1)
+                    fs_ac = actual_fs / float(ac_dec)
+                else:
+                    g_ac = g_sig
+                    fs_ac = actual_fs
+                lag_min_ac = max(4, int(fs_ac * 60.0 / 185.0))
+
+                xg = g_ac - float(np.mean(g_ac))
                 n_fft = 1 << (2 * len(xg) - 1).bit_length()
                 fx = np.fft.rfft(xg, n=n_fft)
                 ac = np.fft.irfft(fx * np.conj(fx), n=n_fft)[:len(xg)]
                 ac = ac / np.maximum(1.0, np.arange(len(xg), 0, -1, dtype=np.float64))
                 if ac[0] > 0.0:
                     ac = ac / ac[0]
-                w_lag_max = min(len(ac) // 8 - 2, int(actual_fs * 60.0 / 70.0))
-                if w_lag_max <= lag_min + 2:
+                w_lag_max = min(len(ac) // 8 - 2, int(fs_ac * 60.0 / 70.0))
+                if w_lag_max <= lag_min_ac + 2:
                     continue
-                lags = np.arange(lag_min, w_lag_max + 1)
+                lags = np.arange(lag_min_ac, w_lag_max + 1)
                 comb = ac[lags] + 0.85 * ac[2 * lags] + 0.65 * ac[4 * lags] + 0.45 * ac[8 * lags]
                 pk_i = int(np.argmax(comb))
                 pk = int(lags[pk_i])
@@ -988,42 +1028,48 @@ class AudioProcessorService:
 
                 lag_half = int(round(pk / 2.0))
                 lag_3_4 = int(round(pk * 0.75))
-                if lag_half >= lag_min and ac[lag_half] >= 0.50 * ac[pk] and (60.0 * actual_fs / float(lag_half)) <= 185.0:
+                if lag_half >= lag_min_ac and ac[lag_half] >= 0.50 * ac[pk] and (60.0 * fs_ac / float(lag_half)) <= 185.0:
                     pk = lag_half
-                elif lag_3_4 >= lag_min and ac[pk] < 0.25 and ac[lag_3_4] >= 1.5 * max(0.01, ac[pk]):
+                elif lag_3_4 >= lag_min_ac and ac[pk] < 0.25 and ac[lag_3_4] >= 1.5 * max(0.01, ac[pk]):
                     pk = lag_3_4
 
-                best_c = (60.0 * actual_fs) / float(pk)
+                best_c = (60.0 * fs_ac) / float(pk)
                 for mult in (4, 8, 16):
                     approx = mult * pk
-                    if approx + 12 < len(ac):
-                        w_lo = max(1, int(approx - actual_fs * 0.03))
-                        w_hi = min(len(ac) - 2, int(approx + actual_fs * 0.03))
+                    if approx + 6 < len(ac):
+                        w_lo = max(1, int(approx - fs_ac * 0.03))
+                        w_hi = min(len(ac) - 2, int(approx + fs_ac * 0.03))
                         if w_hi > w_lo:
                             loc = w_lo + int(np.argmax(ac[w_lo:w_hi]))
                             y0, y1, y2 = ac[loc - 1], ac[loc], ac[loc + 1]
                             den = 2.0 * (2.0 * y1 - y0 - y2)
                             delta = (y0 - y2) / den if den != 0.0 else 0.0
-                            best_c = (60.0 * actual_fs * float(mult)) / float(loc + delta)
+                            best_c = (60.0 * fs_ac * float(mult)) / float(loc + delta)
 
                 seed_bpms.append((qual, float(best_c)))
                 if qual > best_comb_quality:
                     best_comb_quality = qual
                     coarse_bpm = float(best_c)
-                    best_comb_data = (lag_min, w_lag_max, comb)
+                    best_comb_data = (lag_min_ac, w_lag_max, comb, fs_ac)
 
                 # Semilla adicional directa en envolvente subgrave (<120 Hz) para capturar el bombo dembow real
                 s_sig = osw[skip_s:] if len(osw) - skip_s > int(actual_fs * 12.0) else osw
                 if float(np.percentile(s_sig, 99.5)) >= 1e-5:
-                    xs = s_sig - float(np.mean(s_sig))
-                    fxs = np.fft.rfft(xs, n=n_fft)
-                    acs = np.fft.irfft(fxs * np.conj(fxs), n=n_fft)[:len(xs)]
+                    if ac_dec > 1 and len(s_sig) >= ac_dec * 64:
+                        n_sac = len(s_sig) // ac_dec
+                        s_ac = np.max(s_sig[: n_sac * ac_dec].reshape((n_sac, ac_dec)), axis=1)
+                    else:
+                        s_ac = s_sig
+                    xs = s_ac - float(np.mean(s_ac))
+                    n_fft_s = 1 << (2 * len(xs) - 1).bit_length()
+                    fxs = np.fft.rfft(xs, n=n_fft_s)
+                    acs = np.fft.irfft(fxs * np.conj(fxs), n=n_fft_s)[:len(xs)]
                     acs = acs / np.maximum(1.0, np.arange(len(xs), 0, -1, dtype=np.float64))
                     if acs[0] > 0.0:
                         acs = acs / acs[0]
                     comb_s = acs[lags] + 0.85 * acs[2 * lags] + 0.65 * acs[4 * lags]
                     pk_s = int(lags[int(np.argmax(comb_s))])
-                    sub_b = (60.0 * actual_fs) / float(pk_s)
+                    sub_b = (60.0 * fs_ac) / float(pk_s)
                     if 68.0 <= sub_b <= 190.0:
                         seed_bpms.append((qual * 0.9, float(sub_b)))
 
@@ -1061,19 +1107,32 @@ class AudioProcessorService:
                 return smoothed, folded, b_sec, nb
 
             def _make_coarse_trace(t_vec, w_vec):
-                c_dec = 8
+                c_dec = 12
                 n_c = len(w_vec) // c_dec
                 if n_c < 64:
                     return t_vec, w_vec
                 w_c = np.max(w_vec[:n_c * c_dec].reshape((n_c, c_dec)), axis=1)
-                t_c = t_vec[:n_c * c_dec:c_dec] + (3.5 / actual_fs)
+                t_c = t_vec[:n_c * c_dec:c_dec] + (5.5 / actual_fs)
                 return t_c, w_c
 
             t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
-            _COARSE_BINS = 96
+            _COARSE_BINS = 84
+
+            def _make_bpm_trace(t_vec, w_vec):
+                b_dec = 2 if actual_fs >= 1500.0 else 1
+                if b_dec <= 1:
+                    return t_vec, w_vec
+                n_b = len(w_vec) // b_dec
+                if n_b < 256:
+                    return t_vec, w_vec
+                w_b = np.max(w_vec[:n_b * b_dec].reshape((n_b, b_dec)), axis=1)
+                t_b = t_vec[:n_b * b_dec:b_dec] + (0.5 / actual_fs)
+                return t_b, w_b
+
+            t_bpm, w_bpm = _make_bpm_trace(t_all, w_bpm_all)
 
             def _make_sweep_trace(t_vec, w_vec):
-                s_dec = 2
+                s_dec = 2 if actual_fs >= 1500.0 else 1
                 n_s = len(w_vec) // s_dec
                 if n_s < 128:
                     return t_vec, w_vec
@@ -1114,7 +1173,7 @@ class AudioProcessorService:
             def _fold_score(cand_bpm: float) -> float:
                 if cand_bpm < 60.0 or cand_bpm > 205.0:
                     return -1.0
-                prof, _, _, _ = _fold_profile(cand_bpm, mean_norm=True)
+                prof, _, _, _ = _fold_profile(cand_bpm, weights=w_bpm, mean_norm=True, t_vec=t_bpm)
                 med = float(np.median(prof))
                 if med <= 1e-12:
                     return float(np.max(prof))
@@ -1131,7 +1190,7 @@ class AudioProcessorService:
             for s_val in ordered_seeds:
                 if not any(abs(s_val - u) < 0.25 for u in raw_clusters):
                     raw_clusters.append(s_val)
-                    if len(raw_clusters) >= 6:
+                    if len(raw_clusters) >= 4:
                         break
 
             unique_centers = []
@@ -1155,13 +1214,13 @@ class AudioProcessorService:
             for center in unique_centers:
                 c_best_b = center
                 c_best_s = -1.0
-                for cb in np.arange(center - 0.72, center + 0.74, 0.08):
+                for cb in np.arange(center - 0.72, center + 0.74, 0.12):
                     sc = _fold_score_fast(float(cb))
                     if sc > c_best_s:
                         c_best_s = sc
                         c_best_b = float(cb)
                 z_center = c_best_b
-                for cb in np.arange(z_center - 0.10, z_center + 0.11, 0.02):
+                for cb in np.arange(z_center - 0.12, z_center + 0.13, 0.03):
                     sc = _fold_score_fast(float(cb))
                     if sc > c_best_s:
                         c_best_s = sc
@@ -1190,7 +1249,7 @@ class AudioProcessorService:
 
             best_score = -1.0
             zoom_c = best_bpm
-            for cb in np.arange(zoom_c - 0.025, zoom_c + 0.026, 0.005):
+            for cb in np.arange(zoom_c - 0.04, zoom_c + 0.042, 0.005):
                 sc = _fold_score(float(cb))
                 if sc > best_score:
                     best_score = sc
@@ -1214,29 +1273,29 @@ class AudioProcessorService:
 
                 comb_ok = True
                 if best_comb_data is not None:
-                    c_lo, c_hi, c_arr = best_comb_data
-                    l1 = int(round(60.0 * actual_fs / best_bpm))
-                    l2 = int(round(60.0 * actual_fs / (best_bpm * 2.0)))
+                    c_lo, c_hi, c_arr, c_fs = best_comb_data
+                    l1 = int(round(60.0 * c_fs / best_bpm))
+                    l2 = int(round(60.0 * c_fs / (best_bpm * 2.0)))
                     if c_lo <= l1 <= c_hi and c_lo <= l2 <= c_hi:
                         comb_ok = float(c_arr[l2 - c_lo]) >= 0.48 * max(1e-6, float(c_arr[l1 - c_lo]))
                 if comb_ok and sub_oct_ok and pv_oct > 0.0 and hv_oct >= 0.45 * pv_oct:
                     c2 = best_bpm * 2.0
                     best_b2 = c2
                     best_s2_f = _fold_score_fast(c2)
-                    for cb in np.arange(c2 - 0.72, c2 + 0.74, 0.08):
+                    for cb in np.arange(c2 - 0.72, c2 + 0.74, 0.12):
                         sc = _fold_score_fast(float(cb))
                         if sc > best_s2_f:
                             best_s2_f = sc
                             best_b2 = float(cb)
                     z2 = best_b2
-                    for cb in np.arange(z2 - 0.10, z2 + 0.11, 0.02):
+                    for cb in np.arange(z2 - 0.12, z2 + 0.13, 0.03):
                         sc = _fold_score_fast(float(cb))
                         if sc > best_s2_f:
                             best_s2_f = sc
                             best_b2 = float(cb)
                     best_s2 = _fold_score(best_b2)
                     z2_fine = best_b2
-                    for cb in np.arange(z2_fine - 0.06, z2_fine + 0.062, 0.005):
+                    for cb in np.arange(z2_fine - 0.06, z2_fine + 0.062, 0.008):
                         sc = _fold_score(float(cb))
                         if sc > best_s2:
                             best_s2 = sc
@@ -1247,12 +1306,19 @@ class AudioProcessorService:
             # Auto-verificación y selección estricta de ventanas con bombo real (descarta intros beatless / breakdowns)
             beat_sec_chk = 60.0 / float(best_bpm)
             drum_windows = []
+            w_dec_chk = 3 if actual_fs >= 1500.0 else 1
             for w_off, pw, bw, sw, osw, wp95 in active_windows:
                 tw = w_off + np.arange(len(pw), dtype=np.float64) / actual_fs
+                if w_dec_chk > 1 and len(pw) >= w_dec_chk * 64:
+                    n_dw = len(pw) // w_dec_chk
+                    tw_d = tw[: n_dw * w_dec_chk : w_dec_chk]
+                    pw_d = np.max(pw[: n_dw * w_dec_chk].reshape((n_dw, w_dec_chk)), axis=1)
+                else:
+                    tw_d, pw_d = tw, pw
                 nb_w = max(96, int(round(beat_sec_chk * 333.0)))
-                phi_w = (tw * ((float(best_bpm) / 60.0) * float(nb_w))).astype(np.int64) % nb_w
+                phi_w = (tw_d * ((float(best_bpm) / 60.0) * float(nb_w))).astype(np.int64) % nb_w
                 cnt_w = np.maximum(1.0, np.bincount(phi_w, minlength=nb_w).astype(np.float64))
-                w_fold = np.bincount(phi_w, weights=pw, minlength=nb_w) / cnt_w
+                w_fold = np.bincount(phi_w, weights=pw_d, minlength=nb_w) / cnt_w
                 w_med = float(np.median(w_fold)) + 1e-9
                 w_contrast = float(np.max(w_fold)) / w_med
                 drum_windows.append((w_contrast, (w_off, pw, bw, sw, osw, wp95)))
@@ -1267,10 +1333,11 @@ class AudioProcessorService:
                 t_all, w_punch_all, w_bb_all, w_sub_lvl_all, w_sub_on_all = _cat_windows(strong_drums)
                 w_bpm_all = w_punch_all * 0.65 + w_bb_all * 0.35
                 t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
+                t_bpm, w_bpm = _make_bpm_trace(t_all, w_bpm_all)
                 t_sweep, w_sweep = _make_sweep_trace(t_all, w_bpm_all)
                 # Re-afinar BPM ±0.35 BPM en modo rápido y luego fine exacto sobre ventanas limpias
                 best_f_clean = _fold_score_fast(best_bpm)
-                for cb in np.arange(best_bpm - 0.36, best_bpm + 0.38, 0.04):
+                for cb in np.arange(best_bpm - 0.36, best_bpm + 0.38, 0.06):
                     sc = _fold_score_fast(float(cb))
                     if sc > best_f_clean:
                         best_f_clean = sc
@@ -1283,7 +1350,7 @@ class AudioProcessorService:
                         best_bpm = float(cb)
                 best_s_clean = _fold_score(best_bpm)
                 z_cln_f = best_bpm
-                for cb in np.arange(z_cln_f - 0.03, z_cln_f + 0.032, 0.004):
+                for cb in np.arange(z_cln_f - 0.03, z_cln_f + 0.032, 0.005):
                     sc = _fold_score(float(cb))
                     if sc > best_s_clean:
                         best_s_clean = sc
@@ -1297,7 +1364,7 @@ class AudioProcessorService:
             if metric_fix:
                 best_bpm = resolved_sub_bpm
                 best_f_m = _fold_score_fast(best_bpm)
-                for cb in np.arange(best_bpm - 0.60, best_bpm + 0.62, 0.04):
+                for cb in np.arange(best_bpm - 0.60, best_bpm + 0.62, 0.06):
                     sc = _fold_score_fast(float(cb))
                     if sc > best_f_m:
                         best_f_m = sc
@@ -1311,7 +1378,7 @@ class AudioProcessorService:
                         best_bpm = float(cb)
                 best_s_m = _fold_score(best_bpm)
                 z_mf = best_bpm
-                for cb in np.arange(z_mf - 0.04, z_mf + 0.042, 0.004):
+                for cb in np.arange(z_mf - 0.04, z_mf + 0.042, 0.005):
                     sc = _fold_score(float(cb))
                     if sc > best_s_m:
                         best_s_m = sc
@@ -1335,6 +1402,10 @@ class AudioProcessorService:
                 hint_clean = round(float(bpm_hint), 2)
                 if _fold_score(hint_clean) >= 0.985 * best_r_score:
                     final_bpm = hint_clean
+
+            if isinstance(audio_ctx, dict) and isinstance(audio_ctx.get("_bpm_envelopes"), dict):
+                if (not metric_fix and abs(final_bpm - best_bpm) <= 0.03) or final_bpm < 106.0:
+                    audio_ctx["_bpm_envelopes"].setdefault("subharmonic_cache", {})[round(final_bpm, 2)] = ""
 
             # FASE 2: Anclaje de Beatgrid 1.0.0 en DOS ETAPAS al frente de ataque real del bombo
             beat_sec = 60.0 / float(final_bpm)
@@ -1501,13 +1572,14 @@ class AudioProcessorService:
 
             win_specs = []
             if dur_total > 110.0:
-                for w_off, w_sec in ((0.0, 40.0), (round(dur_total * 0.30, 3), 24.0), (round(dur_total * 0.66, 3), 24.0)):
+                for w_off, w_sec in ((0.0, 32.0), (round(dur_total * 0.30, 3), 16.0), (round(dur_total * 0.66, 3), 16.0)):
                     st_w = min(total_frames - 1, int(round(w_off * sr)))
                     fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - w_off - 1.0)) * sr)))
                     if fr_w > sr * 6:
                         win_specs.append((w_off, st_w, fr_w))
             elif dur_total > 45.0:
-                for w_off, w_sec in ((0.0, min(42.0, dur_total)), (round(dur_total * 0.52, 3), 25.0)):
+                mid_ratio = 0.55 if dur_total > 50.0 else 0.52
+                for w_off, w_sec in ((0.0, min(36.0, dur_total)), (round(dur_total * mid_ratio, 3), 16.0)):
                     st_w = min(total_frames - 1, int(round(w_off * sr)))
                     fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - w_off - 1.0)) * sr)))
                     if fr_w > sr * 6:
@@ -1616,9 +1688,14 @@ class AudioProcessorService:
             s_all = np.concatenate([w["sw"] for w in active_results])
             os_all = np.concatenate([w["osw"] for w in active_results])
 
-            _, metric_issue, _ = AudioProcessorService._desambiguar_subarmonico_bpm(
-                t_all, p_all, os_all, bpm_f, allow_refine=False
-            )
+            sub_cache = pre_env.get("subharmonic_cache") if isinstance(pre_env, dict) else None
+            cached_issue = sub_cache.get(round(bpm_f, 2)) if isinstance(sub_cache, dict) else None
+            if cached_issue is not None:
+                metric_issue = cached_issue
+            else:
+                _, metric_issue, _ = AudioProcessorService._desambiguar_subarmonico_bpm(
+                    t_all, p_all, os_all, bpm_f, allow_refine=False
+                )
             phi_f = np.floor(((t_all % beat_sec) / beat_sec) * fine_bins).astype(np.int64) % fine_bins
             cnt_f = np.maximum(1.0, np.bincount(phi_f, minlength=fine_bins).astype(np.float64))
             p_g = np.bincount(phi_f, weights=p_all, minlength=fine_bins) / cnt_f

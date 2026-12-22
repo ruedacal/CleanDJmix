@@ -418,6 +418,11 @@ class CopilotEngine:
         self.prodjlink_receiver = ProDJLinkReceiver(on_packet_callback=self._on_prodjlink_packet)
         self.os2l_receiver = OS2LReceiver(on_event_callback=self._on_os2l_event)
 
+        import multiprocessing as _mp
+        if _mp.current_process().name != "MainProcess" or os.environ.get("BEATWAVE_AUDIT_WORKER") == "1":
+            self._running = False
+            return
+
         self._running = True
         self._ticker_thread = threading.Thread(target=self._engine_ticker, name="Copilot-Engine-Ticker", daemon=True)
         self._ticker_thread.start()

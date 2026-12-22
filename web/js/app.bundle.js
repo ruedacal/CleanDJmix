@@ -7283,7 +7283,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
                   e.stopPropagation();
                   setSelectedFolderId(fld.id);
                   if (typeof setSelectedTrack === "function") setSelectedTrack(trk.id);
-                  if (typeof onPlayTrack === "function") onPlayTrack(trk, 0, false);
+                  if (typeof onPlayTrack === "function") onPlayTrack(trk, 0, true);
                 },
                 className: "px-2 py-1 rounded-lg bg-[#0d0d16] hover:bg-djcyan-950/40 border border-zinc-800/70 hover:border-cyan-500/50 flex items-center gap-2 cursor-grab active:cursor-grabbing transition-colors",
                 title: "Arrastra esta pista a otra carpeta o haz clic para seleccionarla"
@@ -7617,7 +7617,9 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
       const trEnergy = tr.energy !== void 0 ? Math.round(parseFloat(tr.energy) > 1 ? parseFloat(tr.energy) : parseFloat(tr.energy) * 100) : tr.e || 80;
       const trDance = tr.dance !== void 0 ? Math.round(parseFloat(tr.dance) > 1 ? parseFloat(tr.dance) : parseFloat(tr.dance) * 100) : tr.danceability || 80;
       const trIntensity = tr.intensity !== void 0 ? Math.round(parseFloat(tr.intensity) > 1 ? parseFloat(tr.intensity) : parseFloat(tr.intensity) * 100) : tr.int || 75;
-      const isRowPlaying = nowPlayingTrack && (String(nowPlayingTrack.id) === String(tr.id) || nowPlayingTrack.path && nowPlayingTrack.path === tr.path);
+      const isRowPlaying = Boolean(
+        isPlaying && nowPlayingTrack && (tr.path && nowPlayingTrack.path && nowPlayingTrack.path === tr.path || (!tr.path || !nowPlayingTrack.path) && tr.id !== void 0 && String(nowPlayingTrack.id) === String(tr.id))
+      );
       const coverSrc = getValidCover ? getValidCover(tr.cover) : tr.cover || DEFAULT_VINYL_SVG2;
       return /* @__PURE__ */ React.createElement(
         "tr",
@@ -14276,17 +14278,20 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
               return;
             }
             const auditedOnly = applied.auditedTracks;
-            if (auditedOnly.length > 0 && opts.injectCovers) {
-              setBatchStatusMsg("Inyectando car\xE1tulas 1:1 en archivos f\xEDsicos...");
-              await apiClient.rpc("inyectar_caratulas_lote", auditedOnly);
+            const deltaOnly = auditedOnly.filter((t2) => !t2.audit_cached);
+            const coverTargets = auditedOnly.filter((t2) => !t2.audit_cached || t2.missing_cover || t2.cover && !String(t2.cover).startsWith("/cover?"));
+            const compactPayload = (list) => list.map(({ spectrum, acoustic_fp, ...rest }) => rest);
+            if (coverTargets.length > 0 && opts.injectCovers) {
+              setBatchStatusMsg(`Inyectando car\xE1tulas 1:1 (${coverTargets.length} pistas)...`);
+              await apiClient.rpc("inyectar_caratulas_lote", compactPayload(coverTargets));
             }
-            if (auditedOnly.length > 0 && opts.tacticalComments) {
-              setBatchStatusMsg("Inyectando comentarios t\xE1cticos y tags en archivos f\xEDsicos...");
-              await apiClient.rpc("inyectar_lote_metadatos", auditedOnly);
+            if (deltaOnly.length > 0 && opts.tacticalComments) {
+              setBatchStatusMsg(`Inyectando comentarios t\xE1cticos y tags (${deltaOnly.length} pistas)...`);
+              await apiClient.rpc("inyectar_lote_metadatos", compactPayload(deltaOnly));
             }
-            if (auditedOnly.length > 0 && opts.normalizeNames) {
-              setBatchStatusMsg("Normalizando nombres de archivo y t\xEDtulos...");
-              await apiClient.rpc("sanitizar_metadatos_pistas", auditedOnly, false);
+            if (deltaOnly.length > 0 && opts.normalizeNames) {
+              setBatchStatusMsg(`Normalizando nombres de archivo y t\xEDtulos (${deltaOnly.length} pistas)...`);
+              await apiClient.rpc("sanitizar_metadatos_pistas", compactPayload(deltaOnly), false);
             }
             setBatchProgress(100);
             const missingOnDiskCount = Array.isArray(target) ? Math.max(0, target.length - auditedOnly.length) : 0;
