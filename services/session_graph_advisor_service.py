@@ -29,6 +29,35 @@ class SessionGraphAdvisorService:
     }
 
     @staticmethod
+    def _safe_bpm(source, default=126.0):
+        """Extrae BPM finito positivo desde un dict de pista o valor escalar."""
+        raw = (source.get("bpm") or source.get("b")) if isinstance(source, dict) else source
+        if raw in (None, "", "--", "N/A"):
+            return float(default)
+        try:
+            val = float(raw)
+            return val if math.isfinite(val) and val > 0 else float(default)
+        except (TypeError, ValueError):
+            return float(default)
+
+    @staticmethod
+    def _safe_energy(source, default=75):
+        """Extrae nivel de energía entero desde un dict de pista o valor escalar."""
+        if isinstance(source, dict):
+            raw = source.get("energy")
+            if raw is None:
+                raw = source.get("e")
+        else:
+            raw = source
+        if raw in (None, "", "--", "N/A"):
+            return int(default)
+        try:
+            val = float(raw)
+            return int(val) if math.isfinite(val) else int(default)
+        except (TypeError, ValueError):
+            return int(default)
+
+    @staticmethod
     def parse_camelot(key_str):
         if not key_str:
             return None
@@ -75,8 +104,8 @@ class SessionGraphAdvisorService:
                 badge = "clash"
 
         # Penalización o bonificación por BPM
-        ba = float(bpm_a or 126.0)
-        bb = float(bpm_b or 126.0)
+        ba = cls._safe_bpm(bpm_a, 126.0)
+        bb = cls._safe_bpm(bpm_b, 126.0)
         bpm_diff_ratio = abs(ba - bb) / max(1.0, ba)
         bpm_score = max(0, min(100, int((1.0 - (bpm_diff_ratio / 0.12)) * 100)))
 
@@ -128,9 +157,9 @@ class SessionGraphAdvisorService:
                 "is_main_path": True,
                 "title": t.get("title", f"Track {idx+1}"),
                 "artist": t.get("artist", "Artista"),
-                "bpm": float(t.get("bpm") or t.get("b") or 126),
-                "key": (t.get("key") or t.get("k") or "8A").upper(),
-                "energy": int(t.get("energy") if t.get("energy") is not None else (t.get("e") or 75)),
+                "bpm": self._safe_bpm(t, 126),
+                "key": str(t.get("key") or t.get("k") or "8A").upper(),
+                "energy": self._safe_energy(t, 75),
                 "cover": t.get("cover_url") or t.get("cover") or "",
                 "path": t.get("path", "")
             })
@@ -164,8 +193,8 @@ class SessionGraphAdvisorService:
                 src = nodes[idx]
                 # Buscar candidatos que ofrezcan un camino alternativo interesante
                 for alt_t in lib_candidates:
-                    alt_key = (alt_t.get("key") or alt_t.get("k") or "8A").upper()
-                    alt_bpm = float(alt_t.get("bpm") or alt_t.get("b") or 126)
+                    alt_key = str(alt_t.get("key") or alt_t.get("k") or "8A").upper()
+                    alt_bpm = self._safe_bpm(alt_t, 126)
                     alt_eval = self.evaluar_transicion(src["key"], alt_key, src["bpm"], alt_bpm)
 
                     if alt_eval["score"] >= 88:
@@ -181,7 +210,7 @@ class SessionGraphAdvisorService:
                                 "artist": alt_t.get("artist", "Artista"),
                                 "bpm": alt_bpm,
                                 "key": alt_key,
-                                "energy": int(alt_t.get("energy") if alt_t.get("energy") is not None else (alt_t.get("e") or 75)),
+                                "energy": self._safe_energy(alt_t, 75),
                                 "cover": alt_t.get("cover_url") or alt_t.get("cover") or "",
                                 "path": alt_t.get("path", "")
                             })
@@ -234,10 +263,10 @@ class SessionGraphAdvisorService:
             t1 = set_tracks[i]
             t2 = set_tracks[i + 1]
 
-            k1 = (t1.get("key") or t1.get("k") or "8A").upper()
-            k2 = (t2.get("key") or t2.get("k") or "8A").upper()
-            b1 = float(t1.get("bpm") or t1.get("b") or 126)
-            b2 = float(t2.get("bpm") or t2.get("b") or 126)
+            k1 = str(t1.get("key") or t1.get("k") or "8A").upper()
+            k2 = str(t2.get("key") or t2.get("k") or "8A").upper()
+            b1 = self._safe_bpm(t1, 126)
+            b2 = self._safe_bpm(t2, 126)
 
             ev = self.evaluar_transicion(k1, k2, b1, b2)
             acum_score += ev["score"]
@@ -272,8 +301,8 @@ class SessionGraphAdvisorService:
             for ch in puntos_choque:
                 candidatos_puente = []
                 for lib_t in library_tracks:
-                    lk = (lib_t.get("key") or lib_t.get("k") or "8A").upper()
-                    lb = float(lib_t.get("bpm") or lib_t.get("b") or 126)
+                    lk = str(lib_t.get("key") or lib_t.get("k") or "8A").upper()
+                    lb = self._safe_bpm(lib_t, 126)
                     ev_in = self.evaluar_transicion(ch["from_key"], lk, ch["from_bpm"], lb)
                     ev_out = self.evaluar_transicion(lk, ch["to_key"], lb, ch["to_bpm"])
                     prom = (ev_in["score"] + ev_out["score"]) / 2.0
@@ -315,8 +344,8 @@ class SessionGraphAdvisorService:
 
         # Propuesta 1: Peak Time (Ascendente por BPM y Energía)
         def score_peak(t):
-            bpm = float(t.get("bpm") or t.get("b") or 126)
-            energy = int(t.get("energy") if t.get("energy") is not None else (t.get("e") or 75))
+            bpm = self._safe_bpm(t, 126)
+            energy = self._safe_energy(t, 75)
             return bpm * 0.5 + energy * 0.5
 
         p_peak = sorted(tracks, key=score_peak)
@@ -328,14 +357,14 @@ class SessionGraphAdvisorService:
         p_camelot.append(actual)
 
         while restantes:
-            curr_key = (actual.get("key") or actual.get("k") or "8A").upper()
-            curr_bpm = float(actual.get("bpm") or actual.get("b") or 126)
+            curr_key = str(actual.get("key") or actual.get("k") or "8A").upper()
+            curr_bpm = self._safe_bpm(actual, 126)
             # Buscar el más compatible armónicamente
             mejor_idx = 0
             mejor_score = -1
             for idx, cand in enumerate(restantes):
-                ck = (cand.get("key") or cand.get("k") or "8A").upper()
-                cb = float(cand.get("bpm") or cand.get("b") or 126)
+                ck = str(cand.get("key") or cand.get("k") or "8A").upper()
+                cb = self._safe_bpm(cand, 126)
                 ev = self.evaluar_transicion(curr_key, ck, curr_bpm, cb)
                 if ev["score"] > mejor_score:
                     mejor_score = ev["score"]
@@ -345,7 +374,7 @@ class SessionGraphAdvisorService:
 
         # Propuesta 3: Dinámica Ondulada (Festival Rollercoaster)
         p_rollercoaster = []
-        sorted_energy = sorted(tracks, key=lambda t: int(t.get("energy") if t.get("energy") is not None else (t.get("e") or 75)))
+        sorted_energy = sorted(tracks, key=lambda t: self._safe_energy(t, 75))
         izq = 0
         der = len(sorted_energy) - 1
         toggle = True

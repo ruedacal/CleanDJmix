@@ -817,6 +817,32 @@
     "12A": "C#m",
     "12B": "E"
   };
+  var MAP_CAMELOT_COLORS = {
+    "1A": "#00e5ff",
+    "1B": "#00b4d8",
+    "2A": "#00a6fb",
+    "2B": "#0077b6",
+    "3A": "#22d3ee",
+    "3B": "#1d4ed8",
+    "4A": "#8b5cf6",
+    "4B": "#7c3aed",
+    "5A": "#d946ef",
+    "5B": "#c026d3",
+    "6A": "#ef4444",
+    "6B": "#dc2626",
+    "7A": "#f97316",
+    "7B": "#ea580c",
+    "8A": "#f59e0b",
+    "8B": "#d97706",
+    "9A": "#eab308",
+    "9B": "#ca8a04",
+    "10A": "#84cc16",
+    "10B": "#65a30d",
+    "11A": "#10b981",
+    "11B": "#059669",
+    "12A": "#14b8a6",
+    "12B": "#0d9488"
+  };
   function getHarmonicKeyDisplay(k) {
     if (!k || k === "--") return "--";
     const clean = String(k).trim().toUpperCase();
@@ -26989,32 +27015,6 @@ Respuesta: ${qa.a}`).join("\n\n"),
 
   // web/js/workspaces/MapWorkspace.jsx
   var { useState: useState29, useEffect: useEffect28, useRef: useRef24, useMemo: useMemo13, useCallback: useCallback13 } = React;
-  var MAP_CAMELOT_COLORS2 = {
-    "1A": "#00e5ff",
-    "1B": "#00b4d8",
-    "2A": "#00a6fb",
-    "2B": "#0077b6",
-    "3A": "#22d3ee",
-    "3B": "#1d4ed8",
-    "4A": "#8b5cf6",
-    "4B": "#7c3aed",
-    "5A": "#d946ef",
-    "5B": "#c026d3",
-    "6A": "#ef4444",
-    "6B": "#dc2626",
-    "7A": "#f97316",
-    "7B": "#ea580c",
-    "8A": "#f59e0b",
-    "8B": "#d97706",
-    "9A": "#eab308",
-    "9B": "#ca8a04",
-    "10A": "#84cc16",
-    "10B": "#65a30d",
-    "11A": "#10b981",
-    "11B": "#059669",
-    "12A": "#14b8a6",
-    "12B": "#0d9488"
-  };
   var MAP_GENRE_COLORS = {
     "Tech House": "#10b981",
     "Melodic Techno": "#06b6d4",
@@ -27591,7 +27591,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
             ctx.stroke();
             const lblX = cCenter.x + cosA * (rOuter * 1.12);
             const lblY = cCenter.y + sinA * (rOuter * 1.12);
-            const kColor = MAP_CAMELOT_COLORS2[`${i}A`] || "#fff";
+            const kColor = MAP_CAMELOT_COLORS[`${i}A`] || "#fff";
             ctx.fillStyle = kColor;
             ctx.fillText(`${i}A/B`, lblX - 10, lblY + 3);
           }
@@ -27640,7 +27640,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           if (colorMode === "genre") {
             nodeColor = MAP_GENRE_COLORS[node.genre] || "#38bdf8";
           } else if (colorMode === "camelot") {
-            nodeColor = MAP_CAMELOT_COLORS2[node.keyStr] || "#a855f7";
+            nodeColor = MAP_CAMELOT_COLORS[node.keyStr] || "#a855f7";
           } else if (colorMode === "energy") {
             const e = node.energy;
             nodeColor = e >= 90 ? "#ef4444" : e >= 75 ? "#f59e0b" : e >= 50 ? "#06b6d4" : "#22d3ee";
@@ -27766,7 +27766,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
             if (colorMode === "genre") {
               nodeColor = MAP_GENRE_COLORS[node.genre] || "#38bdf8";
             } else if (colorMode === "camelot") {
-              nodeColor = MAP_CAMELOT_COLORS2[node.keyStr] || "#a855f7";
+              nodeColor = MAP_CAMELOT_COLORS[node.keyStr] || "#a855f7";
             } else if (colorMode === "energy") {
               const e = node.energy;
               nodeColor = e >= 90 ? "#ef4444" : e >= 75 ? "#f59e0b" : e >= 50 ? "#06b6d4" : "#22d3ee";
@@ -28280,7 +28280,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         selectedKey: selectedTrack ? (selectedTrack.key || selectedTrack.k || "8A").toUpperCase() : null,
         keyFilter: selectedKeyFilter,
         onFilter: (k) => setSelectedKeyFilter((prev) => prev === k ? "ALL" : k),
-        colors: MAP_CAMELOT_COLORS2,
+        colors: MAP_CAMELOT_COLORS,
         isMatch: (a, b) => calcHarmonicMixMatch(a, b).isMatch
       }
     )), /* @__PURE__ */ React.createElement("div", { className: "absolute top-3 right-3 z-30 select-none" }, /* @__PURE__ */ React.createElement(
@@ -28352,7 +28352,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       },
       /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 mb-2" }, /* @__PURE__ */ React.createElement("div", { className: "w-10 h-10 rounded-lg overflow-hidden bg-djzinc-800 shrink-0 border border-djzinc-700/60 shadow" }, hoveredTrack.cover ? /* @__PURE__ */ React.createElement("img", { loading: "lazy", decoding: "async", src: hoveredTrack.cover, alt: "Cover", className: "w-full h-full object-cover" }) : /* @__PURE__ */ React.createElement("div", { className: "w-full h-full flex items-center justify-center text-gray-500 text-xs" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 14, className: "inline-block align-[-2px]" }))), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-xs truncate" }, hoveredTrack.artist || "Desconocido"), /* @__PURE__ */ React.createElement("div", { className: "text-djcyan-300 font-medium text-[11px] truncate" }, hoveredTrack.title || "Sin T\xEDtulo"))),
-      /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-[10px] bg-djzinc-900/80 p-2 rounded-lg border border-djzinc-800 mb-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-5 h-5 rounded flex items-center justify-center font-black text-black text-[9px]", style: { backgroundColor: MAP_CAMELOT_COLORS2[hoveredTrack.key || "8A"] || "#06b6d4" } }, hoveredTrack.key || "8A"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-300 font-bold" }, hoveredTrack.bpm ? parseFloat(hoveredTrack.bpm).toFixed(1) : "126.0", " BPM")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end text-gray-400 truncate" }, /* @__PURE__ */ React.createElement("span", null, hoveredTrack.genre || "Tech House"))),
+      /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-2 gap-2 text-[10px] bg-djzinc-900/80 p-2 rounded-lg border border-djzinc-800 mb-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-5 h-5 rounded flex items-center justify-center font-black text-black text-[9px]", style: { backgroundColor: MAP_CAMELOT_COLORS[hoveredTrack.key || "8A"] || "#06b6d4" } }, hoveredTrack.key || "8A"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-300 font-bold" }, hoveredTrack.bpm ? parseFloat(hoveredTrack.bpm).toFixed(1) : "126.0", " BPM")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-end text-gray-400 truncate" }, /* @__PURE__ */ React.createElement("span", null, hoveredTrack.genre || "Tech House"))),
       /* @__PURE__ */ React.createElement("div", { className: "space-y-1 mb-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[9px]" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-400" }, /* @__PURE__ */ React.createElement(Icons.Zap, { size: 14, className: "inline-block align-[-2px]" }), " Energ\xEDa"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 font-bold" }, hoveredTrack.energy !== void 0 ? hoveredTrack.energy : 80, "%")), /* @__PURE__ */ React.createElement("div", { className: "w-full h-1 bg-djzinc-800 rounded-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "h-full bg-gradient-to-r from-amber-500 to-rose-500 rounded-full", style: { width: `${hoveredTrack.energy !== void 0 ? hoveredTrack.energy : 80}%` } }))),
       /* @__PURE__ */ React.createElement("div", { className: "text-[9px] text-djcyan-400 text-center font-bold" }, "Clic para seleccionar y ver posici\xF3n Camelot")
     ), !isMapConsoleOpen && selectedTrack && /* @__PURE__ */ React.createElement("div", { className: "absolute bottom-4 right-4 z-40 bg-[#0c0d16]/95 border border-djcyan-500/60 p-4 rounded-2xl shadow-[0_0_35px_rgba(6,182,212,0.3)] backdrop-blur-xl max-w-sm w-full font-mono animate-slideUp" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pb-2 mb-2.5 border-b border-djzinc-800" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-djcyan-400 animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-bold text-white uppercase tracking-wider" }, "Pista Seleccionada")), /* @__PURE__ */ React.createElement(
@@ -28377,7 +28377,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       "span",
       {
         className: "mt-0.5 px-2 py-0.5 rounded font-black text-black text-[10px]",
-        style: { backgroundColor: MAP_CAMELOT_COLORS2[(selectedTrack.key || "8A").toUpperCase()] || "#06b6d4" }
+        style: { backgroundColor: MAP_CAMELOT_COLORS[(selectedTrack.key || "8A").toUpperCase()] || "#06b6d4" }
       },
       (selectedTrack.key || "8A").toUpperCase()
     )), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-500 uppercase text-[9px]" }, "Tempo"), /* @__PURE__ */ React.createElement("span", { className: "mt-0.5 text-white font-bold" }, selectedTrack.bpm ? parseFloat(selectedTrack.bpm).toFixed(1) : "126.0", " BPM")), /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-500 uppercase text-[9px]" }, "Energ\xEDa"), /* @__PURE__ */ React.createElement("span", { className: "mt-0.5 text-amber-300 font-bold" }, selectedTrack.energy !== void 0 ? selectedTrack.energy : 80, "%"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(
@@ -28483,7 +28483,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         selectedKey: selectedTrack ? (selectedTrack.key || selectedTrack.k || "8A").toUpperCase() : null,
         keyFilter: selectedKeyFilter,
         onKeyFilter: (k) => setSelectedKeyFilter((prev) => prev === k ? "ALL" : k),
-        colors: MAP_CAMELOT_COLORS2,
+        colors: MAP_CAMELOT_COLORS,
         isMatch: (a, b) => calcHarmonicMixMatch(a, b).isMatch,
         filterMinEnergy,
         setFilterMinEnergy,

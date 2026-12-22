@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons, ShellIcons } from '../shell/icons.jsx';
 import { useWorkspaceActive } from '../shell/WorkspaceSlot.jsx';
 import { MapCamelotOverlay, MapNavOverlay, MapStatsHud, MapAcousticConsole, MAP_ZOOM_MIN, MAP_ZOOM_MAX } from '../shell/map-overlays.jsx';
-import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
+import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks, MAP_CAMELOT_COLORS } from '../data/constants.js';
 import { useDrawerResize } from '../shell/hooks.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
@@ -11,20 +11,6 @@ import { UnifiedLibraryBrowserModal } from '../modals/index.js';
 // ESPACIO DE TRABAJO: SCATTER MAP (PAISAJE ESPACIAL 2D DE COMPATIBILIDAD MUSICAL)
 // =========================================================================
 
-const MAP_CAMELOT_COLORS = {
-    "1A": "#00e5ff", "1B": "#00b4d8",
-    "2A": "#00a6fb", "2B": "#0077b6",
-    "3A": "#22d3ee", "3B": "#1d4ed8",
-    "4A": "#8b5cf6", "4B": "#7c3aed",
-    "5A": "#d946ef", "5B": "#c026d3",
-    "6A": "#ef4444", "6B": "#dc2626",
-    "7A": "#f97316", "7B": "#ea580c",
-    "8A": "#f59e0b", "8B": "#d97706",
-    "9A": "#eab308", "9B": "#ca8a04",
-    "10A": "#84cc16", "10B": "#65a30d",
-    "11A": "#10b981", "11B": "#059669",
-    "12A": "#14b8a6", "12B": "#0d9488"
-};
 
 const MAP_GENRE_COLORS = {
     "Tech House": "#10b981",

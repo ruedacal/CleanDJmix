@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
 import { apiClient } from '../services/apiClient.js';
 import { TableHarmonicWaveform, formatMsToTime } from '../waveforms/index.js';
-import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
+import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks, MAP_CAMELOT_COLORS } from '../data/constants.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
 
