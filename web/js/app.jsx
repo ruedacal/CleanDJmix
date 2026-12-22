@@ -527,7 +527,7 @@ const App = () => {
         return [
             {
                 id: 'lib_default',
-                name: 'Mi Biblioteca Principal',
+                name: 'Mi Colección Principal',
                 createdAt: new Date().toISOString(),
                 tracks: [],
                 folders: []

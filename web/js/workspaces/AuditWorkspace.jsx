@@ -709,6 +709,8 @@ export const AuditWorkspace = ({
     const lastProgressChangeRef = useRef(Date.now());
     const cleanupJobTimerRef = useRef(null);
     const auditPollTokenRef = useRef(0);
+    const hydrateTokenRef = useRef(0);
+    const lastHydratedSigRef = useRef('');
 
     const cancelPendingUiReset = () => {
         if (cleanupJobTimerRef.current) {
@@ -966,6 +968,100 @@ export const AuditWorkspace = ({
         return s.startsWith('/') || /^[A-Za-z]:[\\/]/.test(s) || s.startsWith('\\\\');
     };
 
+    const hydratePendingTracksFromCache = async (sourceTracks) => {
+        if (!Array.isArray(sourceTracks) || sourceTracks.length === 0) return;
+        const needsHydration = sourceTracks.some(
+            t => t && (!t.is_audited && !t.audit_cached || t.perdida === 'Sin auditar' || t.calidad === 'Pendiente Auditoría' || !t.calidad || t.calidad === 'Pendiente')
+        );
+        const sig = `${sourceTracks.length}|${sourceTracks[0]?.path || sourceTracks[0]?.f || ''}|${sourceTracks[sourceTracks.length - 1]?.path || ''}`;
+        if (!needsHydration) {
+            lastHydratedSigRef.current = sig;
+            return;
+        }
+        lastHydratedSigRef.current = sig;
+        const token = ++hydrateTokenRef.current;
+        try {
+            const payloadTracks = sourceTracks.map(t => ({
+                path: t.path || t.filepath || t.f || '',
+                filepath: t.filepath || '',
+                f: t.f || '',
+                filesize: t.filesize,
+                comment: t.comment || '',
+                calidad: t.calidad,
+                perdida: t.perdida,
+                status: t.status,
+            }));
+            const res = await fetch('/api/audit/hydrate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tracks: payloadTracks })
+            });
+            if (!res.ok || hydrateTokenRef.current !== token) return;
+            const data = await res.json();
+            if (hydrateTokenRef.current !== token || !data || !Array.isArray(data.tracks)) return;
+            const byPath = new Map();
+            data.tracks.forEach((ht, idx) => {
+                const k = ht?.path || ht?.filepath || ht?.f;
+                if (k) byPath.set(k, ht);
+                else byPath.set(idx, ht);
+            });
+            setTracks(prev => {
+                if (!Array.isArray(prev) || prev.length === 0) return prev;
+                let changed = false;
+                const next = prev.map((row, idx) => {
+                    const k = row?.path || row?.filepath || row?.f;
+                    const h = (k && byPath.get(k)) || byPath.get(idx);
+                    if (!h) return row;
+                    const hasNewAudit = Boolean(h.is_audited || h.audit_cached);
+                    const commentChanged = h.comment && h.comment !== row.comment;
+                    if (!hasNewAudit && !commentChanged) return row;
+                    changed = true;
+                    return {
+                        ...row,
+                        ...(hasNewAudit ? {
+                            status: h.status ?? row.status,
+                            cutoff_khz: h.cutoff_khz ?? row.cutoff_khz,
+                            lufs: h.lufs ?? row.lufs,
+                            true_peak: h.true_peak ?? row.true_peak,
+                            low_ratio: h.low_ratio ?? row.low_ratio,
+                            mid_ratio: h.mid_ratio ?? row.mid_ratio,
+                            high_ratio: h.high_ratio ?? row.high_ratio,
+                            acoustic_role: h.acoustic_role ?? row.acoustic_role,
+                            format: h.format || row.format,
+                            bitrate_kbps: h.bitrate_kbps || row.bitrate_kbps,
+                            sample_rate_khz: h.sample_rate_khz || row.sample_rate_khz,
+                            es_fake: h.es_fake ?? row.es_fake,
+                            calidad: h.calidad ?? row.calidad,
+                            perdida: h.perdida ?? row.perdida,
+                            perdida_pct: h.perdida_pct ?? row.perdida_pct,
+                            compresion: h.compresion ?? row.compresion,
+                            acoustic_fp: h.acoustic_fp || row.acoustic_fp,
+                            spectrum: (Array.isArray(h.spectrum) && h.spectrum.length > 0) ? h.spectrum : row.spectrum,
+                            badge_color: h.badge_color ?? row.badge_color,
+                            filesize: h.filesize ?? row.filesize,
+                            is_audited: true,
+                            audit_cached: true,
+                            audit_version: h.audit_version ?? row.audit_version,
+                        } : {}),
+                        ...(commentChanged ? { comment: h.comment } : {}),
+                    };
+                });
+                return changed ? next : prev;
+            });
+        } catch (_) {}
+    };
+
+    useEffect(() => {
+        if (!Array.isArray(tracks) || tracks.length === 0) {
+            lastHydratedSigRef.current = '';
+            return;
+        }
+        if (isAuditing || isLoadingDir || activeLocalJobRef.current) return;
+        const sig = `${tracks.length}|${tracks[0]?.path || tracks[0]?.f || ''}|${tracks[tracks.length - 1]?.path || ''}`;
+        if (lastHydratedSigRef.current === sig) return;
+        hydratePendingTracksFromCache(tracks);
+    }, [tracks, isAuditing, isLoadingDir]);
+
     // Cargar la colección guardada de la app en la tabla de auditoría
     const handleCargarColeccionGuardada = (targetLibId = null) => {
         const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
@@ -978,9 +1074,11 @@ export const AuditWorkspace = ({
             if (typeof setRutaOrigen === 'function') {
                 setRutaOrigen(activeLib?.name ? `Colección: ${activeLib.name}` : 'Colección Activa');
             }
+            lastHydratedSigRef.current = '';
             setTracks(colTracks);
             setSelectedTrack(colTracks[0]?.id || null);
             setSaveFeedback(lang === 'en' ? `✓ Loaded ${colTracks.length} tracks from Colección` : `✓ Colección cargada (${colTracks.length} pistas)`);
+            hydratePendingTracksFromCache(colTracks);
         } else {
             setSaveFeedback(lang === 'en' ? "Your saved Colección is empty. Add tracks with 'Llevar a Colección'." : "Tu Colección guardada está vacía. Añade pistas con 'Llevar a Colección'.");
         }
@@ -5370,8 +5468,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             <td className="py-2 px-2 text-left">
                                                 <div className="flex items-center gap-1.5 max-w-[260px]">
                                                     <Icons.MessageSquare size={14} className="inline-block align-[-2px] text-emerald-400  shrink-0" />
-                                                    <span className="text-[10.5px] font-mono text-gray-200 truncate" title={row.comment || `[${row.b || '--'} BPM | ${row.k || '--'}] Intro limpia 32b • Drop contundente • Outro 64b`}>
-                                                        {row.comment || `[${row.b || '--'} BPM | ${row.k || '--'}] Intro limpia 32b • Drop contundente • Outro 64b`}
+                                                    <span className="text-[10.5px] font-mono text-gray-200 truncate" title={row.comment || `Ubicación DJ: ${row.recomendacion_dj || 'Transición progresiva en mezcla armónica.'} · Estructura: Intro 32b -> Drop -> Outro 64b`}>
+                                                        {row.comment || `Ubicación DJ: ${row.recomendacion_dj || 'Transición progresiva en mezcla armónica.'} · Estructura: Intro 32b -> Drop -> Outro 64b`}
                                                     </span>
                                                 </div>
                                             </td>

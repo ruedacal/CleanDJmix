@@ -25,6 +25,7 @@ def test_generar_comentario_tactico_es_y_en():
     assert "8A" not in comment_es
     assert "Estructura:" in comment_es
     assert "Ubicación DJ:" in comment_es
+    assert comment_es.index("Ubicación DJ:") < comment_es.index("Estructura:")
 
     comment_en = MoodIntelligenceService.generar_comentario_tactico(
         bpm=128.0, key="8A", mood="Peak Time", subtag="Peak Time / Driving", energy=88, lang="en"
@@ -32,6 +33,14 @@ def test_generar_comentario_tactico_es_y_en():
     assert "128.0 BPM" not in comment_en
     assert "Structure:" in comment_en
     assert "Set Role:" in comment_en
+    assert comment_en.index("Set Role:") < comment_en.index("Structure:")
+
+    flipped = MoodIntelligenceService.normalizar_orden_comentario_tactico(
+        "Estructura: Intro 32b -> Drop c.17 -> Break c.33 -> Outro 32b. Ubicación DJ: Hora punta."
+    )
+    assert flipped.startswith("Ubicación DJ: Hora punta.")
+    assert "Estructura: Intro 32b" in flipped
+    assert MoodIntelligenceService.normalizar_orden_comentario_tactico("Mi nota custom de cabina") == "Mi nota custom de cabina"
 
 def test_generar_album_tactico_serato():
     # Ejemplo solicitado: [BUILD-UP E81%] Dark / Industrial. Mix Armónico: 7A (Neutral) • 8A/6A (Cambio Energía)

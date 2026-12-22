@@ -153,6 +153,13 @@ def test_recommender_detects_copilot_deck_and_serato_live(tmp_path):
 
 
 def test_recommender_extract_dj_placement_formats():
+    new_comment = {
+        "comment": "Ubicación DJ: Hora punta después del breakdown. Estructura: Intro 32b -> Drop c.17 -> Break c.33 -> Outro 32b."
+    }
+    res_new = extract_dj_placement(new_comment)
+    assert "Hora punta después del breakdown" in res_new
+    assert "Intro 32b -> Drop c.17" in res_new
+
     full_comment = {
         "comment": "Estructura: Intro 32b -> Drop c.17 -> Break c.33 -> Outro 32b. Ubicación DJ: Hora punta después del breakdown."
     }

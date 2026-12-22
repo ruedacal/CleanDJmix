@@ -319,3 +319,91 @@ def test_v3_audit_cache_recovers_stripped_beatgrid_flag_and_upgrades_pending(mon
     trk = scan_recovered["tracks"][0]
     assert trk["audit_cached"] is True
     assert trk["beatgrid_v6"] is True
+
+
+def test_hydrate_collection_tracks_from_audit_cache_restores_quality_and_loss(monkeypatch, tmp_path):
+    svc = _make_isolated_service(monkeypatch, tmp_path)
+    music_dir = tmp_path / "collection_cache"
+    music_dir.mkdir()
+    track_path = str(music_dir / "Artist - Mastered.flac")
+    _write_synthetic_flac(track_path, mode="dark_intro")
+
+    audit_res = svc.iniciar_auditoria(
+        str(music_dir),
+        opts={"fftLossless": True, "beatgrid": True, "hotCues8": True, "trimSilences": True},
+    )
+    assert audit_res["total"] == 1
+    audited = audit_res["tracks"][0]
+
+    # Simular registro antiguo guardado en saved_library.json antes de auditar
+    stale_collection_track = {
+        "id": 99,
+        "path": track_path,
+        "f": os.path.basename(track_path),
+        "title": "Mastered",
+        "calidad": "Pendiente Auditoría",
+        "perdida": "Sin auditar",
+        "status": "FLAC (Cargado)",
+        "cutoff_khz": 0,
+        "filesize": os.path.getsize(track_path),
+        "comment": "Estructura: Intro 32b -> Drop c.17 -> Break c.33 -> Outro 32b. Ubicación DJ: Hora punta.",
+    }
+
+    hydrated, count = svc.db_cache.hydrate_tracks_from_audit_cache([stale_collection_track])
+    assert count == 1
+    h = hydrated[0]
+    assert h["calidad"] == audited["calidad"]
+    assert h["perdida"] == audited["perdida"]
+    assert h["status"] == audited["status"]
+    assert h["cutoff_khz"] == audited["cutoff_khz"]
+    assert h["is_audited"] is True
+    assert h["audit_cached"] is True
+    assert h["comment"].index("Ubicación DJ:") < h["comment"].index("Estructura:")
+
+    # Recargar carpeta también debe hidratar la calidad/pérdida desde audit_cache
+    reloaded = svc.cargar_metadatos_directorio(str(music_dir))
+    assert reloaded["total"] == 1
+    assert reloaded["tracks"][0]["is_audited"] is True
+    assert reloaded["tracks"][0]["perdida"] == audited["perdida"]
+
+
+def test_api_audit_hydrate_endpoint_enriches_pending_tracks(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    import server_api
+
+    svc = _make_isolated_service(monkeypatch, tmp_path)
+    music_dir = tmp_path / "ep_cache"
+    music_dir.mkdir()
+    track_path = str(music_dir / "Artist - Club.flac")
+    _write_synthetic_flac(track_path, mode="dark_intro")
+    svc.iniciar_auditoria(
+        str(music_dir),
+        opts={"fftLossless": True, "beatgrid": False, "hotCues8": False, "trimSilences": False},
+    )
+
+    monkeypatch.setattr(server_api, "get_main_web", lambda: type("MW", (), {"audit_svc": svc})())
+    client = TestClient(server_api.app)
+
+    resp = client.post(
+        "/api/audit/hydrate",
+        json={
+            "tracks": [
+                {
+                    "path": track_path,
+                    "calidad": "Pendiente Auditoría",
+                    "perdida": "Sin auditar",
+                    "filesize": os.path.getsize(track_path),
+                    "comment": "Estructura: Intro 32b -> Drop c.17 -> Break c.33 -> Outro 32b. Ubicación DJ: Peak time.",
+                }
+            ]
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["hydrated_count"] == 1
+    tr = body["tracks"][0]
+    assert tr["is_audited"] is True
+    assert tr["calidad"] != "Pendiente Auditoría"
+    assert tr["perdida"] != "Sin auditar"
+    assert tr["comment"].startswith("Ubicación DJ: Peak time.")

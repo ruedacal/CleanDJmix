@@ -447,3 +447,4 @@ def test_escribir_metadatos_serato_column_mapping_mp3(tmp_path):
     assert "7A" not in comment_text
     assert "Estructura:" in comment_text
     assert "Ubicación DJ:" in comment_text
+    assert comment_text.index("Ubicación DJ:") < comment_text.index("Estructura:")

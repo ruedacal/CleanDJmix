@@ -1663,6 +1663,27 @@ async def api_taxonomy_classify(request: Request):
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, lambda: mw.GenreClassifierDSP.classify_track(filepath, known_bpm=bpm_val))
 
+@app.post("/api/audit/hydrate")
+async def api_audit_hydrate(request: Request):
+    """Hidrata pistas cargadas desde colecciones con el análisis FFT/LUFS vigente en audit_cache."""
+    try:
+        data = await _safe_json(request)
+        tracks = data.get("tracks") if isinstance(data, dict) else None
+        if not isinstance(tracks, list) or not tracks:
+            return {"status": "ok", "tracks": [], "hydrated_count": 0}
+        mw = get_main_web()
+        db_cache = getattr(getattr(mw, "audit_svc", None), "db_cache", None)
+        if db_cache is None and AuditService is not None:
+            db_cache = getattr(AuditService(), "db_cache", None)
+        if db_cache is None or not hasattr(db_cache, "hydrate_tracks_from_audit_cache"):
+            return {"status": "ok", "tracks": tracks, "hydrated_count": 0}
+        loop = asyncio.get_running_loop()
+        hydrated, count = await loop.run_in_executor(None, lambda: db_cache.hydrate_tracks_from_audit_cache(tracks))
+        return {"status": "ok", "tracks": hydrated, "hydrated_count": count}
+    except Exception as e:
+        return JSONResponse(status_code=500, content={"status": "error", "message": str(e)})
+
+
 # Rutas heredadas de Bottle (main_web.py) sin migrar; FastAPI tiene prioridad.
 _bottle_wsgi = WSGIMiddleware(bottle.default_app())
 app.router.routes.append(Route("/api/{ruta:path}", endpoint=_bottle_wsgi))

@@ -595,6 +595,98 @@ class AuditCacheDB:
             except Exception as e:
                 print(f"[CACHE DB SET ERROR] {e}")
 
+    @staticmethod
+    def apply_audit_cache_row(track: dict, c_aud: dict, filesize=None, normalize_comment: bool = True) -> dict:
+        """Superpone métricas acústicas/FFT de una fila audit_cache sobre el diccionario de pista."""
+        spec_pts = []
+        if c_aud.get("spectrum_json"):
+            try:
+                spec_pts = json.loads(c_aud["spectrum_json"])
+            except Exception:
+                pass
+        is_fake_c = bool(c_aud.get("es_fake", 0))
+        cutoff_c = round(float(c_aud.get("cutoff_khz") or 0.0), 1)
+        calidad_c = str(c_aud.get("calidad") or ("Baja" if is_fake_c else "Alta"))
+        perdida_c = str(c_aud.get("perdida") or ("Compresión" if is_fake_c else "Sin Pérdida"))
+        perdida_pct_c = float(
+            c_aud.get("perdida_pct")
+            if c_aud.get("perdida_pct") is not None
+            else (track.get("perdida_pct") if is_fake_c else 0.0)
+        )
+        compresion_c = str(
+            c_aud.get("compresion")
+            or ("Lossy Transcode" if is_fake_c else "")
+        )
+        resolved_size = int(filesize if filesize is not None else (c_aud.get("filesize") or track.get("filesize") or 0))
+        track.update({
+            "status": str(c_aud.get("status") or "Lossless OK"),
+            "cutoff_khz": cutoff_c,
+            "lufs": float(c_aud.get("lufs", -10.0)),
+            "true_peak": float(c_aud.get("true_peak", -0.1)),
+            "low_ratio": float(c_aud.get("low_ratio", track.get("low_ratio", 33.3))),
+            "mid_ratio": float(c_aud.get("mid_ratio", track.get("mid_ratio", 33.3))),
+            "high_ratio": float(c_aud.get("high_ratio", track.get("high_ratio", 33.4))),
+            "format": str(c_aud.get("format") or track.get("format") or ""),
+            "bitrate_kbps": int(c_aud.get("bitrate_kbps") or track.get("bitrate_kbps") or 0),
+            "sample_rate_khz": float(c_aud.get("sample_rate_khz") or track.get("sample_rate_khz") or 44.1),
+            "es_fake": is_fake_c,
+            "calidad": calidad_c,
+            "perdida": perdida_c,
+            "perdida_pct": perdida_pct_c,
+            "compresion": compresion_c,
+            "acoustic_role": str(c_aud.get("acoustic_role") or track.get("acoustic_role") or "Balanced Full-Range"),
+            "acoustic_fp": str(c_aud.get("acoustic_fp") or ""),
+            "spectrum": spec_pts if spec_pts else track.get("spectrum", []),
+            "badge_color": "red" if is_fake_c else "green",
+            "filesize": resolved_size,
+            "is_audited": True,
+            "audit_cached": True,
+            "audit_version": int(c_aud.get("audit_version") or self.AUDIT_CACHE_VERSION),
+        })
+        if normalize_comment and track.get("comment"):
+            track["comment"] = MoodIntelligenceService.normalizar_orden_comentario_tactico(track["comment"])
+        return track
+
+    def hydrate_tracks_from_audit_cache(self, tracks: list) -> tuple:
+        """Hidrata pistas cargadas (colección o escaneo) con análisis FFT/LUFS vigentes en audit_cache."""
+        if not isinstance(tracks, list) or not tracks:
+            return [], 0
+        cloned = [dict(t) if isinstance(t, dict) else t for t in tracks]
+        file_tuples = []
+        seen_paths = set()
+        for t in cloned:
+            if not isinstance(t, dict):
+                continue
+            fpath = str(t.get("path") or t.get("filepath") or t.get("f") or "").strip()
+            if not fpath or fpath in seen_paths:
+                continue
+            seen_paths.add(fpath)
+            if os.path.isfile(fpath):
+                try:
+                    st = os.stat(fpath)
+                    file_tuples.append((fpath, float(st.st_mtime), int(st.st_size)))
+                except OSError:
+                    pass
+            elif t.get("filesize") is not None:
+                try:
+                    file_tuples.append((fpath, None, int(t["filesize"])))
+                except (TypeError, ValueError):
+                    pass
+
+        cached_audits = self.get_audit_batch(file_tuples) if file_tuples else {}
+        hydrated_count = 0
+        for t in cloned:
+            if not isinstance(t, dict):
+                continue
+            fpath = str(t.get("path") or t.get("filepath") or t.get("f") or "").strip()
+            c_aud = cached_audits.get(fpath)
+            if c_aud:
+                self.apply_audit_cache_row(t, c_aud, filesize=c_aud.get("filesize"), normalize_comment=True)
+                hydrated_count += 1
+            elif t.get("comment"):
+                t["comment"] = MoodIntelligenceService.normalizar_orden_comentario_tactico(t["comment"])
+        return cloned, hydrated_count
+
 
 def calcular_huella_acustica(data, samplerate):
     """Genera una huella acústica perceptual resistente a variaciones de ganancia y transcodes."""
@@ -828,7 +920,7 @@ def _procesar_pista_delta_puro(task_args, svc_override=None):
     has_artist = bool(artist_str and artist_str.lower().strip() not in ("desconocido", "unknown", "various artists", "various", "artist"))
 
     tactical_comment = str(info.get("comment") or "")
-    if not tactical_comment or "Intro" not in tactical_comment:
+    if MoodIntelligenceService.necesita_reconstruccion_comentario(tactical_comment):
         tactical_comment = MoodIntelligenceService.generar_comentario_tactico(
             bpm=bpm_num,
             key=key_for_mood,
@@ -2474,45 +2566,11 @@ return folderPath'''
                             pending_items.append((idx, item))
                             continue
                     track = dict(c_met)
-                    spec_pts = []
-                    if c_aud.get("spectrum_json"):
-                        try:
-                            spec_pts = json.loads(c_aud["spectrum_json"])
-                        except Exception:
-                            pass
-                    is_fake_c = bool(c_aud.get("es_fake", 0))
-                    cutoff_c = round(float(c_aud.get("cutoff_khz") or 0.0), 1)
-                    calidad_c = str(c_aud.get("calidad") or track.get("calidad") or ("Baja" if is_fake_c else "Alta"))
-                    perdida_c = str(c_aud.get("perdida") or track.get("perdida") or ("Compresión" if is_fake_c else "Sin Pérdida"))
-                    perdida_pct_c = float(c_aud.get("perdida_pct") if c_aud.get("perdida_pct") is not None else (track.get("perdida_pct") if is_fake_c else 0.0))
-                    compresion_c = str(c_aud.get("compresion") or track.get("compresion") or ("Lossy Transcode" if is_fake_c else ""))
+                    AuditCacheDB.apply_audit_cache_row(track, c_aud, filesize=fsize_val, normalize_comment=True)
                     track.update({
                         "id": idx + 1,
-                        "status": str(c_aud.get("status") or track.get("status") or "Lossless OK"),
-                        "cutoff_khz": cutoff_c,
-                        "lufs": float(c_aud.get("lufs", -10.0)),
-                        "true_peak": float(c_aud.get("true_peak", -0.1)),
-                        "low_ratio": float(c_aud.get("low_ratio", track.get("low_ratio", 33.3))),
-                        "mid_ratio": float(c_aud.get("mid_ratio", track.get("mid_ratio", 33.3))),
-                        "high_ratio": float(c_aud.get("high_ratio", track.get("high_ratio", 33.4))),
-                        "format": str(c_aud.get("format") or track.get("format") or ""),
-                        "bitrate_kbps": int(c_aud.get("bitrate_kbps") or track.get("bitrate_kbps") or 0),
-                        "sample_rate_khz": float(c_aud.get("sample_rate_khz") or track.get("sample_rate_khz") or 44.1),
-                        "es_fake": is_fake_c,
-                        "calidad": calidad_c,
-                        "perdida": perdida_c,
-                        "perdida_pct": perdida_pct_c,
-                        "compresion": compresion_c,
-                        "acoustic_role": str(c_aud.get("acoustic_role") or track.get("acoustic_role") or "Balanced Full-Range"),
-                        "acoustic_fp": str(c_aud.get("acoustic_fp") or ""),
-                        "spectrum": spec_pts if spec_pts else track.get("spectrum", []),
-                        "badge_color": "red" if is_fake_c else "green",
                         "beatgrid_v5": bool(track.get("beatgrid_v5") or opt_beatgrid),
                         "beatgrid_v6": bool(track.get("beatgrid_v6") or opt_beatgrid),
-                        "filesize": int(fsize_val),
-                        "is_audited": True,
-                        "audit_cached": True,
-                        "audit_version": int(c_aud.get("audit_version") or AUDIT_CACHE_VERSION),
                     })
                     if track.get("es_fake"):
                         fake_count += 1
@@ -3265,7 +3323,19 @@ return folderPath'''
         has_title = bool(title and str(title).strip().lower() not in ("untitled", "desconocido", "unknown", "track", "pista"))
         has_artist = bool(artist and str(artist).strip().lower() not in ("desconocido", "unknown", "various artists", "various", "artist"))
 
-        initial_comment = comment_str if comment_str else f"[{bpm_str} BPM | {key_str} | {fase_init['fase_badge']}] Intro 32b • Drop contundente • Outro 64b"
+        if MoodIntelligenceService.necesita_reconstruccion_comentario(comment_str):
+            initial_comment = MoodIntelligenceService.generar_comentario_tactico(
+                bpm=b_num,
+                key=key_str if key_str != "--" else "8A",
+                mood=mood_str if mood_str else fase_init.get("vibe", "Build-Up"),
+                subtag=fase_init.get("fase", "Build-Up"),
+                energy=e_initial,
+                cues=cues_frase,
+                first_downbeat_ms=first_downbeat_ms,
+                lang="es",
+            )
+        else:
+            initial_comment = MoodIntelligenceService.normalizar_orden_comentario_tactico(comment_str)
 
         return {
             "id": 0,
@@ -3417,6 +3487,8 @@ return folderPath'''
         # 4. PRESERVAR ORDEN EXACTO DE ARCHIVOS Y REASIGNAR ID SECUENCIAL
         path_order = {item[0]: idx for idx, item in enumerate(archivos)}
         tracks_cargados.sort(key=lambda t: path_order.get(t.get("path") or "", 999999))
+        if hasattr(self, "db_cache") and self.db_cache and hasattr(self.db_cache, "hydrate_tracks_from_audit_cache"):
+            tracks_cargados, _ = self.db_cache.hydrate_tracks_from_audit_cache(tracks_cargados)
         for idx, t in enumerate(tracks_cargados, 1):
             t["id"] = idx
             t_path = t.get("path") or ""

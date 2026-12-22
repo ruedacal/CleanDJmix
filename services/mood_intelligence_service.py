@@ -1,4 +1,5 @@
 import os
+import re
 import math
 import numpy as np
 from typing import Dict, List, Any, Optional, Tuple
@@ -327,16 +328,59 @@ class MoodIntelligenceService:
                     break_bar = bar_val
 
         if lang.lower().startswith("en"):
-            # Versión en Inglés (sin BPM ni Tonalidad redundantes)
+            # Versión en Inglés: primero rol en cabina DJ y después estructura de mezcla
             comment = (
-                f"Structure: Intro {intro_bars}b -> Drop Bar {drop_bar} -> Break Bar {break_bar} -> Outro {outro_bars}b. "
-                f"Set Role: {fase_desc}"
+                f"Set Role: {fase_desc.rstrip('.')}. "
+                f"Structure: Intro {intro_bars}b -> Drop Bar {drop_bar} -> Break Bar {break_bar} -> Outro {outro_bars}b."
             )
         else:
-            # Versión en Español (sin BPM ni Tonalidad redundantes)
+            # Versión en Español: primero consejo de ubicación DJ y después estructura de mezcla
             comment = (
-                f"Estructura: Intro {intro_bars}b -> Drop c.{drop_bar} -> Break c.{break_bar} -> Outro {outro_bars}b. "
-                f"Ubicación DJ: {fase_desc}"
+                f"Ubicación DJ: {fase_desc.rstrip('.')}. "
+                f"Estructura: Intro {intro_bars}b -> Drop c.{drop_bar} -> Break c.{break_bar} -> Outro {outro_bars}b."
             )
 
         return comment
+
+    @staticmethod
+    def normalizar_orden_comentario_tactico(comment: Any) -> str:
+        """Reordena comentarios previos 'Estructura -> Ubicación DJ' poniendo el consejo DJ primero."""
+        if not comment:
+            return ""
+        text = str(comment).strip()
+        if not text:
+            return ""
+        m_es = re.match(
+            r"^\s*(Estructura\s*:\s*.+?)\.?\s+(Ubicaci[oó]n\s*DJ\s*:\s*.+?)\s*$",
+            text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if m_es:
+            estructura = m_es.group(1).strip().rstrip(".")
+            ubicacion = m_es.group(2).strip().rstrip(".")
+            return f"{ubicacion}. {estructura}."
+        m_en = re.match(
+            r"^\s*(Structure\s*:\s*.+?)\.?\s+(Set\s*Role\s*:\s*.+?)\s*$",
+            text,
+            re.IGNORECASE | re.DOTALL,
+        )
+        if m_en:
+            structure = m_en.group(1).strip().rstrip(".")
+            role = m_en.group(2).strip().rstrip(".")
+            return f"{role}. {structure}."
+        return text
+
+    @staticmethod
+    def necesita_reconstruccion_comentario(comment: Any) -> bool:
+        """Indica si el comentario es vacío o usa un formato legado previo de BeatWave."""
+        if not comment:
+            return True
+        text = str(comment).strip()
+        if not text or "Intro" not in text:
+            return True
+        low = text.lower()
+        if low.startswith(("estructura:", "structure:")):
+            return True
+        if low.startswith("[") and "bpm" in low:
+            return True
+        return False

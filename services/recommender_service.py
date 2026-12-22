@@ -33,8 +33,14 @@ DEFAULT_SESSION_DURATION_MIN = 120
 _UNKNOWN_TOKENS = frozenset({"", "--", "unknown", "none", "null", "n/a", "nan", "desconocido", "sin genero", "sin género"})
 _CAMELOT_RE = re.compile(r"^(1[0-2]|[1-9])([AB])$", re.IGNORECASE)
 _DURATION_RE = re.compile(r"^(?:(\d+):)?(\d{1,2}):(\d{2})$")
-_UBICACION_RE = re.compile(r"(?:Ubicaci[oó]n\s*DJ|Set\s*Role)\s*:\s*(.+)$", re.IGNORECASE | re.DOTALL)
-_ESTRUCTURA_PREFIX_RE = re.compile(r"^Estructura\s*:\s*(.+?)(?=\.\s*(?:Ubicaci[oó]n\s*DJ|Set\s*Role)\s*:|\.\s*$|\n|$)", re.IGNORECASE)
+_UBICACION_RE = re.compile(
+    r"(?:Ubicaci[oó]n\s*DJ|Set\s*Role)\s*:\s*(.+?)(?=(?:\.\s*|[\s•|]+)(?:Estructura|Structure)\s*:|\.\s*$|\n|$)",
+    re.IGNORECASE | re.DOTALL,
+)
+_ESTRUCTURA_PREFIX_RE = re.compile(
+    r"(?:Estructura|Structure)\s*:\s*(.+?)(?=(?:\.\s*|[\s•|]+)(?:Ubicaci[oó]n\s*DJ|Set\s*Role)\s*:|\.\s*$|\n|$)",
+    re.IGNORECASE,
+)
 _MUSICAL_KEY_HINT_RE = re.compile(r"^[A-G][#b♯♭]?(?:\s*(?:m|min|minor|maj|major|dur|moll))?$", re.IGNORECASE)
 _IGNORED_PLACEHOLDER_TITLES = frozenset({"test title", "-- esperando pista --", "-- standby --"})
 
