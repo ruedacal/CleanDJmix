@@ -791,9 +791,9 @@ def _detect_reggaeton_edition(
     if hint_text and _REGGAETON_EXTENDED_RE.search(hint_text):
         return "extended"
     cue2 = next((c for c in track.hot_cues if c.id == 2), None)
-    if cue2 and cue2.pos_sec >= anchor + 6.0 * src_bar_sec:
+    if cue2 and "vocal" in (cue2.name or "").lower() and cue2.pos_sec >= anchor + 6.0 * src_bar_sec:
         return "extended"
-    if track.duration_sec >= 230.0:
+    if track.duration_sec >= 275.0:
         return "extended"
     return "original"
 
@@ -891,13 +891,13 @@ def _plan_reggaeton_track(
     )
     cues_by_id = {c.id: c for c in hot_cues}
 
-    # Nunca alargar transiciones como en House/Techno: 4 compases (Extended) o 2 compases (Original/Quick).
+    # Nunca alargar transiciones como en House/Techno: 4 compases (Extended), 2 compases (Original) o 1 compás (Quick).
     if mix_mode == "quick":
-        target_trans_bars = 2.0
+        target_trans_bars = 1.0 if edition == "original" else 2.0
     elif edition == "extended":
         target_trans_bars = 4.0
     else:
-        target_trans_bars = 2.0
+        target_trans_bars = 2.0 if duration >= 150.0 else 1.0
 
     # Cue de entrada: siempre en Beat Útil antes de la vocal para no encimar estribillos.
     cue1 = cues_by_id.get(1)
@@ -916,7 +916,7 @@ def _plan_reggaeton_track(
     elif mix_mode == "extended":
         max_window = duration - cue_in
     else:
-        max_window = 155.0 if edition == "extended" else 130.0
+        max_window = min(duration - cue_in, 210.0)
     max_playable = min(duration, max(min_playable, cue_in + max_window))
 
     cue_out: float | None = None
@@ -951,20 +951,20 @@ def _plan_reggaeton_track(
 
     stretch_mag = abs(tempo_pct or 0.0)
     if edition == "extended" and mix_mode != "quick" and stretch_mag <= 4.0:
-        trans_technique = "EQ Clásica (4 compases · Swap últimos 4T)"
+        trans_technique = "EQ Clásica + Handoff Vocal (4 compases · Swap 4T)"
         echo_out_sec = None
         loop_base_bars = None
-        vocal_hint = "Intro instrumental entrante sobre cierre saliente · Cero choque vocal · Key Lock ON"
-    elif edition == "original" and (duration < 185.0 or mix_mode == "quick" or stretch_mag > 3.5):
-        trans_technique = "Loop Base 4T + Eco de Salida + Corte Dembow"
+        vocal_hint = "Solo 1 voz activa (atenuación vocal hasta relevo) · Swap graves últimos 4T · Key Lock ON"
+    elif edition == "original":
+        trans_technique = "Handoff Vocal Exclusivo (2T-8T) + Loop Intro + Eco Salida"
         echo_out_sec = round(max(transition_start, cue_out - 2.0 * src_beat_sec), 3)
         loop_base_bars = 1
-        vocal_hint = "Loop en base rítmica si falta intro + Echo Out final · Sin doblar estribillos · Key Lock ON"
+        vocal_hint = "Base entrante en loop sin vocal + corte vocal saliente con Echo Out · Cero choque · Key Lock ON"
     else:
-        trans_technique = "EQ Corta (2-4T) + Eco/Reverb de Salida"
+        trans_technique = "EQ Corta (2-4T) + Handoff Vocal + Eco de Salida"
         echo_out_sec = round(max(transition_start, cue_out - 2.5 * src_beat_sec), 3)
-        loop_base_bars = None
-        vocal_hint = "Cierre de frase 4/8/16T con Echo Out · Swap de graves en últimos 4T · Key Lock ON"
+        loop_base_bars = 1 if mix_mode == "quick" else None
+        vocal_hint = "Cierre de frase 4/8/16T con Echo Out · Relevo vocal limpio · Swap 4T · Key Lock ON"
 
     return (
         cue_in,

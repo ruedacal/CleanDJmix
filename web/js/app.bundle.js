@@ -31566,47 +31566,61 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const p = clamp(progress, 0, 1);
     if (genre === "reggaeton") {
       const swapAt = clamp(Number(options.swapRatio) || 0.75, 0.35, 0.9);
+      const handoffAt = clamp(Number(options.handoffRatio) || (swapAt <= 0.6 ? 0.5 : 0.5), 0.3, swapAt);
       const hasEcho = Boolean(options.echoEnabled);
       let outGain2 = 1;
       let inGain2 = 1;
       let outLow2 = 0;
       let outMid2 = 0;
       let outHigh2 = 0;
-      let inLow2 = -24;
-      let inMid2 = 0;
+      let outVocalDb = 0;
+      let outVocalCut = 0;
+      let inLow2 = -28;
+      let inMid2 = -18;
       let inHigh2 = 0;
+      let inVocalDb = -20;
+      let inVocalCut = 1;
       let outFilterType2 = "none";
       let outFilterFreq2 = 20;
       let echoSend = 0;
-      let actionLabel2 = "REGGAET\xD3N \xB7 ENCAJE DE DEMBOW";
-      if (p < swapAt) {
-        const t = p / swapAt;
-        inGain2 = lerp(0.68, 1, clamp(t / 0.65, 0, 1));
-        outGain2 = lerp(1, 0.86, t);
-        inLow2 = -24;
-        inMid2 = lerp(-10, -3.5, t);
-        inHigh2 = lerp(-3.5, 0, t);
+      let actionLabel2 = "REGGAET\xD3N \xB7 ENCAJE SIN CHOQUE VOCAL";
+      if (p < handoffAt) {
+        const t = p / Math.max(0.05, handoffAt);
+        outGain2 = lerp(1, 0.94, t);
+        inGain2 = lerp(0.58, 0.8, clamp(t / 0.75, 0, 1));
         outLow2 = 0;
-        outMid2 = lerp(0, -11, Math.pow(t, 1.35));
-        outHigh2 = lerp(0, -3, t);
-        outFilterType2 = t > 0.45 ? "highpass" : "none";
-        outFilterFreq2 = t > 0.45 ? lerp(24, 240, (t - 0.45) / 0.55) : 20;
-        echoSend = hasEcho && t > 0.72 ? lerp(0, 0.2, (t - 0.72) / 0.28) : 0;
-        actionLabel2 = t < 0.45 ? "REGGAET\xD3N EQ \xB7 BASE SIN GRAVES \xB7 PROTEGIENDO VOCAL" : "ENCAJE DE COMP\xC1S \xB7 SUBIENDO MEDIOS/AGUDOS";
+        outMid2 = lerp(0, -1, t);
+        outVocalDb = 0;
+        outVocalCut = 0;
+        outHigh2 = 0;
+        inLow2 = -28;
+        inMid2 = lerp(-18, -13, t);
+        inVocalDb = lerp(-20, -16, t);
+        inVocalCut = 1;
+        inHigh2 = lerp(-2.5, 0.5, t);
+        outFilterType2 = "none";
+        outFilterFreq2 = 20;
+        echoSend = hasEcho && t > 0.75 ? lerp(0, 0.18, (t - 0.75) / 0.25) : 0;
+        actionLabel2 = "REGGAET\xD3N \xB7 SOLO VOZ SALIENTE \xB7 BASE DEMBOW ENTRANTE (VOZ SILENCIADA)";
       } else {
-        const t = (p - swapAt) / Math.max(0.05, 1 - swapAt);
+        const t = (p - handoffAt) / Math.max(0.05, 1 - handoffAt);
+        const bassSwapped = p >= swapAt;
         inGain2 = 1;
-        outGain2 = lerp(0.86, 0, Math.pow(t, 1.2));
-        inLow2 = lerp(0.5, 0, t);
-        inMid2 = 0;
+        inVocalCut = 0;
+        inMid2 = lerp(-2, 0, clamp(t / 0.3, 0, 1));
+        inVocalDb = 0;
         inHigh2 = 0;
-        outLow2 = -26;
-        outMid2 = lerp(-11, -22, t);
-        outHigh2 = lerp(-3, -14, t);
+        inLow2 = bassSwapped ? lerp(0.5, 0, clamp((p - swapAt) / Math.max(0.05, 1 - swapAt), 0, 1)) : -16;
+        outVocalCut = 1;
+        outGain2 = lerp(0.72, 0, Math.pow(t, 1.15));
+        outLow2 = bassSwapped ? -28 : -12;
+        outMid2 = lerp(-20, -26, t);
+        outVocalDb = lerp(-20, -26, t);
+        outHigh2 = lerp(-6, -15, t);
         outFilterType2 = filterType === "none" ? "highpass" : filterType;
-        outFilterFreq2 = outFilterType2 === "lowpass" ? 920 * Math.pow(0.28, t) : lerp(240, 1450, t);
-        echoSend = hasEcho ? t < 0.65 ? lerp(0.2, 0.45, t / 0.65) : lerp(0.45, 0.06, (t - 0.65) / 0.35) : 0;
-        actionLabel2 = hasEcho ? "SWAP GRAVES \xDALTIMOS 4T \xB7 ECO DE SALIDA" : "SWAP GRAVES \xDALTIMOS 4T \xB7 CORTE DEMBOW";
+        outFilterFreq2 = outFilterType2 === "lowpass" ? 880 * Math.pow(0.25, t) : lerp(340, 1850, t);
+        echoSend = hasEcho ? t < 0.6 ? lerp(0.42, 0.26, t / 0.6) : lerp(0.26, 0.05, (t - 0.6) / 0.4) : 0;
+        actionLabel2 = bassSwapped ? hasEcho ? "RELEVO VOCAL + SWAP GRAVES 4T \xB7 ECO SALIDA (SOLO 1 VOZ)" : "SWAP GRAVES 4T \xB7 SOLO VOZ ENTRANTE" : "RELEVO VOCAL LIMPIO \xB7 VOZ SALIENTE EN ECO";
       }
       return {
         outGain: outGain2,
@@ -31614,9 +31628,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
         outLow: outLow2,
         outMid: outMid2,
         outHigh: outHigh2,
+        outVocalDb,
+        outVocalCut,
         inLow: inLow2,
         inMid: inMid2,
         inHigh: inHigh2,
+        inVocalDb,
+        inVocalCut,
         outFilterType: outFilterType2,
         outFilterFreq: outFilterFreq2,
         echoSend,
@@ -31804,7 +31822,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
         trimGain: null,
         lowEQ: null,
         midEQ: null,
+        vocalEQ: null,
         highEQ: null,
+        dryStemGain: null,
+        instStemGain: null,
         sweepFilter: null,
         gainNode: null,
         echoSend: null,
@@ -31816,7 +31837,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
         trimDb: 0,
         lowGainDb: 0,
         midGainDb: 0,
+        vocalGainDb: 0,
         highGainDb: 0,
+        vocalCutMix: 0,
         filterType: "none",
         filterFreq: 20,
         manualEqOverride: false,
@@ -31854,18 +31877,63 @@ Respuesta: ${qa.a}`).join("\n\n"),
           deck.source = this.ctx.createMediaElementSource(deck.audio);
           deck.trimGain = this.ctx.createGain();
           deck.trimGain.gain.value = 1;
+          deck.dryStemGain = this.ctx.createGain();
+          deck.dryStemGain.gain.value = 1;
+          deck.instStemGain = this.ctx.createGain();
+          deck.instStemGain.gain.value = 0;
+          const instSubLP = this.ctx.createBiquadFilter();
+          instSubLP.type = "lowpass";
+          instSubLP.frequency.value = 210;
+          instSubLP.Q.value = 0.7;
+          deck.trimGain.connect(instSubLP);
+          instSubLP.connect(deck.instStemGain);
+          const instHighHP = this.ctx.createBiquadFilter();
+          instHighHP.type = "highpass";
+          instHighHP.frequency.value = 4800;
+          instHighHP.Q.value = 0.7;
+          const instHighMix = this.ctx.createGain();
+          instHighMix.gain.value = 0.45;
+          deck.trimGain.connect(instHighHP);
+          instHighHP.connect(instHighMix);
+          instHighMix.connect(deck.instStemGain);
+          try {
+            const instSideHP = this.ctx.createBiquadFilter();
+            instSideHP.type = "highpass";
+            instSideHP.frequency.value = 210;
+            instSideHP.Q.value = 0.7;
+            const splitter = this.ctx.createChannelSplitter(2);
+            const gainL = this.ctx.createGain();
+            gainL.gain.value = 1;
+            const gainR = this.ctx.createGain();
+            gainR.gain.value = -1;
+            const sideSum = this.ctx.createGain();
+            sideSum.gain.value = 1.15;
+            deck.trimGain.connect(instSideHP);
+            instSideHP.connect(splitter);
+            splitter.connect(gainL, 0);
+            splitter.connect(gainR, 1);
+            gainL.connect(sideSum);
+            gainR.connect(sideSum);
+            sideSum.connect(deck.instStemGain);
+          } catch (_) {
+          }
           deck.lowEQ = this.ctx.createBiquadFilter();
           deck.lowEQ.type = "lowshelf";
           deck.lowEQ.frequency.value = 220;
           deck.lowEQ.gain.value = 0;
           deck.midEQ = this.ctx.createBiquadFilter();
           deck.midEQ.type = "peaking";
-          deck.midEQ.frequency.value = 1e3;
-          deck.midEQ.Q.value = 0.8;
+          deck.midEQ.frequency.value = 950;
+          deck.midEQ.Q.value = 0.85;
           deck.midEQ.gain.value = 0;
+          deck.vocalEQ = this.ctx.createBiquadFilter();
+          deck.vocalEQ.type = "peaking";
+          deck.vocalEQ.frequency.value = 2200;
+          deck.vocalEQ.Q.value = 1.05;
+          deck.vocalEQ.gain.value = 0;
           deck.highEQ = this.ctx.createBiquadFilter();
           deck.highEQ.type = "highshelf";
-          deck.highEQ.frequency.value = 3800;
+          deck.highEQ.frequency.value = 4e3;
           deck.highEQ.gain.value = 0;
           deck.sweepFilter = this.ctx.createBiquadFilter();
           deck.sweepFilter.type = "allpass";
@@ -31876,9 +31944,12 @@ Respuesta: ${qa.a}`).join("\n\n"),
           deck.echoSend = this.ctx.createGain();
           deck.echoSend.gain.value = 0;
           deck.source.connect(deck.trimGain);
-          deck.trimGain.connect(deck.lowEQ);
+          deck.trimGain.connect(deck.dryStemGain);
+          deck.dryStemGain.connect(deck.lowEQ);
+          deck.instStemGain.connect(deck.lowEQ);
           deck.lowEQ.connect(deck.midEQ);
-          deck.midEQ.connect(deck.highEQ);
+          deck.midEQ.connect(deck.vocalEQ);
+          deck.vocalEQ.connect(deck.highEQ);
           deck.highEQ.connect(deck.sweepFilter);
           deck.sweepFilter.connect(deck.gainNode);
           deck.sweepFilter.connect(deck.echoSend);
@@ -31950,7 +32021,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       deck.manualEqOverride = false;
       this._setDeckLowDb(deck, 0);
       this._setDeckMidDb(deck, 0);
+      this._setDeckVocalDb(deck, 0);
       this._setDeckHighDb(deck, 0);
+      this._setDeckVocalCut(deck, 0);
       this._setDeckFilter(deck, "none", 20, 0.7);
       this._emit();
     }
@@ -32026,8 +32099,24 @@ Respuesta: ${qa.a}`).join("\n\n"),
     _setDeckMidDb(deck, db) {
       this._setDeckBandDb(deck, "midEQ", "midGainDb", db);
     }
+    _setDeckVocalDb(deck, db) {
+      this._setDeckBandDb(deck, "vocalEQ", "vocalGainDb", db);
+    }
     _setDeckHighDb(deck, db) {
       this._setDeckBandDb(deck, "highEQ", "highGainDb", db);
+    }
+    _setDeckVocalCut(deck, mix01) {
+      const clamped = clamp(Number(mix01) || 0, 0, 1);
+      deck.vocalCutMix = clamped;
+      if (deck.dryStemGain && deck.instStemGain && this.ctx) {
+        const now = this.ctx.currentTime;
+        const dryG = Math.cos(clamped * Math.PI * 0.5);
+        const instG = Math.sin(clamped * Math.PI * 0.5);
+        deck.dryStemGain.gain.cancelScheduledValues(now);
+        deck.instStemGain.gain.cancelScheduledValues(now);
+        deck.dryStemGain.gain.setTargetAtTime(dryG, now, 0.018);
+        deck.instStemGain.gain.setTargetAtTime(instG, now, 0.018);
+      }
     }
     _setDeckFilter(deck, type, freq, q = 0.75) {
       deck.filterType = type;
@@ -32047,7 +32136,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       this._setDeckTrimDb(deck, 0);
       this._setDeckLowDb(deck, 0);
       this._setDeckMidDb(deck, 0);
+      this._setDeckVocalDb(deck, 0);
       this._setDeckHighDb(deck, 0);
+      this._setDeckVocalCut(deck, 0);
       this._setDeckFilter(deck, "none", 20, 0.7);
       this._setDeckEchoSend(deck, 0);
     }
@@ -32225,7 +32316,10 @@ Respuesta: ${qa.a}`).join("\n\n"),
       const outTrack = this.tracks[this.currentIndex];
       const outDeck = this.decks[this.activeDeckId];
       const nowTime = outDeck.audio.currentTime || 0;
-      const dur = Math.max(4, outTrack.transition_duration_sec || 12);
+      const outBeatSec = outTrack.source_beat_sec || outTrack.beat_duration_sec || 0.63;
+      const outBarSec = outBeatSec * (outTrack.beats_per_bar || 4);
+      const rawDur = outTrack.transition_duration_sec || (this.genre === "reggaeton" ? outBarSec * 2 : 12);
+      const dur = this.genre === "reggaeton" ? Math.max(outBarSec, rawDur) : Math.max(4, rawDur);
       await this._beginTransition(nowTime, nowTime + dur, true, dur);
     }
     _computeAlignedEntrySec(outTrack, outAudioTime, inTrack) {
@@ -32273,13 +32367,19 @@ Respuesta: ${qa.a}`).join("\n\n"),
         inDeck.audio.currentTime = freshEntry;
       } catch (_) {
       }
-      this._setDeckLowDb(inDeck, -24);
-      this._setDeckMidDb(inDeck, this.genre === "reggaeton" ? -10 : -6);
-      this._setDeckHighDb(inDeck, this.genre === "reggaeton" ? -3.5 : 2);
+      this._setDeckLowDb(inDeck, this.genre === "reggaeton" ? -28 : -24);
+      this._setDeckMidDb(inDeck, this.genre === "reggaeton" ? -18 : -6);
+      this._setDeckVocalDb(inDeck, this.genre === "reggaeton" ? -20 : 0);
+      this._setDeckVocalCut(inDeck, this.genre === "reggaeton" ? 1 : 0);
+      this._setDeckHighDb(inDeck, this.genre === "reggaeton" ? -2.5 : 2);
       this._setDeckFilter(inDeck, "none", 20, 0.75);
       this._setDeckEchoSend(inDeck, 0);
-      this._setDeckGain(inDeck, this.genre === "reggaeton" ? 0.68 : 0.05);
-      this.activeActionLabel = this.genre === "reggaeton" ? "REGGAET\xD3N \xB7 BEAT \xDATIL SIN GRAVES (KEY LOCK)" : "SINCRONIZANDO FASE Y ENTRANDO EN BEAT";
+      this._setDeckGain(inDeck, this.genre === "reggaeton" ? 0.58 : 0.05);
+      if (this.transitionState) {
+        this.transitionState.inEntrySec = freshEntry;
+        this.transitionState.inLoopedBars = 0;
+      }
+      this.activeActionLabel = this.genre === "reggaeton" ? "REGGAET\xD3N \xB7 ENTRADA BASE DEMBOW (VOZ ENTRANTE SILENCIADA)" : "SINCRONIZANDO FASE Y ENTRANDO EN BEAT";
       try {
         await inDeck.audio.play();
         if (this.transitionState) {
@@ -32340,7 +32440,9 @@ Respuesta: ${qa.a}`).join("\n\n"),
       if (!inDeck.manualEqOverride) {
         this._setDeckLowDb(inDeck, 0);
         this._setDeckMidDb(inDeck, 0);
+        this._setDeckVocalDb(inDeck, 0);
         this._setDeckHighDb(inDeck, 0);
+        this._setDeckVocalCut(inDeck, 0);
         this._setDeckFilter(inDeck, "none", 20, 0.7);
         this._setDeckEchoSend(inDeck, 0);
       }
@@ -32459,6 +32561,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
     }
     _tick() {
+      var _a, _b, _c, _d;
       if (!this.isPlaying || !this.tracks.length) return;
       const track = this.tracks[this.currentIndex];
       const activeDeck = this.decks[this.activeDeckId];
@@ -32510,9 +32613,25 @@ Respuesta: ${qa.a}`).join("\n\n"),
         const hasLowSwap = track.eq_low_swap_sec != null;
         const totalSpan = Math.max(0.5, (track.cue_out_sec || 0) - (track.transition_start_sec || 0));
         const computedSwapRatio = hasLowSwap && totalSpan > 0.5 ? clamp((track.eq_low_swap_sec - (track.transition_start_sec || 0)) / totalSpan, 0.35, 0.9) : 0.75;
+        const computedHandoffRatio = this.genre === "reggaeton" ? clamp(Math.min(computedSwapRatio, 0.5), 0.35, computedSwapRatio) : 0.5;
+        if (!ts.starting && this.genre === "reggaeton" && inTrack) {
+          const inBarSec = (inTrack.source_beat_sec || inTrack.beat_duration_sec || 0.63) * (inTrack.beats_per_bar || 4);
+          const inEntry = Number.isFinite(ts.inEntrySec) ? ts.inEntrySec : inTrack.cue_in_sec || 0;
+          const inElapsed = (inDeck.audio.currentTime || 0) - inEntry;
+          const totalSpanEst = Math.max(0.5, ts.manualStartWallMs != null ? ts.durationWallSec || 5 : (track.cue_out_sec || 0) - (track.transition_start_sec || 0));
+          const remBeforeHandoffSec = (computedHandoffRatio - p) * totalSpanEst;
+          if (inTrack.reggaeton_edition === "original" && inTrack.loop_base_bars >= 1 && remBeforeHandoffSec >= inBarSec * 0.45 && inElapsed >= inBarSec - 0.02 && (ts.inLoopedBars || 0) < 3) {
+            ts.inLoopedBars = (ts.inLoopedBars || 0) + 1;
+            try {
+              inDeck.audio.currentTime = Math.max(inEntry, (inDeck.audio.currentTime || inEntry) - inBarSec);
+            } catch (_) {
+            }
+          }
+        }
         const halfBeatDelaySec = (track.beat_duration_sec || 0.63) * 0.5;
         const mix = computeTransitionMixState(this.genre, track.filter_type, track.crossfade_curve, hasLowSwap, p, {
           swapRatio: computedSwapRatio,
+          handoffRatio: computedHandoffRatio,
           echoEnabled: track.echo_out_sec != null || this.genre === "reggaeton"
         });
         this._setDeckGain(outDeck, mix.outGain);
@@ -32523,12 +32642,16 @@ Respuesta: ${qa.a}`).join("\n\n"),
           if (!outDeck.manualEqOverride) {
             this._setDeckLowDb(outDeck, mix.outLow);
             this._setDeckMidDb(outDeck, mix.outMid);
+            this._setDeckVocalDb(outDeck, (_a = mix.outVocalDb) != null ? _a : 0);
+            this._setDeckVocalCut(outDeck, (_b = mix.outVocalCut) != null ? _b : 0);
             this._setDeckHighDb(outDeck, mix.outHigh);
             this._setDeckFilter(outDeck, mix.outFilterType, mix.outFilterFreq, 0.85);
           }
           if (!inDeck.manualEqOverride) {
             this._setDeckLowDb(inDeck, mix.inLow);
             this._setDeckMidDb(inDeck, mix.inMid);
+            this._setDeckVocalDb(inDeck, (_c = mix.inVocalDb) != null ? _c : 0);
+            this._setDeckVocalCut(inDeck, (_d = mix.inVocalCut) != null ? _d : 0);
             this._setDeckHighDb(inDeck, mix.inHigh);
             this._setDeckFilter(inDeck, "none", 20, 0.75);
           }

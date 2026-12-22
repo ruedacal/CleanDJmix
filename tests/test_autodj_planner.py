@@ -502,3 +502,24 @@ def test_reggaeton_sequence_prefers_smooth_bpm_to_protect_vocals():
     ordered = sequence_tracks([start, harsh_jump, smooth_next], REGGAETON)
     assert ordered[0].path == start.path
     assert ordered[1].path == smooth_next.path
+
+
+def test_reggaeton_standard_album_track_uses_short_vocal_handoff_and_real_outro():
+    standard_album = normalize_record({
+        "path": "/m/album_352.mp3",
+        "title": "Tema Radio Largo",
+        "bpm": "96.0",
+        "key": "6A",
+        "duration": "3:52",
+        "cues": [
+            {"id": 1, "name": "Primer Golpe (Intro)", "pos_ms": 100},
+            {"id": 2, "name": "Hi-Hats / Percusión", "pos_ms": 40000},
+        ],
+    })
+    plan = build_session_cues([standard_album, standard_album], REGGAETON, master_bpm_override=96.0, mix_mode="club")
+    c = plan.cues[0]
+    assert c.reggaeton_edition == "original"
+    assert c.loop_base_bars == 1
+    assert 4.5 <= c.transition_duration_sec <= 5.5
+    assert c.cue_out_sec > 150.0
+
