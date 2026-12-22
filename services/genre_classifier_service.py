@@ -109,7 +109,7 @@ class GenreClassifierDSP:
                 "-ar", str(sr),
                 "-f", "f32le", "-"
             ]
-            p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=8)
             if p.returncode == 0 and len(p.stdout) >= 4096:
                 arr = np.frombuffer(p.stdout, dtype=np.float32)
                 return arr, sr
@@ -117,8 +117,36 @@ class GenreClassifierDSP:
             return np.zeros(frames_to_read, dtype=np.float32), sr
 
     @classmethod
-    def _locate_drop_window(cls, filepath: str, window_sec: int = 12) -> Tuple[np.ndarray, int]:
+    def _locate_drop_window(cls, filepath: str, window_sec: int = 12, audio_ctx: Dict[str, Any] = None) -> Tuple[np.ndarray, int]:
         """Localiza la ventana de máxima presión RMS (Drop principal) muestreando 8 puntos clave sin saturar RAM."""
+        if isinstance(audio_ctx, dict) and audio_ctx.get("sr"):
+            sr = int(audio_ctx["sr"])
+            pool = []
+            hm = audio_ctx.get("head_mono")
+            if hm is not None and len(hm) > sr * 2:
+                skip_i = min(len(hm) // 2, int(sr * 12)) if len(hm) > int(sr * 24) else 0
+                pool.append(hm[skip_i:])
+            for item in (audio_ctx.get("windows") or ()):
+                win_mono = item[-1] if isinstance(item, (tuple, list)) and len(item) >= 2 else None
+                if win_mono is not None and len(win_mono) > sr * 2:
+                    pool.append(win_mono)
+            if pool:
+                win_frames = max(sr * 4, int(sr * window_sec))
+                probe_frames = max(1024, min(sr * 3, win_frames))
+                best_rms = -1.0
+                best_slice = pool[0][:min(len(pool[0]), win_frames)]
+                for buf in pool:
+                    step = max(probe_frames, len(buf) // 3)
+                    for pos in range(0, max(1, len(buf) - probe_frames + 1), step):
+                        seg = buf[pos : pos + probe_frames]
+                        rms = float(np.sqrt(np.mean(seg ** 2) + 1e-9))
+                        if rms > best_rms:
+                            best_rms = rms
+                            end_pos = min(len(buf), pos + win_frames)
+                            st_pos = max(0, end_pos - win_frames)
+                            best_slice = buf[st_pos:end_pos]
+                return best_slice, sr
+
         try:
             info = sf.info(filepath)
             sr = info.samplerate
@@ -228,16 +256,16 @@ class GenreClassifierDSP:
         }
 
     @classmethod
-    def classify_track(cls, filepath: str, known_bpm: float = 0.0) -> Dict[str, Any]:
+    def classify_track(cls, filepath: str, known_bpm: float = 0.0, audio_ctx: Dict[str, Any] = None) -> Dict[str, Any]:
         """
         Calcula la distancia de afinidad multidimensional contra los arquetipos de club.
         Devuelve el mejor encaje con probabilidad continua y ruta de crate.
         """
-        if not filepath or not os.path.exists(filepath):
+        if not audio_ctx and (not filepath or not os.path.exists(filepath)):
             return cls._desconocido({})
 
         try:
-            y, sr = cls._locate_drop_window(filepath)
+            y, sr = cls._locate_drop_window(filepath, audio_ctx=audio_ctx)
             sig = cls.extract_acoustic_signature(y, sr, known_bpm=known_bpm)
         except Exception as e:
             print(f"[GenreClassifierDSP] Error extrayendo firma de {filepath}: {e}")

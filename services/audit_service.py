@@ -8,8 +8,10 @@ import json
 import time
 import urllib.parse
 import shutil
+import atexit
 import collections
 import concurrent.futures
+import multiprocessing as mp
 import numpy as np
 import soundfile as sf
 from infrastructure.ui_bridge import ui
@@ -366,6 +368,58 @@ class AuditCacheDB:
             except Exception as e:
                 print(f"[CACHE DB BATCH SET ERROR] {e}")
 
+    def get_metadata_by_paths(self, paths: list) -> dict:
+        """Recupera track_json por filepath sin exigir coincidencia de mtime/filesize (útil tras guardar tags en disco)."""
+        clean = [p for p in dict.fromkeys(paths or []) if isinstance(p, str) and p]
+        if not clean:
+            return {}
+        hits = {}
+        missing = []
+        if self._ram_meta_entries:
+            for p in clean:
+                entry = self._ram_meta_entries.get(p)
+                if entry is not None and isinstance(entry[2], dict):
+                    hits[p] = entry[2]
+                else:
+                    missing.append(p)
+        else:
+            missing = clean
+        if not missing:
+            return hits
+        chunk_size = 800
+        with self._lock:
+            try:
+                with self._get_conn() as conn:
+                    cur = conn.cursor()
+                    for i in range(0, len(missing), chunk_size):
+                        chunk = missing[i : i + chunk_size]
+                        placeholders = ",".join("?" for _ in chunk)
+                        cur.execute(f"SELECT filepath, track_json FROM metadata_cache WHERE filepath IN ({placeholders})", chunk)
+                        for row in cur.fetchall():
+                            try:
+                                parsed = json.loads(row["track_json"])
+                                if isinstance(parsed, dict):
+                                    hits[row["filepath"]] = parsed
+                            except Exception:
+                                pass
+            except Exception as e:
+                print(f"[CACHE DB GET BY PATH ERR] {e}")
+        return hits
+
+    def sync_audit_stats(self, items: list):
+        """Actualiza mtime y filesize en audit_cache tras escritura de tags/carátulas sin invalidar PSD/LUFS."""
+        if not items:
+            return
+        with self._lock:
+            try:
+                with self._get_conn() as conn:
+                    conn.executemany(
+                        "UPDATE audit_cache SET mtime = ?, filesize = ?, updated_at = CURRENT_TIMESTAMP WHERE filepath = ?",
+                        [(float(mt), int(sz), fp) for fp, mt, sz in items if fp]
+                    )
+            except Exception as e:
+                print(f"[CACHE DB SYNC STATS ERR] {e}")
+
     def delete_paths(self, paths: list) -> int:
         """Elimina entradas obsoletas de memoria RAM y SQLite cuando las pistas son borradas o movidas."""
         if not paths:
@@ -560,26 +614,25 @@ def calcular_huella_acustica(data, samplerate):
             return hashlib.md5(segment[:1000].tobytes()).hexdigest()
         freq_bins = np.logspace(np.log10(100), np.log10(5000), num=17)
         freqs = np.fft.rfftfreq(n_fft, 1.0 / 11025)
-        band_energies = []
-        for i in range(min(num_frames, 120)):
-            window = segment[i * hop : i * hop + n_fft] * np.hanning(n_fft)
-            spectrum = np.abs(np.fft.rfft(window))
-            frame_bands = []
-            for b in range(16):
-                mask = (freqs >= freq_bins[b]) & (freqs < freq_bins[b+1])
-                band_energy = float(np.sum(spectrum[mask])) if np.any(mask) else 0.0
-                frame_bands.append(band_energy)
-            frame_sum = sum(frame_bands) or 1.0
-            frame_bands = [be / frame_sum for be in frame_bands]
-            band_energies.append(frame_bands)
-        band_energies = np.array(band_energies)
-        bits = []
-        for t in range(len(band_energies) - 1):
-            for b in range(15):
-                diff_f = band_energies[t, b+1] - band_energies[t, b]
-                diff_t = band_energies[t+1, b] - band_energies[t, b]
-                bits.append('1' if (diff_f + diff_t) > 0 else '0')
-        bitstring = ''.join(bits)
+        k_frames = min(num_frames, 120)
+        seg_c = np.ascontiguousarray(segment, dtype=np.float32)
+        frames = np.lib.stride_tricks.as_strided(
+            seg_c,
+            shape=(k_frames, n_fft),
+            strides=(seg_c.strides[0] * hop, seg_c.strides[0]),
+        ) * np.hanning(n_fft).astype(np.float32)
+        spectra = np.abs(np.fft.rfft(frames, axis=1))
+        band_masks = [(freqs >= freq_bins[b]) & (freqs < freq_bins[b + 1]) for b in range(16)]
+        band_energies = np.column_stack([
+            np.sum(spectra[:, m], axis=1) if np.any(m) else np.zeros(k_frames, dtype=np.float64)
+            for m in band_masks
+        ]).astype(np.float64)
+        row_sums = band_energies.sum(axis=1, keepdims=True)
+        row_sums[row_sums == 0.0] = 1.0
+        band_energies = band_energies / row_sums
+        diff_f = np.diff(band_energies[:-1, :], axis=1)
+        diff_t = band_energies[1:, :-1] - band_energies[:-1, :-1]
+        bitstring = "".join("1" if v > 0 else "0" for v in (diff_f + diff_t).ravel())
         h = hashlib.sha256(bitstring.encode('utf-8')).hexdigest()[:32]
         summary_hash = hashlib.md5(np.round(band_energies.mean(axis=0), 3).tobytes()).hexdigest()[:16]
         return f"{h}_{summary_hash}"
@@ -587,7 +640,353 @@ def calcular_huella_acustica(data, samplerate):
         print(f"[FINGERPRINT ERROR] {e}")
         return ""
 
+def _init_audit_mp_worker():
+    """Inicializa worker multiproceso aislado para saturación real multi-core sin contención de GIL/BLAS."""
+    os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    global _MP_AUDIT_SVC
+    svc = AuditService.__new__(AuditService)
+    svc._lock = threading.Lock()
+    svc._cancelar_proceso = False
+    svc._pausar_proceso = False
+    svc._pause_event = threading.Event()
+    svc._pause_event.set()
+    svc.directorio_actual = None
+    svc.db_cache = None
+    _MP_AUDIT_SVC = svc
+
+
+_MP_AUDIT_SVC = None
+
+
+def _procesar_pista_delta_puro(task_args, svc_override=None):
+    """Procesa una pista delta completa usando contexto de decodificación única (`audio_ctx`).
+    Reutilizado tanto por ThreadPoolExecutor (lotes cortos/tests) como por ProcessPoolExecutor."""
+    idx, item, c_met, user_lbl, opts_flags = task_args
+    ejecutar_fft, inyectar_covers, opt_trim_silences, opt_beatgrid, opt_hotcues8, opt_strip_whitespace, dir_actual = opts_flags
+    full_path, root, file, mtime_val, fsize_val = item
+
+    svc = svc_override if svc_override is not None else _MP_AUDIT_SVC
+    if svc is None:
+        svc = AuditService.__new__(AuditService)
+        svc._lock = threading.Lock()
+        svc.db_cache = None
+        svc.directorio_actual = dir_actual
+
+    audio_ctx = AudioProcessorService._cargar_contexto_audio(full_path)
+
+    if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v6")):
+        info = dict(c_met)
+    else:
+        info = AudioProcessorService.analizar_track_avanzado(
+            full_path,
+            verificar_beatgrid=opt_beatgrid,
+            fast_mode=(not opt_beatgrid),
+            allow_online=False,
+            audio_ctx=audio_ctx
+        )
+
+    bpm_val = info.get("bpm") or info.get("b")
+    key_val = info.get("key") or info.get("k")
+    is_missing = bool(info.get("missing_meta", False) or not bpm_val or not key_val or str(bpm_val) == "--" or str(key_val) == "--")
+
+    cutoff_khz = 0.0
+    perdida = "Sin auditar"
+    perdida_pct = 0.0
+    compresion_str = ""
+    calidad_str = str(info.get("calidad") or "Alta")
+    spectrum_points = []
+    status_str = "Lossless OK"
+    is_fake = False
+    badge_color_str = "green"
+    tech_format = str(info.get("format") or os.path.splitext(file)[1].replace(".", "").upper())
+    tech_sr_khz = float(info.get("sample_rate_khz", 44.1))
+    tech_kbps = int(info.get("bitrate_kbps", 0))
+    tech_bit_depth = int(info.get("bit_depth", 16))
+    lufs_val = -10.0
+    lra_val = 0.0
+    tp_val = -0.1
+    is_clipping = False
+    status_lufs = "Normal"
+    badge_lufs = "green"
+    low_ratio = 33.3
+    mid_ratio = 33.3
+    high_ratio = 33.4
+    acoustic_role = "Balanced Full-Range"
+    acoustic_fp = ""
+
+    if ejecutar_fft:
+        try:
+            fft_res = svc.analizar_espectro_fft(full_path, audio_ctx=audio_ctx)
+            cutoff_khz = float(fft_res.get("cutoff_khz", 0.0))
+            perdida = str(fft_res.get("perdida") or ("Compresión" if fft_res.get("es_fake") else "Sin Pérdida"))
+            perdida_pct = float(fft_res.get("perdida_pct", 0.0))
+            compresion_str = str(fft_res.get("compresion") or "")
+            calidad_str = str(fft_res.get("calidad") or "Alta")
+            spectrum_points = fft_res.get("spectrum", [])
+            status_str = str(fft_res.get("status", "Lossless OK"))
+            is_fake = bool(fft_res.get("es_fake", False))
+            badge_color_str = str(fft_res.get("badge_color") or ("red" if is_fake else "green"))
+            tech_format = str(fft_res.get("format") or tech_format)
+            tech_sr_khz = float(fft_res.get("sample_rate_khz") or tech_sr_khz)
+            tech_kbps = int(fft_res.get("bitrate_kbps") or tech_kbps)
+            tech_bit_depth = int(fft_res.get("bit_depth") or tech_bit_depth)
+            lufs_val = float(fft_res.get("lufs", -10.0))
+            tp_val = float(fft_res.get("true_peak", -0.1))
+            is_clipping = bool(tp_val > 0.0)
+            status_lufs = fft_res.get("status_lufs", "Normal")
+            badge_lufs = fft_res.get("badge_lufs", "green")
+            low_ratio = float(fft_res.get("low_ratio", 33.3))
+            mid_ratio = float(fft_res.get("mid_ratio", 33.3))
+            high_ratio = float(fft_res.get("high_ratio", 33.4))
+            acoustic_role = str(fft_res.get("acoustic_role", "Balanced Full-Range"))
+            acoustic_fp = str(fft_res.get("acoustic_fp", ""))
+        except Exception:
+            cutoff_khz = 0.0
+            if isinstance(audio_ctx, dict) and audio_ctx.get("integ_checked"):
+                integro_err = bool(audio_ctx.get("integ_ok", True))
+                motivo_err = str(audio_ctx.get("integ_msg") or "")
+            else:
+                integro_err, motivo_err = AuditService._verificar_integridad_audio(full_path)
+            is_fake = True
+            calidad_str = "Corrupto" if not integro_err else "Error Análisis"
+            status_str = "Archivo Corrupto / Truncado" if not integro_err else "Error I/O"
+            perdida = motivo_err or "Error de lectura"
+            perdida_pct = 100.0
+            compresion_str = "Truncado / Error FLAC" if not integro_err else "--"
+            badge_color_str = "red"
+    else:
+        tech = AuditService.extraer_info_tecnica_audio(full_path)
+        diag = AuditService.diagnosticar_calidad_audio(
+            filepath=full_path,
+            cutoff_khz=0.0,
+            samplerate=tech.get("samplerate", 44100),
+            bit_depth=tech.get("bit_depth", 16),
+            bitrate_kbps=tech.get("bitrate_kbps", 0),
+            fmt=tech.get("format", "")
+        )
+        calidad_str = str(diag.get("calidad", calidad_str))
+        perdida = str(diag.get("perdida", "Sin auditar"))
+        perdida_pct = float(diag.get("perdida_pct", 0.0))
+        compresion_str = str(diag.get("compresion", ""))
+        status_str = str(diag.get("status", "Lossless OK"))
+        is_fake = bool(diag.get("es_fake", False))
+        badge_color_str = str(diag.get("badge_color") or ("red" if is_fake else "green"))
+        tech_format = str(diag.get("format") or tech_format)
+        tech_sr_khz = float(diag.get("sample_rate_khz") or tech_sr_khz)
+        tech_kbps = int(diag.get("bitrate_kbps") or tech_kbps)
+        tech_bit_depth = int(diag.get("bit_depth") or tech_bit_depth)
+
+    has_cover = bool(info.get("has_cover") or info.get("cover"))
+    if not has_cover:
+        has_cover = AudioProcessorService.tiene_caratula(full_path)
+    track_cover = f"/cover?path={urllib.parse.quote(full_path)}" if has_cover else str(info.get("cover") or "")
+    if inyectar_covers and not has_cover:
+        resolved_c = AudioProcessorService.resolver_caratula_local_o_remota(
+            full_path,
+            str(info.get("artist") or ""),
+            str(info.get("title") or "")
+        )
+        if resolved_c:
+            track_cover = resolved_c
+            has_cover = True
+            AudioProcessorService.escribir_metadatos_pro(full_path, info, cover_url=resolved_c, modo_rapido=True)
+            try:
+                mtime_val = float(os.path.getmtime(full_path))
+                fsize_val = int(os.path.getsize(full_path))
+            except Exception:
+                pass
+
+    bpm_num = float(bpm_val) if bpm_val and str(bpm_val) != "--" else 126.0
+    key_clean = str(key_val or "--")
+    key_for_mood = key_clean if key_clean != "--" else "8A"
+    e_num = int(info.get("energy") or info.get("e") or 85)
+    dance_num = int(info.get("danceability") or info.get("dance") or 85)
+
+    fase_info = MoodIntelligenceService.clasificar_fase_sesion_dj(
+        bpm=bpm_num,
+        key=key_for_mood,
+        energy=e_num,
+        danceability=dance_num,
+        genre=str(info.get("genre") or "Desconocido"),
+        filepath=full_path
+    )
+
+    title_str = str(info.get("title") or os.path.splitext(file)[0])
+    artist_str = str(info.get("artist") or "Desconocido")
+    if opt_strip_whitespace:
+        title_str = re.sub(r'\s+', ' ', title_str).strip()
+        artist_str = re.sub(r'\s+', ' ', artist_str).strip()
+    has_title = bool(title_str and title_str.lower().strip() not in ("untitled", "desconocido", "unknown", "track", "pista"))
+    has_artist = bool(artist_str and artist_str.lower().strip() not in ("desconocido", "unknown", "various artists", "various", "artist"))
+
+    tactical_comment = str(info.get("comment") or "")
+    if not tactical_comment or "Intro" not in tactical_comment:
+        tactical_comment = MoodIntelligenceService.generar_comentario_tactico(
+            bpm=bpm_num,
+            key=key_for_mood,
+            mood=fase_info.get("vibe", "Peak Time"),
+            subtag=fase_info.get("fase", "Clímax"),
+            energy=e_num,
+            cues=info.get("cues") or [],
+            first_downbeat_ms=float(info.get("first_downbeat_ms") or 0.0),
+            lang="es"
+        )
+
+    calc_intensity = round((e_num / 100.0) * 0.7 + (float(info.get("danceability") or 80) / 100.0) * 0.3, 2)
+    sig_dsp = None
+    if user_lbl and user_lbl.get("genre") and user_lbl.get("genre") != "Desconocido":
+        track_genre, track_subgenre = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+            raw_genre=str(user_lbl.get("genre") or ""),
+            raw_subgenre=str(user_lbl.get("subgenre") or ""),
+            bpm=bpm_num,
+            filepath=full_path,
+            title=title_str,
+            artist=artist_str,
+            intensity=calc_intensity,
+            allow_online=False,
+        )
+        if track_genre == "Desconocido":
+            track_genre = str(user_lbl["genre"])
+            track_subgenre = str(user_lbl.get("subgenre") or track_genre)
+    else:
+        track_genre, track_subgenre = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+            raw_genre=str(info.get("genre") or ""),
+            raw_subgenre=str(info.get("subgenre") or ""),
+            bpm=bpm_num,
+            filepath=full_path,
+            title=title_str,
+            artist=artist_str,
+            intensity=calc_intensity,
+            allow_online=False,
+        )
+        if track_genre == "Desconocido":
+            try:
+                dsp_res = GenreClassifierDSP.classify_track(full_path, known_bpm=bpm_num, audio_ctx=audio_ctx)
+                sig_dsp = dsp_res.get("signature") or {}
+                g_cand, s_cand = dsp_res.get("genre", "Desconocido"), dsp_res.get("subgenre", "Desconocido")
+                if g_cand and g_cand != "Desconocido":
+                    ng, nsub = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                        raw_genre=str(g_cand),
+                        raw_subgenre=str(s_cand or ""),
+                        bpm=bpm_num,
+                        allow_online=False,
+                    )
+                    track_genre = ng if ng != "Desconocido" else str(g_cand).title()
+                    track_subgenre = nsub if nsub != "Desconocido" else str(s_cand or track_genre)
+            except Exception:
+                pass
+    v_type = TagSanitizerService.extraer_tipo_version(f"{title_str} {file}")
+    if opt_beatgrid:
+        grid_val = AudioProcessorService.validar_beatgrid_acustico(
+            full_path, bpm_num, float(info.get("first_downbeat_ms") or 0.0), audio_ctx=audio_ctx
+        )
+    else:
+        grid_val = {
+            "grid_status": str(info.get("grid_status") or "pending"),
+            "phase_err_ms": float(info.get("grid_phase_err_ms") or 0.0),
+            "drift_ms": float(info.get("grid_drift_ms") or 0.0),
+            "contrast": float(info.get("grid_contrast") or 0.0),
+        }
+
+    track_obj = {
+        "id": idx + 1,
+        "f": str(file),
+        "filename": str(file),
+        "path": str(full_path),
+        "t": title_str,
+        "title": title_str,
+        "a": artist_str,
+        "artist": artist_str,
+        "b": f"{bpm_num:.2f}" if bpm_val and str(bpm_val) != "--" else "--",
+        "bpm": f"{bpm_num:.2f}" if bpm_val and str(bpm_val) != "--" else "--",
+        "k": key_clean,
+        "key": key_clean,
+        "e": e_num,
+        "dance": dance_num,
+        "danceability": dance_num,
+        "mood": str(info.get("mood") or fase_info.get("vibe", "Peak Time")),
+        "fase_dj": fase_info.get("fase", "Medio"),
+        "fase_badge": fase_info.get("fase_badge", "BUILD-UP"),
+        "fase_color": fase_info.get("fase_color", "amber"),
+        "vibe": fase_info.get("vibe", "Agitado"),
+        "recomendacion_dj": fase_info.get("recomendacion", ""),
+        "missing_title": not has_title,
+        "missing_artist": not has_artist,
+        "missing_cover": not has_cover,
+        "has_cover": bool(has_cover),
+        "duration": str(info.get("duration") or "05:30"),
+        "duration_sec": info.get("duration_sec"),
+        "cover": track_cover,
+        "format": tech_format,
+        "sample_rate_khz": tech_sr_khz,
+        "bitrate_kbps": tech_kbps,
+        "bit_depth": tech_bit_depth,
+        "calidad": calidad_str,
+        "perdida": perdida,
+        "perdida_pct": perdida_pct,
+        "compresion": compresion_str,
+        "es_fake": is_fake,
+        "badge_color": badge_color_str,
+        "status": status_str,
+        "cutoff_khz": round(float(cutoff_khz), 1),
+        "lufs": lufs_val,
+        "lra": lra_val,
+        "true_peak": tp_val,
+        "clipping": is_clipping,
+        "status_lufs": status_lufs,
+        "badge_lufs": badge_lufs,
+        "version_type": v_type,
+        "genre": track_genre,
+        "subgenre": track_subgenre,
+        "g": track_subgenre,
+        "cues": (info.get("cues") or []) if opt_hotcues8 else [],
+        "low_ratio": low_ratio,
+        "mid_ratio": mid_ratio,
+        "high_ratio": high_ratio,
+        "acoustic_role": acoustic_role,
+        "acoustic_fp": acoustic_fp,
+        "spectrum": spectrum_points,
+        "trim_start_ms": float(info.get("trim_start_ms") or 0.0) if opt_trim_silences else 0.0,
+        "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
+        "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
+        "beatgrid_v5": bool(opt_beatgrid),
+        "beatgrid_v6": bool(opt_beatgrid),
+        "grid_status": grid_val.get("grid_status", "pending"),
+        "grid_phase_err_ms": float(grid_val.get("phase_err_ms") or 0.0),
+        "grid_drift_ms": float(grid_val.get("drift_ms") or 0.0),
+        "grid_contrast": float(grid_val.get("contrast") or 0.0),
+        "comment": tactical_comment,
+        "is_audited": True,
+        "audit_cached": False,
+        "audit_version": AUDIT_CACHE_VERSION,
+    }
+
+    audit_tuple = (
+        full_path, "", mtime_val, fsize_val, round(float(cutoff_khz), 1), lufs_val, tp_val,
+        low_ratio, mid_ratio, high_ratio, acoustic_role, track_obj["format"],
+        track_obj["bitrate_kbps"], track_obj["sample_rate_khz"], track_obj["calidad"],
+        track_obj["status"], int(is_fake), acoustic_fp,
+        json.dumps(spectrum_points) if spectrum_points else "",
+        perdida, perdida_pct, compresion_str, AUDIT_CACHE_VERSION,
+    )
+    return idx, track_obj, audit_tuple, is_fake, is_missing, sig_dsp, bpm_num
+
+
 class AuditService:
+    _ACTIVE_POOLS: list = []
+    _ATEXIT_REGISTERED: bool = False
+
+    @classmethod
+    def _shutdown_all_pools(cls):
+        for pool in list(cls._ACTIVE_POOLS):
+            try:
+                pool.shutdown(wait=False, cancel_futures=True)
+            except Exception:
+                pass
+        cls._ACTIVE_POOLS.clear()
+
     def __init__(self):
         self.directorio_actual = "/Users/admin/Music/mi musica"
         self._lock = threading.Lock()
@@ -598,6 +997,8 @@ class AuditService:
         self._stealth_thread = None
         self._stealth_stop_event = threading.Event()
         self._playback_checker = None
+        self._mp_pool = None
+        self._mp_pool_lock = threading.Lock()
         try:
             self.db_cache = AuditCacheDB()
         except Exception as e:
@@ -1227,40 +1628,86 @@ return folderPath'''
         }
 
     @classmethod
-    def _medir_espectro_welch(cls, filepath: str, tech: dict = None) -> dict:
+    def _medir_espectro_welch(cls, filepath: str, tech: dict = None, audio_ctx: dict = None) -> dict:
         """Mide extensión espectral determinista en 5 puntos de la pista con PSD Welch (Hann)."""
         candidates = []
         fallback_candidates = []
         sf_err = None
 
-        try:
-            info_sf = sf.info(filepath)
-            sr = int(info_sf.samplerate or 0)
-            total_frames = int(info_sf.frames or 0)
-            if sr <= 0 or total_frames <= 0:
-                raise ValueError("Cabecera de audio inválida")
+        if isinstance(audio_ctx, dict) and audio_ctx.get("sr") and audio_ctx.get("head_mono") is not None:
+            try:
+                sr = int(audio_ctx["sr"])
+                dur_total = float(audio_ctx.get("dur_total") or 0.0)
+                hm = audio_ctx["head_mono"]
+                win_len = int(sr * 3.0)
+                wins = audio_ctx.get("windows") or ()
+                tail_m = audio_ctx.get("tail_mono")
+                slices = []
+                if dur_total <= 58.0 and len(hm) > 0:
+                    total_f = len(hm)
+                    if total_f <= sr * 6:
+                        res = cls._evaluar_ventana_welch(hm, sr, require_active=False)
+                        if res:
+                            candidates.append(res)
+                    else:
+                        for ratio in cls._FFT_WINDOW_RATIOS:
+                            st_f = min(max(0, total_f - 4096), int(total_f * ratio))
+                            fr_f = min(win_len, max(4096, total_f - st_f))
+                            slices.append(hm[st_f : st_f + fr_f])
+                else:
+                    if len(hm) >= 4096:
+                        off1 = min(max(0, len(hm) - win_len), int(sr * 15.0))
+                        slices.append(hm[off1 : off1 + min(win_len, len(hm) - off1)])
+                        if len(hm) > win_len * 2:
+                            slices.append(hm[-win_len:])
+                    for _, wm in wins:
+                        if wm is not None and len(wm) >= 4096:
+                            slices.append(wm[:min(win_len, len(wm))])
+                            if len(slices) < 4 and len(wm) > win_len * 2:
+                                slices.append(wm[len(wm) // 2 : len(wm) // 2 + win_len])
+                    if tail_m is not None and len(tail_m) >= 4096 and dur_total > 10.0 and len(slices) < 5:
+                        slices.append(tail_m[:min(win_len, len(tail_m))])
 
-            win_len = int(sr * 3.0)
-            if total_frames <= sr * 6:
-                chunk, sr_read = sf.read(filepath, start=0, frames=min(total_frames, sr * 6), dtype="float64")
-                res = cls._evaluar_ventana_welch(chunk, int(sr_read or sr), require_active=False)
-                if res:
-                    candidates.append(res)
-            else:
-                for ratio in cls._FFT_WINDOW_RATIOS:
-                    start_frame = min(max(0, total_frames - 4096), int(total_frames * ratio))
-                    frames_to_read = min(win_len, max(4096, total_frames - start_frame))
-                    chunk, sr_read = sf.read(filepath, start=start_frame, frames=frames_to_read, dtype="float64")
-                    sr_cur = int(sr_read or sr)
-                    res_active = cls._evaluar_ventana_welch(chunk, sr_cur, require_active=True)
+                for chunk in slices:
+                    res_active = cls._evaluar_ventana_welch(chunk, sr, require_active=True)
                     if res_active:
                         candidates.append(res_active)
                     elif not candidates:
-                        res_quiet = cls._evaluar_ventana_welch(chunk, sr_cur, require_active=False)
+                        res_quiet = cls._evaluar_ventana_welch(chunk, sr, require_active=False)
                         if res_quiet:
                             fallback_candidates.append(res_quiet)
-        except Exception as err:
-            sf_err = err
+            except Exception as err:
+                sf_err = err
+
+        if not candidates and not fallback_candidates:
+            try:
+                info_sf = sf.info(filepath)
+                sr = int(info_sf.samplerate or 0)
+                total_frames = int(info_sf.frames or 0)
+                if sr <= 0 or total_frames <= 0:
+                    raise ValueError("Cabecera de audio inválida")
+
+                win_len = int(sr * 3.0)
+                if total_frames <= sr * 6:
+                    chunk, sr_read = sf.read(filepath, start=0, frames=min(total_frames, sr * 6), dtype="float64")
+                    res = cls._evaluar_ventana_welch(chunk, int(sr_read or sr), require_active=False)
+                    if res:
+                        candidates.append(res)
+                else:
+                    for ratio in cls._FFT_WINDOW_RATIOS:
+                        start_frame = min(max(0, total_frames - 4096), int(total_frames * ratio))
+                        frames_to_read = min(win_len, max(4096, total_frames - start_frame))
+                        chunk, sr_read = sf.read(filepath, start=start_frame, frames=frames_to_read, dtype="float64")
+                        sr_cur = int(sr_read or sr)
+                        res_active = cls._evaluar_ventana_welch(chunk, sr_cur, require_active=True)
+                        if res_active:
+                            candidates.append(res_active)
+                        elif not candidates:
+                            res_quiet = cls._evaluar_ventana_welch(chunk, sr_cur, require_active=False)
+                            if res_quiet:
+                                fallback_candidates.append(res_quiet)
+            except Exception as err:
+                sf_err = err
 
         if not candidates and not fallback_candidates:
             target_sr = int((tech or {}).get("samplerate") or 44100)
@@ -1325,7 +1772,7 @@ return folderPath'''
             raise ValueError("Buffer de audio vacío tras decodificación")
         return max(pool, key=lambda c: (round(c["cutoff_khz"], 3), c["hi_mean_db"]))
 
-    def analizar_espectro_fft(self, filepath, spotify_id=None):
+    def analizar_espectro_fft(self, filepath, spotify_id=None, audio_ctx=None):
         if not filepath:
             return {"id": spotify_id, "estado": "Error I/O", "status": "Error I/O", "corte": "N/A", "cutoff_khz": 0.0, "perdida": 0, "spectrum": [], "low_ratio": 33.3, "mid_ratio": 33.3, "high_ratio": 33.4, "acoustic_role": "Balanced Full-Range", "acoustic_fp": ""}
         if not os.path.exists(filepath):
@@ -1404,7 +1851,7 @@ return folderPath'''
         print(f"[AUDITORIA FFT] Analizando espectro (Welch) de: {os.path.basename(filepath)}")
         try:
             tech = self.extraer_info_tecnica_audio(filepath)
-            welch_best = self._medir_espectro_welch(filepath, tech=tech)
+            welch_best = self._medir_espectro_welch(filepath, tech=tech, audio_ctx=audio_ctx)
             cutoff_khz = float(welch_best["cutoff_khz"])
             samplerate = int(welch_best["samplerate"])
             data = welch_best["data"]
@@ -1422,7 +1869,11 @@ return folderPath'''
                 bitrate_kbps=tech.get("bitrate_kbps", 0),
                 fmt=tech.get("format", "")
             )
-            integro, motivo_corrupcion = self._verificar_integridad_audio(filepath)
+            if isinstance(audio_ctx, dict) and audio_ctx.get("integ_checked"):
+                integro = bool(audio_ctx.get("integ_ok", True))
+                motivo_corrupcion = str(audio_ctx.get("integ_msg") or "")
+            else:
+                integro, motivo_corrupcion = self._verificar_integridad_audio(filepath)
             if not integro:
                 diag["es_fake"] = True
                 diag["calidad"] = "Corrupto"
@@ -1999,7 +2450,7 @@ return folderPath'''
                 c_met = cached_meta.get(full_p)
                 needs_grid_upgrade = bool(opt_beatgrid and not (isinstance(c_met, dict) and c_met.get("beatgrid_v6")))
                 if c_met and isinstance(c_met, dict) and not needs_grid_upgrade:
-                    if not c_aud.get("es_fake"):
+                    if not c_aud.get("es_fake") and int(c_aud.get("audit_version") or 0) < AUDIT_CACHE_VERSION:
                         integro_c, _ = self._verificar_integridad_audio(full_p)
                         if not integro_c:
                             pending_items.append((idx, item))
@@ -2063,348 +2514,177 @@ return folderPath'''
         total_pending = len(pending_items)
 
         if total_pending > 0:
-            # PASO 4: Procesamiento paralelo multinúcleo dinámico para auditoría DSP en background
-            num_workers = min(32, max(4, (os.cpu_count() or 4) * 2))
             emit_step = max(1, min(2, total_pending // 50))
+            opts_flags = (
+                ejecutar_fft, inyectar_covers, opt_trim_silences,
+                opt_beatgrid, opt_hotcues8, opt_strip_whitespace,
+                self.directorio_actual,
+            )
+            import sys
+            main_mod = sys.modules.get("__main__")
+            main_file = getattr(main_mod, "__file__", None)
+            use_mp = bool(
+                total_pending >= 10
+                and main_file
+                and os.path.isfile(main_file)
+                and "pytest" not in sys.modules
+            )
 
-            def _procesar_un_delta(task_tuple):
-                if self._cancelar_proceso:
-                    return None
-                if getattr(self, "_pausar_proceso", False) and hasattr(self, "_pause_event"):
-                    self._pause_event.wait()
-                if self._cancelar_proceso:
-                    return None
-                p_idx, idx, item = task_tuple
-                full_path, root, file, mtime_val, fsize_val = item
+            task_list = []
+            for idx, item in pending_items:
+                full_p = item[0]
+                c_met = cached_meta.get(full_p)
+                u_lbl = self.db_cache.get_genre_label(full_p) if getattr(self, "db_cache", None) else None
+                task_list.append((idx, item, c_met, u_lbl, opts_flags))
 
-                # Reutilizar metadata en caché solo si no requiere calibración beatgrid_v6
-                c_met = cached_meta.get(full_path)
-                if c_met and isinstance(c_met, dict) and not (opt_beatgrid and not c_met.get("beatgrid_v6")):
-                    info = dict(c_met)
-                else:
-                    info = AudioProcessorService.analizar_track_avanzado(
-                        full_path,
-                        verificar_beatgrid=opt_beatgrid,
-                        fast_mode=(not opt_beatgrid)
-                    )
-
-                bpm_val = info.get("bpm") or info.get("b")
-                key_val = info.get("key") or info.get("k")
-                is_missing = bool(info.get("missing_meta", False) or not bpm_val or not key_val or str(bpm_val) == "--" or str(key_val) == "--")
-
-                cutoff_khz = 0.0
-                perdida = "Sin auditar"
-                perdida_pct = 0.0
-                compresion_str = ""
-                calidad_str = str(info.get("calidad") or "Alta")
-                spectrum_points = []
-                status_str = "Lossless OK"
-                is_fake = False
-                badge_color_str = "green"
-                tech_format = str(info.get("format") or os.path.splitext(file)[1].replace(".", "").upper())
-                tech_sr_khz = float(info.get("sample_rate_khz", 44.1))
-                tech_kbps = int(info.get("bitrate_kbps", 0))
-                tech_bit_depth = int(info.get("bit_depth", 16))
-                lufs_val = -10.0
-                lra_val = 0.0
-                tp_val = -0.1
-                is_clipping = False
-                status_lufs = "Normal"
-                badge_lufs = "green"
-                low_ratio = 33.3
-                mid_ratio = 33.3
-                high_ratio = 33.4
-                acoustic_role = "Balanced Full-Range"
-                acoustic_fp = ""
-
-                if ejecutar_fft:
+            def _consume_result(res):
+                nonlocal fake_count, sin_meta_count
+                t_idx, track_obj, a_tuple, t_fake, t_missing, sig_dsp, bpm_num = res
+                if sig_dsp and getattr(self, "db_cache", None):
                     try:
-                        fft_res = self.analizar_espectro_fft(full_path)
-                        cutoff_khz = float(fft_res.get("cutoff_khz", 0.0))
-                        perdida = str(fft_res.get("perdida") or ("Compresión" if fft_res.get("es_fake") else "Sin Pérdida"))
-                        perdida_pct = float(fft_res.get("perdida_pct", 0.0))
-                        compresion_str = str(fft_res.get("compresion") or "")
-                        calidad_str = str(fft_res.get("calidad") or "Alta")
-                        spectrum_points = fft_res.get("spectrum", [])
-                        status_str = str(fft_res.get("status", "Lossless OK"))
-                        is_fake = bool(fft_res.get("es_fake", False))
-                        badge_color_str = str(fft_res.get("badge_color") or ("red" if is_fake else "green"))
-                        tech_format = str(fft_res.get("format") or tech_format)
-                        tech_sr_khz = float(fft_res.get("sample_rate_khz") or tech_sr_khz)
-                        tech_kbps = int(fft_res.get("bitrate_kbps") or tech_kbps)
-                        tech_bit_depth = int(fft_res.get("bit_depth") or tech_bit_depth)
-                        lufs_val = float(fft_res.get("lufs", -10.0))
-                        tp_val = float(fft_res.get("true_peak", -0.1))
-                        is_clipping = bool(tp_val > 0.0)
-                        status_lufs = fft_res.get("status_lufs", "Normal")
-                        badge_lufs = fft_res.get("badge_lufs", "green")
-                        low_ratio = float(fft_res.get("low_ratio", 33.3))
-                        mid_ratio = float(fft_res.get("mid_ratio", 33.3))
-                        high_ratio = float(fft_res.get("high_ratio", 33.4))
-                        acoustic_role = str(fft_res.get("acoustic_role", "Balanced Full-Range"))
-                        acoustic_fp = str(fft_res.get("acoustic_fp", ""))
+                        knn_res = self.db_cache.predict_genre_by_neighbors(sig_dsp)
+                        if knn_res and knn_res.get("genre"):
+                            ng, nsub = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
+                                raw_genre=str(knn_res["genre"]),
+                                raw_subgenre=str(knn_res.get("subgenre") or ""),
+                                bpm=bpm_num,
+                                allow_online=False,
+                            )
+                            tg = ng if ng != "Desconocido" else str(knn_res["genre"]).title()
+                            tsub = nsub if nsub != "Desconocido" else str(knn_res.get("subgenre") or tg)
+                            track_obj["genre"] = tg
+                            track_obj["subgenre"] = tsub
+                            track_obj["g"] = tsub
                     except Exception:
-                        cutoff_khz = 0.0
-                        integro_err, motivo_err = self._verificar_integridad_audio(full_path)
-                        is_fake = True
-                        calidad_str = "Corrupto" if not integro_err else "Error Análisis"
-                        status_str = "Archivo Corrupto / Truncado" if not integro_err else "Error I/O"
-                        perdida = motivo_err or "Error de lectura"
-                        perdida_pct = 100.0
-                        compresion_str = "Truncado / Error FLAC" if not integro_err else "--"
-                        badge_color_str = "red"
-                else:
-                    tech = self.extraer_info_tecnica_audio(full_path)
-                    diag = self.diagnosticar_calidad_audio(
-                        filepath=full_path,
-                        cutoff_khz=0.0,
-                        samplerate=tech.get("samplerate", 44100),
-                        bit_depth=tech.get("bit_depth", 16),
-                        bitrate_kbps=tech.get("bitrate_kbps", 0),
-                        fmt=tech.get("format", "")
-                    )
-                    calidad_str = str(diag.get("calidad", calidad_str))
-                    perdida = str(diag.get("perdida", "Sin auditar"))
-                    perdida_pct = float(diag.get("perdida_pct", 0.0))
-                    compresion_str = str(diag.get("compresion", ""))
-                    status_str = str(diag.get("status", "Lossless OK"))
-                    is_fake = bool(diag.get("es_fake", False))
-                    badge_color_str = str(diag.get("badge_color") or ("red" if is_fake else "green"))
-                    tech_format = str(diag.get("format") or tech_format)
-                    tech_sr_khz = float(diag.get("sample_rate_khz") or tech_sr_khz)
-                    tech_kbps = int(diag.get("bitrate_kbps") or tech_kbps)
-                    tech_bit_depth = int(diag.get("bit_depth") or tech_bit_depth)
+                        pass
+                indexed_tracks[t_idx] = track_obj
+                newly_audited_db.append(a_tuple)
+                newly_audited_meta.append((track_obj["path"], float(a_tuple[2]), int(a_tuple[3]), json.dumps(track_obj)))
+                if t_fake:
+                    fake_count += 1
+                if t_missing:
+                    sin_meta_count += 1
 
-                # Detección ultrarrápida y/o inyección de carátulas durante la auditoría
-                has_cover = bool(info.get("has_cover") or info.get("cover"))
-                if not has_cover:
-                    has_cover = AudioProcessorService.tiene_caratula(full_path)
-                track_cover = f"/cover?path={urllib.parse.quote(full_path)}" if has_cover else str(info.get("cover") or "")
-                if inyectar_covers and not has_cover:
-                    resolved_c = AudioProcessorService.resolver_caratula_local_o_remota(
-                        full_path, 
-                        str(info.get("artist") or ""), 
-                        str(info.get("title") or "")
-                    )
-                    if resolved_c:
-                        track_cover = resolved_c
-                        has_cover = True
-                        AudioProcessorService.escribir_metadatos_pro(full_path, info, cover_url=resolved_c)
-
-                # Clasificación de Fase en Sesión DJ
-                bpm_num = float(bpm_val) if bpm_val and str(bpm_val) != "--" else 126.0
-                key_clean = str(key_val or "--")
-                key_for_mood = key_clean if key_clean != "--" else "8A"
-                e_num = int(info.get("energy") or info.get("e") or 85)
-                dance_num = int(info.get("danceability") or info.get("dance") or 85)
-                
-                fase_info = MoodIntelligenceService.clasificar_fase_sesion_dj(
-                    bpm=bpm_num,
-                    key=key_for_mood,
-                    energy=e_num,
-                    danceability=dance_num,
-                    genre=str(info.get("genre") or "Desconocido"),
-                    filepath=full_path
-                )
-
-                title_str = str(info.get("title") or os.path.splitext(file)[0])
-                artist_str = str(info.get("artist") or "Desconocido")
-                if opt_strip_whitespace:
-                    title_str = re.sub(r'\s+', ' ', title_str).strip()
-                    artist_str = re.sub(r'\s+', ' ', artist_str).strip()
-                has_title = bool(title_str and title_str.lower().strip() not in ("untitled", "desconocido", "unknown", "track", "pista"))
-                has_artist = bool(artist_str and artist_str.lower().strip() not in ("desconocido", "unknown", "various artists", "various", "artist"))
-
-                tactical_comment = str(info.get("comment") or "")
-                if not tactical_comment or "Intro" not in tactical_comment:
-                    tactical_comment = MoodIntelligenceService.generar_comentario_tactico(
-                        bpm=bpm_num,
-                        key=key_for_mood,
-                        mood=fase_info.get("vibe", "Peak Time"),
-                        subtag=fase_info.get("fase", "Clímax"),
-                        energy=e_num,
-                        cues=info.get("cues") or [],
-                        first_downbeat_ms=float(info.get("first_downbeat_ms") or 0.0),
-                        lang="es"
-                    )
-
-                calc_intensity = round((e_num / 100.0) * 0.7 + (float(info.get("danceability") or 80) / 100.0) * 0.3, 2)
-                user_lbl = self.db_cache.get_genre_label(full_path) if getattr(self, "db_cache", None) else None
-                if user_lbl and user_lbl.get("genre") and user_lbl.get("genre") != "Desconocido":
-                    track_genre, track_subgenre = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
-                        raw_genre=str(user_lbl.get("genre") or ""),
-                        raw_subgenre=str(user_lbl.get("subgenre") or ""),
-                        bpm=bpm_num,
-                        filepath=full_path,
-                        title=title_str,
-                        artist=artist_str,
-                        intensity=calc_intensity,
-                        allow_online=False,
-                    )
-                    if track_genre == "Desconocido":
-                        track_genre = str(user_lbl["genre"])
-                        track_subgenre = str(user_lbl.get("subgenre") or track_genre)
-                else:
-                    track_genre, track_subgenre = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
-                        raw_genre=str(info.get("genre") or ""),
-                        raw_subgenre=str(info.get("subgenre") or ""),
-                        bpm=bpm_num,
-                        filepath=full_path,
-                        title=title_str,
-                        artist=artist_str,
-                        intensity=calc_intensity,
-                        allow_online=True,
-                    )
-                    if track_genre == "Desconocido":
-                        try:
-                            dsp_res = GenreClassifierDSP.classify_track(full_path, known_bpm=bpm_num)
-                            sig_dsp = dsp_res.get("signature") or {}
-                            knn_res = self.db_cache.predict_genre_by_neighbors(sig_dsp) if (getattr(self, "db_cache", None) and sig_dsp) else None
-                            if knn_res and knn_res.get("genre"):
-                                g_cand, s_cand = knn_res["genre"], knn_res["subgenre"]
-                            else:
-                                g_cand, s_cand = dsp_res.get("genre", "Desconocido"), dsp_res.get("subgenre", "Desconocido")
-                            if g_cand and g_cand != "Desconocido":
-                                ng, nsub = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
-                                    raw_genre=str(g_cand),
-                                    raw_subgenre=str(s_cand or ""),
-                                    bpm=bpm_num,
-                                    allow_online=False,
-                                )
-                                track_genre = ng if ng != "Desconocido" else str(g_cand).title()
-                                track_subgenre = nsub if nsub != "Desconocido" else str(s_cand or track_genre)
-                        except Exception:
-                            pass
-                v_type = TagSanitizerService.extraer_tipo_version(f"{title_str} {file}")
-                if opt_beatgrid:
-                    grid_val = AudioProcessorService.validar_beatgrid_acustico(
-                        full_path, bpm_num, float(info.get("first_downbeat_ms") or 0.0)
-                    )
-                else:
-                    grid_val = {
-                        "grid_status": str(info.get("grid_status") or "pending"),
-                        "phase_err_ms": float(info.get("grid_phase_err_ms") or 0.0),
-                        "drift_ms": float(info.get("grid_drift_ms") or 0.0),
-                        "contrast": float(info.get("grid_contrast") or 0.0),
-                    }
-
-                track_obj = {
-                    "id": idx + 1,
-                    "f": str(file),
-                    "filename": str(file),
-                    "path": str(full_path),
-                    "t": title_str,
-                    "title": title_str,
-                    "a": artist_str,
-                    "artist": artist_str,
-                    "b": f"{bpm_num:.2f}" if bpm_val and str(bpm_val) != "--" else "--",
-                    "bpm": f"{bpm_num:.2f}" if bpm_val and str(bpm_val) != "--" else "--",
-                    "k": key_clean,
-                    "key": key_clean,
-                    "e": e_num,
-                    "dance": dance_num,
-                    "danceability": dance_num,
-                    "mood": str(info.get("mood") or fase_info.get("vibe", "Peak Time")),
-                    "fase_dj": fase_info.get("fase", "Medio"),
-                    "fase_badge": fase_info.get("fase_badge", "BUILD-UP"),
-                    "fase_color": fase_info.get("fase_color", "amber"),
-                    "vibe": fase_info.get("vibe", "Agitado"),
-                    "recomendacion_dj": fase_info.get("recomendacion", ""),
-                    "missing_title": not has_title,
-                    "missing_artist": not has_artist,
-                    "missing_cover": not has_cover,
-                    "has_cover": bool(has_cover),
-                    "duration": str(info.get("duration") or "05:30"),
-                    "duration_sec": info.get("duration_sec"),
-                    "cover": track_cover,
-                    "format": tech_format,
-                    "sample_rate_khz": tech_sr_khz,
-                    "bitrate_kbps": tech_kbps,
-                    "bit_depth": tech_bit_depth,
-                    "calidad": calidad_str,
-                    "perdida": perdida,
-                    "perdida_pct": perdida_pct,
-                    "compresion": compresion_str,
-                    "es_fake": is_fake,
-                    "badge_color": badge_color_str,
-                    "status": status_str,
-                    "cutoff_khz": round(float(cutoff_khz), 1),
-                    "lufs": lufs_val,
-                    "lra": lra_val,
-                    "true_peak": tp_val,
-                    "clipping": is_clipping,
-                    "status_lufs": status_lufs,
-                    "badge_lufs": badge_lufs,
-                    "version_type": v_type,
-                    "genre": track_genre,
-                    "subgenre": track_subgenre,
-                    "g": track_subgenre,
-                    "cues": (info.get("cues") or []) if opt_hotcues8 else [],
-                    "low_ratio": low_ratio,
-                    "mid_ratio": mid_ratio,
-                    "high_ratio": high_ratio,
-                    "acoustic_role": acoustic_role,
-                    "acoustic_fp": acoustic_fp,
-                    "spectrum": spectrum_points,
-                    "trim_start_ms": float(info.get("trim_start_ms") or 0.0) if opt_trim_silences else 0.0,
-                    "trim_end_ms": float(info.get("trim_end_ms") or 0.0) if opt_trim_silences else 0.0,
-                    "first_downbeat_ms": float(info.get("first_downbeat_ms") or 0.0),
-                    "beatgrid_v5": bool(opt_beatgrid),
-                    "beatgrid_v6": bool(opt_beatgrid),
-                    "grid_status": grid_val.get("grid_status", "pending"),
-                    "grid_phase_err_ms": float(grid_val.get("phase_err_ms") or 0.0),
-                    "grid_drift_ms": float(grid_val.get("drift_ms") or 0.0),
-                    "grid_contrast": float(grid_val.get("contrast") or 0.0),
-                    "comment": tactical_comment,
-                    "is_audited": True,
-                    "audit_cached": False,
-                    "audit_version": AUDIT_CACHE_VERSION,
-                }
-
-                audit_tuple = (
-                    full_path, "", mtime_val, fsize_val, round(float(cutoff_khz), 1), lufs_val, tp_val,
-                    low_ratio, mid_ratio, high_ratio, acoustic_role, track_obj["format"],
-                    track_obj["bitrate_kbps"], track_obj["sample_rate_khz"], track_obj["calidad"],
-                    track_obj["status"], int(is_fake), acoustic_fp,
-                    json.dumps(spectrum_points) if spectrum_points else "",
-                    perdida, perdida_pct, compresion_str, AUDIT_CACHE_VERSION,
-                )
-                meta_tuple = (full_path, mtime_val, fsize_val, json.dumps(track_obj))
-                return idx, track_obj, audit_tuple, meta_tuple, is_fake, is_missing
-
-            with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
-                tasks = [(p_idx, idx, item) for p_idx, (idx, item) in enumerate(pending_items, 1)]
-                futures = {executor.submit(_procesar_un_delta, t): t for t in tasks}
-                done_c = 0
-                for fut in concurrent.futures.as_completed(futures):
+            def _run_threaded():
+                nw_t = min(10, max(4, (os.cpu_count() or 4)))
+                def _run_local(t_arg):
                     if self._cancelar_proceso:
-                        executor.shutdown(wait=False)
-                        break
-                    done_c += 1
-                    p_idx_t, idx_t, item_t = futures[fut]
-                    fname_t = item_t[2]
-                    try:
-                        res = fut.result()
-                        if res:
-                            t_idx, track_obj, a_tuple, m_tuple, t_fake, t_missing = res
-                            indexed_tracks[t_idx] = track_obj
-                            newly_audited_db.append(a_tuple)
-                            newly_audited_meta.append(m_tuple)
-                            if t_fake:
-                                fake_count += 1
-                            if t_missing:
-                                sin_meta_count += 1
-                    except Exception as e_proc:
-                        print(f"[AUDIT WORKER ERR] {fname_t}: {e_proc}")
+                        return None
+                    if getattr(self, "_pausar_proceso", False) and hasattr(self, "_pause_event"):
+                        self._pause_event.wait()
+                    if self._cancelar_proceso:
+                        return None
+                    return _procesar_pista_delta_puro(t_arg, svc_override=self)
 
-                    if progreso_cb and (done_c % emit_step == 0 or done_c == total_pending):
-                        pct = int(10 + (done_c / total_pending) * 85)
-                        progreso_cb(pct, f"Auditando delta ({done_c}/{total_pending}): {fname_t}")
+                done_c = 0
+                with concurrent.futures.ThreadPoolExecutor(max_workers=nw_t) as executor:
+                    futures = {executor.submit(_run_local, ta): ta for ta in task_list}
+                    for fut in concurrent.futures.as_completed(futures):
+                        if self._cancelar_proceso:
+                            executor.shutdown(wait=False)
+                            break
+                        done_c += 1
+                        fname_t = futures[fut][1][2]
                         try:
-                            import gevent
-                            gevent.sleep(0.001)
-                        except Exception:
-                            time.sleep(0.001)
+                            res = fut.result()
+                            if res:
+                                _consume_result(res)
+                        except Exception as e_proc:
+                            print(f"[AUDIT WORKER ERR] {fname_t}: {e_proc}")
+                        if progreso_cb and (done_c % emit_step == 0 or done_c == total_pending):
+                            pct = int(10 + (done_c / total_pending) * 85)
+                            progreso_cb(pct, f"Auditando delta ({done_c}/{total_pending}): {fname_t}")
+                            _cooperative_yield()
+
+            ran_mp = False
+            if use_mp:
+                try:
+                    nw_mp = min(8, max(2, (os.cpu_count() or 4)))
+                    with self._mp_pool_lock:
+                        if self._mp_pool is None:
+                            os.environ.setdefault("VECLIB_MAXIMUM_THREADS", "1")
+                            os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+                            os.environ.setdefault("OMP_NUM_THREADS", "1")
+                            self._mp_pool = concurrent.futures.ProcessPoolExecutor(
+                                max_workers=nw_mp,
+                                mp_context=mp.get_context("spawn"),
+                                initializer=_init_audit_mp_worker,
+                            )
+                            AuditService._ACTIVE_POOLS.append(self._mp_pool)
+                            if not AuditService._ATEXIT_REGISTERED:
+                                atexit.register(AuditService._shutdown_all_pools)
+                                AuditService._ATEXIT_REGISTERED = True
+                        pool = self._mp_pool
+
+                    max_in_flight = nw_mp * 2
+                    it_tasks = iter(task_list)
+                    in_flight = {}
+                    for _ in range(max_in_flight):
+                        try:
+                            ta = next(it_tasks)
+                            in_flight[pool.submit(_procesar_pista_delta_puro, ta)] = ta
+                        except StopIteration:
+                            break
+
+                    done_c = 0
+                    while in_flight:
+                        if self._cancelar_proceso:
+                            break
+                        if getattr(self, "_pausar_proceso", False) and hasattr(self, "_pause_event"):
+                            self._pause_event.wait()
+                            if self._cancelar_proceso:
+                                break
+                        done_set, _ = concurrent.futures.wait(
+                            in_flight.keys(),
+                            timeout=0.25,
+                            return_when=concurrent.futures.FIRST_COMPLETED,
+                        )
+                        if not done_set:
+                            _cooperative_yield()
+                            continue
+                        for fut in done_set:
+                            ta_done = in_flight.pop(fut)
+                            done_c += 1
+                            fname_t = ta_done[1][2]
+                            try:
+                                res = fut.result()
+                                if res:
+                                    _consume_result(res)
+                            except Exception as e_proc:
+                                print(f"[AUDIT WORKER ERR] {fname_t}: {e_proc}")
+                            if progreso_cb and (done_c % emit_step == 0 or done_c == total_pending):
+                                pct = int(10 + (done_c / total_pending) * 85)
+                                progreso_cb(pct, f"Auditando delta ({done_c}/{total_pending}): {fname_t}")
+                                _cooperative_yield()
+                            if not self._cancelar_proceso and not getattr(self, "_pausar_proceso", False):
+                                try:
+                                    nxt = next(it_tasks)
+                                    in_flight[pool.submit(_procesar_pista_delta_puro, nxt)] = nxt
+                                except StopIteration:
+                                    pass
+
+                    if self._cancelar_proceso:
+                        with self._mp_pool_lock:
+                            try:
+                                procs = getattr(pool, "_processes", None) or {}
+                                for p_obj in list(procs.values()):
+                                    try:
+                                        p_obj.terminate()
+                                    except Exception:
+                                        pass
+                                pool.shutdown(wait=False, cancel_futures=True)
+                            except Exception:
+                                pass
+                            if pool in AuditService._ACTIVE_POOLS:
+                                AuditService._ACTIVE_POOLS.remove(pool)
+                            self._mp_pool = None
+                    ran_mp = True
+                except Exception as e_mp:
+                    print(f"[AUDIT MP FALLBACK THREAD] {e_mp}")
+                    ran_mp = False
+
+            if not ran_mp and not self._cancelar_proceso:
+                _run_threaded()
 
             # Guardar en SQLite en lotes atómicos WAL (una sola transacción masiva)
             if newly_audited_db and hasattr(self, "db_cache") and self.db_cache:
@@ -3171,14 +3451,16 @@ return folderPath'''
         completados = [0]
         actualizadas_list = [0]
         errores_list = [0]
-        num_workers = min(32, max(4, (os.cpu_count() or 4) * 2))
+        num_workers = min(12, max(4, (os.cpu_count() or 4)))
+        prev_paths = [t.get("path") for t in tracks if isinstance(t, dict) and t.get("path")]
+        prev_meta_map = self.db_cache.get_metadata_by_paths(prev_paths) if getattr(self, "db_cache", None) and prev_paths else {}
 
         def _procesar_caratula(item):
             idx, t = item
             if getattr(self, "_pausar_proceso", False) and hasattr(self, "_pause_event"):
                 self._pause_event.wait()
             if self._cancelar_proceso:
-                return False
+                return False, None, 0.0, 0, None
 
             target_path = t.get("path")
             filename = t.get("filename") or t.get("f") or os.path.basename(target_path or "")
@@ -3188,18 +3470,37 @@ return folderPath'''
                     target_path = real
 
             ok = False
+            t_mtime = 0.0
+            t_fsize = 0
+            merged_meta = None
             if target_path and os.path.exists(target_path):
                 artista = str(t.get("artist") or t.get("a") or "")
                 titulo = str(t.get("title") or t.get("t") or "")
 
-                cover_src = t.get("cover") or t.get("cover_url")
-                if not cover_src:
-                    cover_src = AudioProcessorService.resolver_caratula_local_o_remota(target_path, artista, titulo)
-
-                if cover_src:
-                    ok = AudioProcessorService.escribir_metadatos_pro(target_path, t, cover_url=cover_src)
-                    if ok:
-                        t["cover"] = cover_src
+                cover_src = t.get("cover") or t.get("cover_url") or ""
+                if isinstance(cover_src, str) and cover_src.startswith("/cover?"):
+                    ok = True
+                else:
+                    if not cover_src:
+                        cover_src = AudioProcessorService.resolver_caratula_local_o_remota(target_path, artista, titulo)
+                    if cover_src:
+                        t_fast = dict(t)
+                        t_fast["modo_rapido"] = True
+                        t_fast["recalcular_grid"] = False
+                        ok = AudioProcessorService.escribir_metadatos_pro(target_path, t_fast, cover_url=cover_src, modo_rapido=True)
+                        if ok:
+                            t["cover"] = cover_src
+                            try:
+                                t_mtime = os.path.getmtime(target_path)
+                                t_fsize = os.path.getsize(target_path)
+                                prev = prev_meta_map.get(target_path)
+                                if isinstance(prev, dict):
+                                    merged_meta = dict(prev)
+                                    merged_meta["cover"] = cover_src
+                                    merged_meta["has_cover"] = True
+                                    merged_meta["missing_cover"] = False
+                            except Exception:
+                                pass
 
             with lock:
                 completados[0] += 1
@@ -3208,10 +3509,12 @@ return folderPath'''
                 else:
                     errores_list[0] += 1
 
-            return ok
+            return ok, target_path, t_mtime, t_fsize, merged_meta
 
         done_count = 0
         step = max(1, min(5, total // 50))
+        cover_meta_updates = []
+        cover_stat_updates = []
         with concurrent.futures.ThreadPoolExecutor(max_workers=num_workers) as executor:
             future_to_track = {executor.submit(_procesar_caratula, (i, t)): t for i, t in enumerate(tracks, 1)}
             for future in concurrent.futures.as_completed(future_to_track):
@@ -3223,12 +3526,26 @@ return folderPath'''
                     executor.shutdown(wait=False)
                     break
                 done_count += 1
+                try:
+                    c_ok, c_path, c_mt, c_sz, c_meta = future.result()
+                    if c_ok and c_path and c_mt > 0:
+                        cover_stat_updates.append((c_path, float(c_mt), int(c_sz)))
+                        if isinstance(c_meta, dict):
+                            cover_meta_updates.append((c_path, float(c_mt), int(c_sz), json.dumps(c_meta)))
+                except Exception:
+                    pass
                 if progreso_cb and (done_count % step == 0 or done_count == total):
                     pct = int(5 + (done_count / total) * 90)
                     t_orig = future_to_track.get(future) or {}
                     fname = t_orig.get("filename") or t_orig.get("f") or f"Pista {done_count}"
                     progreso_cb(pct, f"Inyectando carátula ({done_count}/{total}): {fname}")
                 _cooperative_yield()
+
+        if getattr(self, "db_cache", None) and not self._cancelar_proceso:
+            if cover_stat_updates:
+                self.db_cache.sync_audit_stats(cover_stat_updates)
+            if cover_meta_updates:
+                self.db_cache.set_metadata_batch(cover_meta_updates)
 
         actualizadas = actualizadas_list[0]
         errores = errores_list[0]
@@ -3263,7 +3580,16 @@ return folderPath'''
         completados = [0]
         inyectados_list = [0]
         errores_list = [0]
-        num_workers = min(32, max(4, (os.cpu_count() or 4) * 2))
+        num_workers = min(12, max(4, (os.cpu_count() or 4)))
+        raw_meta_paths = []
+        for t in tracks:
+            if isinstance(t, dict):
+                rp = t.get("path") or t.get("filepath") or ""
+                if rp.startswith("file://"):
+                    rp = rp[7:]
+                if rp:
+                    raw_meta_paths.append(urllib.parse.unquote(rp))
+        prev_meta_map = self.db_cache.get_metadata_by_paths(raw_meta_paths) if getattr(self, "db_cache", None) and raw_meta_paths else {}
 
         def _procesar_meta(item):
             idx, t = item
@@ -3321,16 +3647,22 @@ return folderPath'''
                     try:
                         t_mtime = os.path.getmtime(target_path)
                         t_fsize = os.path.getsize(target_path)
-                        if self.db_cache:
-                            prev = self.db_cache.get_metadata_batch([(target_path, t_mtime, t_fsize)]).get(target_path)
-                            if isinstance(prev, dict):
-                                merged = dict(prev)
-                                for mk, mv in t_in.items():
-                                    if mv is not None:
-                                        merged[mk] = mv
-                                merged["b"] = merged.get("bpm") or merged.get("b")
-                                merged["k"] = merged.get("key") or merged.get("k")
-                                t_in = merged
+                        prev = prev_meta_map.get(target_path) or prev_meta_map.get(raw_path)
+                        if isinstance(prev, dict):
+                            merged = dict(prev)
+                            for mk, mv in t_in.items():
+                                if mv is not None:
+                                    merged[mk] = mv
+                            for keep_k in ("audit_version", "beatgrid_v5", "beatgrid_v6", "is_audited", "grid_status", "grid_phase_err_ms", "grid_drift_ms", "grid_contrast", "grid_offbeat_ratio", "es_fake", "cutoff_khz", "calidad", "status"):
+                                if keep_k not in merged or merged[keep_k] is None:
+                                    if prev.get(keep_k) is not None:
+                                        merged[keep_k] = prev[keep_k]
+                            merged["b"] = merged.get("bpm") or merged.get("b")
+                            merged["k"] = merged.get("key") or merged.get("k")
+                            t_in = merged
+                        else:
+                            t_in["b"] = t_in.get("bpm") or t_in.get("b")
+                            t_in["k"] = t_in.get("key") or t_in.get("k")
                     except Exception:
                         pass
 
@@ -3346,6 +3678,7 @@ return folderPath'''
         done_count = 0
         step = max(1, min(5, total // 50))
         items_to_save_cache = []
+        stat_updates_cache = []
 
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=num_workers)
         try:
@@ -3362,6 +3695,7 @@ return folderPath'''
                     res_ok, t_path, t_mtime, t_fsize, t_meta = future.result()
                     if res_ok and t_path and t_mtime > 0 and self.db_cache:
                         items_to_save_cache.append((t_path, float(t_mtime), int(t_fsize), json.dumps(t_meta)))
+                        stat_updates_cache.append((t_path, float(t_mtime), int(t_fsize)))
                 except Exception:
                     pass
 
@@ -3381,9 +3715,12 @@ return folderPath'''
             else:
                 executor.shutdown(wait=True)
 
-        if items_to_save_cache and hasattr(self, "db_cache") and self.db_cache and not self._cancelar_proceso:
+        if (items_to_save_cache or stat_updates_cache) and hasattr(self, "db_cache") and self.db_cache and not self._cancelar_proceso:
             try:
-                self.db_cache.set_metadata_batch(items_to_save_cache)
+                if stat_updates_cache:
+                    self.db_cache.sync_audit_stats(stat_updates_cache)
+                if items_to_save_cache:
+                    self.db_cache.set_metadata_batch(items_to_save_cache)
             except Exception as e_cache:
                 print(f"[CACHE BATCH ERR] Error actualizando SQLite cache: {e_cache}")
 

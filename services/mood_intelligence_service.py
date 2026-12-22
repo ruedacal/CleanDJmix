@@ -35,7 +35,7 @@ class MoodIntelligenceService:
     }
 
     @staticmethod
-    def calcular_features_acusticas(filepath: str) -> Dict[str, float]:
+    def calcular_features_acusticas(filepath: str, audio_ctx: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
         """Calcula métricas DSP reales a partir del audio (RMS, Centroid, Rolloff, ZCR, Crest Factor)."""
         metrics = {
             "rms_energy": 0.5,
@@ -45,50 +45,69 @@ class MoodIntelligenceService:
             "crest_factor": 6.0,
             "low_energy_ratio": 0.45
         }
-        if not filepath or not os.path.exists(filepath):
+        if not audio_ctx and (not filepath or not os.path.exists(filepath)):
             return metrics
 
         try:
-            import soundfile as sf
-            with sf.SoundFile(filepath) as f:
-                sr = f.samplerate
-                # Leer hasta 30 segundos del centro de la pista para muestreo de alta representatividad
-                total_frames = len(f)
-                frames_to_read = min(total_frames, int(sr * 30))
-                start_frame = max(0, (total_frames // 2) - (frames_to_read // 2))
-                f.seek(start_frame)
-                audio_data = f.read(frames_to_read, dtype="float32")
+            audio_mono = None
+            sr = 44100
+            if isinstance(audio_ctx, dict) and audio_ctx.get("sr"):
+                sr = int(audio_ctx["sr"])
+                wins = audio_ctx.get("windows") or ()
+                if wins and isinstance(wins[0], (tuple, list)) and len(wins[0]) >= 2:
+                    audio_mono = wins[0][-1]
+                elif audio_ctx.get("head_mono") is not None:
+                    hm = audio_ctx["head_mono"]
+                    max_f = min(len(hm), int(sr * 30))
+                    start_f = max(0, (len(hm) // 2) - (max_f // 2))
+                    audio_mono = hm[start_f : start_f + max_f]
 
-                if audio_data.ndim > 1:
-                    audio_mono = np.mean(audio_data, axis=1)
-                else:
-                    audio_mono = audio_data
+            if audio_mono is None or len(audio_mono) == 0:
+                import soundfile as sf
+                with sf.SoundFile(filepath) as f:
+                    sr = f.samplerate
+                    # Leer hasta 30 segundos del centro de la pista para muestreo de alta representatividad
+                    total_frames = len(f)
+                    frames_to_read = min(total_frames, int(sr * 30))
+                    start_frame = max(0, (total_frames // 2) - (frames_to_read // 2))
+                    f.seek(start_frame)
+                    audio_data = f.read(frames_to_read, dtype="float32")
 
-                if len(audio_mono) == 0:
-                    return metrics
+                    if audio_data.ndim > 1:
+                        audio_mono = np.mean(audio_data, axis=1)
+                    else:
+                        audio_mono = audio_data
 
-                # RMS & Crest Factor
-                rms = float(np.sqrt(np.mean(audio_mono ** 2)))
-                peak = float(np.max(np.abs(audio_mono)))
-                crest = float(peak / (rms + 1e-6))
-                metrics["rms_energy"] = min(1.0, max(0.01, rms * 2.5))
-                metrics["crest_factor"] = min(20.0, max(1.0, crest))
+            if audio_mono is None or len(audio_mono) == 0:
+                return metrics
 
-                # Zero Crossing Rate
-                zero_crosses = np.sum(np.abs(np.diff(np.sign(audio_mono)))) / (2.0 * len(audio_mono))
-                metrics["zero_crossing_rate"] = float(zero_crosses)
+            max_samples = min(len(audio_mono), int(sr * 30))
+            if len(audio_mono) > max_samples:
+                st_m = (len(audio_mono) - max_samples) // 2
+                audio_mono = audio_mono[st_m : st_m + max_samples]
 
-                # FFT Espectral rápido
-                fft_vals = np.abs(np.fft.rfft(audio_mono[:44100]))
-                freqs = np.fft.rfftfreq(len(audio_mono[:44100]), 1.0 / sr)
-                sum_fft = np.sum(fft_vals) + 1e-8
-                centroid = float(np.sum(freqs * fft_vals) / sum_fft)
-                metrics["spectral_centroid"] = centroid
+            # RMS & Crest Factor
+            rms = float(np.sqrt(np.mean(audio_mono ** 2)))
+            peak = float(np.max(np.abs(audio_mono)))
+            crest = float(peak / (rms + 1e-6))
+            metrics["rms_energy"] = min(1.0, max(0.01, rms * 2.5))
+            metrics["crest_factor"] = min(20.0, max(1.0, crest))
 
-                # Relación energía de bajos (<200Hz) vs total
-                bass_mask = freqs <= 200.0
-                low_ratio = float(np.sum(fft_vals[bass_mask]) / sum_fft)
-                metrics["low_energy_ratio"] = low_ratio
+            # Zero Crossing Rate
+            zero_crosses = np.sum(np.abs(np.diff(np.sign(audio_mono)))) / (2.0 * len(audio_mono))
+            metrics["zero_crossing_rate"] = float(zero_crosses)
+
+            # FFT Espectral rápido
+            fft_vals = np.abs(np.fft.rfft(audio_mono[:44100]))
+            freqs = np.fft.rfftfreq(len(audio_mono[:44100]), 1.0 / sr)
+            sum_fft = np.sum(fft_vals) + 1e-8
+            centroid = float(np.sum(freqs * fft_vals) / sum_fft)
+            metrics["spectral_centroid"] = centroid
+
+            # Relación energía de bajos (<200Hz) vs total
+            bass_mask = freqs <= 200.0
+            low_ratio = float(np.sum(fft_vals[bass_mask]) / sum_fft)
+            metrics["low_energy_ratio"] = low_ratio
         except Exception as e:
             # Fallback seguro en caso de decodificación compleja o formatos sin cabecera sf
             pass
@@ -96,7 +115,7 @@ class MoodIntelligenceService:
         return metrics
 
     @classmethod
-    def clasificar_mood(cls, bpm: float, key: str, energy: int = 80, danceability: int = 80, filepath: str = "") -> Dict[str, Any]:
+    def clasificar_mood(cls, bpm: float, key: str, energy: int = 80, danceability: int = 80, filepath: str = "", audio_ctx: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Determina el Mood y la atmósfera sonora usando un modelo acústico multidimensional.
         Garantiza compatibilidad con los clusters estándar:
@@ -108,7 +127,7 @@ class MoodIntelligenceService:
         is_major = key.endswith("B")
         
         # Obtener características acústicas si hay archivo físico
-        features = cls.calcular_features_acusticas(filepath) if filepath else {}
+        features = cls.calcular_features_acusticas(filepath, audio_ctx=audio_ctx) if (filepath or audio_ctx) else {}
         centroid = features.get("spectral_centroid", 2200.0)
         low_ratio = features.get("low_energy_ratio", 0.45)
 

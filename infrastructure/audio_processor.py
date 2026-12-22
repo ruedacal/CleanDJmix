@@ -99,14 +99,125 @@ class AudioProcessorService:
         return ext
 
     @staticmethod
-    def calcular_dsp_energia_y_bailabilidad(ruta: str, bpm: float = 126.0) -> tuple:
+    def _cargar_contexto_audio(ruta: str) -> dict:
+        """Decodifica en una sola pasada de disco (single-open) las ventanas representativas
+        e integridad física del archivo para compartirlas entre BPM, Key, Energy, Mood, GenreDSP y Welch FFT."""
+        if not ruta or not os.path.exists(ruta):
+            return None
+        fsize = os.path.getsize(ruta)
+        if fsize < 1024:
+            return None
+        ext = os.path.splitext(ruta)[1].lower()
+        is_lossless_sf = ext in (".flac", ".wav", ".aiff", ".aif")
+        try:
+            import soundfile as sf
+            import numpy as np
+
+            with sf.SoundFile(ruta) as f:
+                sr = int(f.samplerate or 0)
+                total_frames = int(len(f) or 0)
+                if sr <= 0 or total_frames <= 0:
+                    return {"sr": 0, "total_frames": 0, "dur_total": 0.0, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Cabecera de audio inválida"}
+                dur_total = float(total_frames) / float(sr)
+                if is_lossless_sf and dur_total > 45.0 and fsize < 400_000:
+                    return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": f"Archivo truncado ({fsize // 1024} KB para {dur_total:.0f}s)"}
+
+                head_sec = min(44.0 if dur_total > 110.0 else 58.0, dur_total)
+                head_frames = min(total_frames, max(1, int(round(head_sec * sr))))
+                f.seek(0)
+                d_head = f.read(head_frames, dtype="float32")
+                head_mono = np.mean(d_head, axis=1) if d_head.ndim > 1 else d_head
+
+                windows = []
+                if dur_total > 110.0:
+                    for w_frac, w_sec in ((0.30, 24.0), (0.66, 24.0)):
+                        off_w = round(dur_total * w_frac, 3)
+                        st_w = min(total_frames - 1, int(round(off_w * sr)))
+                        fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - off_w - 1.5)) * sr)))
+                        if fr_w > sr * 8:
+                            f.seek(st_w)
+                            dw = f.read(fr_w, dtype="float32")
+                            if len(dw) == 0:
+                                return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Tramo intermedio ilegible"}
+                            mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                            windows.append((off_w, mw))
+                elif dur_total > 50.0:
+                    off_w = round(dur_total * 0.55, 3)
+                    st_w = min(total_frames - 1, int(round(off_w * sr)))
+                    fr_w = min(total_frames - st_w, int(round(24.0 * sr)))
+                    if fr_w > sr * 8:
+                        f.seek(st_w)
+                        dw = f.read(fr_w, dtype="float32")
+                        if len(dw) == 0:
+                            return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Tramo intermedio ilegible"}
+                        mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                        windows.append((off_w, mw))
+                elif is_lossless_sf and total_frames > 2048:
+                    mid_start = total_frames // 2
+                    mid_frames = min(max(1024, sr // 4), total_frames - mid_start)
+                    f.seek(mid_start)
+                    d_mid = f.read(mid_frames, dtype="float32")
+                    if len(d_mid) == 0:
+                        return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Tramo intermedio ilegible"}
+
+                tail_mono = None
+                tail_start_frame = 0
+                tail_sec = min(6.0, dur_total * 0.5)
+                tail_frames = int(tail_sec * sr)
+                if tail_frames > 0 and total_frames > tail_frames:
+                    tail_start_frame = total_frames - tail_frames
+                    f.seek(tail_start_frame)
+                    td = f.read(tail_frames, dtype="float32")
+                    if len(td) == 0 and is_lossless_sf:
+                        return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Cola de audio vacía / truncada"}
+                    tail_mono = np.mean(td, axis=1) if td.ndim > 1 else td
+                elif is_lossless_sf and total_frames > 0:
+                    tail_start_frame = max(0, total_frames - max(1, sr))
+                    tf_chk = min(max(1024, sr // 4), total_frames - tail_start_frame)
+                    f.seek(tail_start_frame)
+                    d_tail = f.read(tf_chk, dtype="float32")
+                    if len(d_tail) == 0:
+                        return {"sr": sr, "total_frames": total_frames, "dur_total": dur_total, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": "Cola de audio vacía / truncada"}
+
+                subtype = str(getattr(f, "subtype", "") or "")
+                return {
+                    "ruta": ruta,
+                    "sr": sr,
+                    "total_frames": total_frames,
+                    "dur_total": dur_total,
+                    "fsize": fsize,
+                    "channels": int(getattr(f, "channels", 2) or 2),
+                    "subtype": subtype,
+                    "format": str(getattr(f, "format", "") or ""),
+                    "head_mono": head_mono,
+                    "windows": windows,
+                    "tail_mono": tail_mono,
+                    "tail_start_frame": tail_start_frame,
+                    "integ_checked": True,
+                    "integ_ok": True,
+                    "integ_msg": "",
+                }
+        except Exception as exc:
+            if is_lossless_sf:
+                return {"sr": 0, "total_frames": 0, "dur_total": 0.0, "fsize": fsize, "integ_checked": True, "integ_ok": False, "integ_msg": f"Stream truncado/corrupto ({type(exc).__name__})"}
+            return None
+
+    @staticmethod
+    def calcular_dsp_energia_y_bailabilidad(ruta: str, bpm: float = 126.0, audio_ctx: dict = None) -> tuple:
         """Calcula de forma acústica real la Energía (⚡) y Bailabilidad (🕺) mediante
         RMS, Crest Factor y estabilidad del flujo rítmico.
         Erradica fórmulas sintéticas de BPM. Devuelve (energy_pct, danceability_pct)."""
         try:
-            mono, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=14.0)
+            import numpy as np
+            mono = None
+            sr = 44100
+            if isinstance(audio_ctx, dict) and audio_ctx.get("head_mono") is not None and audio_ctx.get("sr"):
+                sr = int(audio_ctx["sr"])
+                hm = audio_ctx["head_mono"]
+                mono = hm[:min(len(hm), int(round(14.0 * sr)))]
+            else:
+                mono, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=14.0)
             if mono is not None and len(mono) >= sr * 2:
-                import numpy as np
                 peak = float(np.max(np.abs(mono)) + 1e-12)
                 rms = float(np.sqrt(np.mean(mono ** 2)) + 1e-12)
                 rms_db = 20.0 * np.log10(rms)
@@ -118,13 +229,19 @@ class AudioProcessorService:
                 norm_rms = np.clip((rms_db + 26.0) / 18.0, 0.0, 1.0)
                 calc_energy = int(np.clip(round((norm_crest * 0.55 + norm_rms * 0.45) * 100), 30, 98))
 
-                # 2. Bailabilidad real (flujo rítmico y congruencia de tempo bailable)
+                # 2. Bailabilidad real vectorizada (flujo rítmico y congruencia de tempo bailable)
                 hop = 512
                 frame_len = 1024
                 num_frames = (len(mono) - frame_len) // hop
                 if num_frames > 10:
-                    energies = np.array([np.sqrt(np.mean(mono[i*hop:i*hop+frame_len]**2)) for i in range(num_frames)])
-                    diffs = np.maximum(0, energies[1:] - energies[:-1])
+                    mono_c = np.ascontiguousarray(mono, dtype=np.float32)
+                    frames = np.lib.stride_tricks.as_strided(
+                        mono_c,
+                        shape=(num_frames, frame_len),
+                        strides=(mono_c.strides[0] * hop, mono_c.strides[0]),
+                    )
+                    energies = np.sqrt(np.mean(frames ** 2, axis=1))
+                    diffs = np.maximum(0.0, energies[1:] - energies[:-1])
                     rhythm_flux = float(np.std(diffs) / (np.mean(energies) + 1e-6))
                 else:
                     rhythm_flux = 0.35
@@ -349,7 +466,7 @@ class AudioProcessorService:
         return on_punch_s, on_bb_s, env_sub, actual_fs
 
     @staticmethod
-    def _calcular_silence_trim_cabecera_y_cola(ruta: str, sr: int, total_frames: int, mono_head, sr_head: int, incluir_cola: bool = False):
+    def _calcular_silence_trim_cabecera_y_cola(ruta: str, sr: int, total_frames: int, mono_head, sr_head: int, incluir_cola: bool = False, audio_ctx: dict = None):
         """Calcula trim_start_ms (cruce por cero -48 dBFS) y opcionalmente trim_end_ms."""
         import numpy as np
         import soundfile as sf
@@ -378,38 +495,46 @@ class AudioProcessorService:
 
         trim_end_ms = dur_total_ms
         if incluir_cola and sr > 0 and total_frames > 0:
-            tail_sec = min(8.0, (dur_total_ms / 1000.0) * 0.5)
-            tail_frames = int(tail_sec * sr)
-            if tail_frames > 0 and total_frames > tail_frames:
-                try:
-                    start_tail_frame = total_frames - tail_frames
-                    tail_data, _ = sf.read(ruta, start=start_tail_frame, stop=total_frames, dtype='float32')
-                    mono_tail = np.mean(tail_data, axis=1) if tail_data.ndim > 1 else tail_data
-                    hop_tail = max(1, int(sr * 0.01))
-                    num_tail_blocks = len(mono_tail) // hop_tail
-                    if num_tail_blocks > 0:
-                        tail_blocks = mono_tail[:num_tail_blocks * hop_tail].reshape((num_tail_blocks, hop_tail))
-                        tail_rms = np.sqrt(np.mean(tail_blocks ** 2, axis=1))
-                        audible_tail = np.where(tail_rms > 0.0020)[0]
-                        if len(audible_tail) == 0:
-                            audible_tail = np.where(tail_rms > 0.0010)[0]
-                        if len(audible_tail) > 0:
-                            last_block = int(audible_tail[-1])
-                            abs_sample = start_tail_frame + (last_block + 1) * hop_tail
-                            trim_end_ms = min(dur_total_ms, round(float(abs_sample) / float(sr) * 1000.0, 1))
-                except Exception:
-                    trim_end_ms = dur_total_ms
+            mono_tail = None
+            start_tail_frame = 0
+            if isinstance(audio_ctx, dict) and audio_ctx.get("tail_mono") is not None and len(audio_ctx["tail_mono"]) > 0:
+                mono_tail = audio_ctx["tail_mono"]
+                start_tail_frame = int(audio_ctx.get("tail_start_frame") or max(0, total_frames - len(mono_tail)))
+            else:
+                tail_sec = min(8.0, (dur_total_ms / 1000.0) * 0.5)
+                tail_frames = int(tail_sec * sr)
+                if tail_frames > 0 and total_frames > tail_frames:
+                    try:
+                        start_tail_frame = total_frames - tail_frames
+                        tail_data, _ = sf.read(ruta, start=start_tail_frame, stop=total_frames, dtype='float32')
+                        mono_tail = np.mean(tail_data, axis=1) if tail_data.ndim > 1 else tail_data
+                    except Exception:
+                        mono_tail = None
+                        trim_end_ms = dur_total_ms
+            if mono_tail is not None and len(mono_tail) > 0:
+                hop_tail = max(1, int(sr * 0.01))
+                num_tail_blocks = len(mono_tail) // hop_tail
+                if num_tail_blocks > 0:
+                    tail_blocks = mono_tail[:num_tail_blocks * hop_tail].reshape((num_tail_blocks, hop_tail))
+                    tail_rms = np.sqrt(np.mean(tail_blocks ** 2, axis=1))
+                    audible_tail = np.where(tail_rms > 0.0020)[0]
+                    if len(audible_tail) == 0:
+                        audible_tail = np.where(tail_rms > 0.0010)[0]
+                    if len(audible_tail) > 0:
+                        last_block = int(audible_tail[-1])
+                        abs_sample = start_tail_frame + (last_block + 1) * hop_tail
+                        trim_end_ms = min(dur_total_ms, round(float(abs_sample) / float(sr) * 1000.0, 1))
 
         return trim_start_ms, trim_end_ms
 
     @staticmethod
-    def detectar_tonalidad_acustica(ruta: str, existing_key: str = "") -> dict:
+    def detectar_tonalidad_acustica(ruta: str, existing_key: str = "", audio_ctx: dict = None) -> dict:
         """Detecta la tonalidad musical real (Camelot + notación clásica) en NumPy/SciPy puro
         mediante espectrograma HPSS, calibración fina A4, banco CQT normalizado por semitono
         (MIDI 36..91), raíz de subgraves y consenso Temperley + Krumhansl-Schmuckler.
         Sin dependencia de librosa/pkg_resources."""
         empty = {"status": "ok", "key": "", "classical_key": "", "confidence": 0.0, "margin": 0.0, "scores": {}}
-        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
+        if not audio_ctx and (not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024):
             return empty
         try:
             import numpy as np
@@ -431,34 +556,55 @@ class AudioProcessorService:
             }
 
             chunks = []
-            try:
-                info = sf.info(ruta)
-                sr = int(info.samplerate)
-                tf = int(info.frames)
-                dur = float(tf) / float(sr) if sr > 0 else 0.0
-                if dur <= 22.0 and tf > 0:
-                    d, _ = sf.read(ruta, start=0, frames=tf, dtype="float32")
-                    chunks.append((np.mean(d, axis=1) if d.ndim > 1 else d, sr))
-                elif tf > 0 and sr > 0:
+            if isinstance(audio_ctx, dict) and audio_ctx.get("sr") and audio_ctx.get("head_mono") is not None:
+                sr = int(audio_ctx["sr"])
+                hm = audio_ctx["head_mono"]
+                wins = audio_ctx.get("windows") or ()
+                dur = float(audio_ctx.get("dur_total") or 0.0)
+                if dur <= 22.0:
+                    chunks.append((hm, sr))
+                elif wins:
+                    if len(hm) >= sr * 4:
+                        st_h = min(max(0, len(hm) - sr * 14), int(dur * 0.14 * sr)) if len(hm) > sr * 14 else 0
+                        chunks.append((hm[st_h : st_h + sr * 14], sr))
+                    for _, wm in wins:
+                        if wm is not None and len(wm) >= sr * 4:
+                            chunks.append((wm[: min(len(wm), sr * 14)], sr))
+                else:
                     for frac in (0.18, 0.42, 0.68):
-                        st = min(tf - 1, int(tf * frac))
-                        fr = min(tf - st, int(20.0 * sr))
+                        st = min(max(0, len(hm) - 1), int(len(hm) * frac))
+                        fr = min(len(hm) - st, sr * 20)
                         if fr >= sr * 4:
-                            d, _ = sf.read(ruta, start=st, frames=fr, dtype="float32")
-                            chunks.append((np.mean(d, axis=1) if d.ndim > 1 else d, sr))
-            except Exception:
-                mono_fb, sr_fb = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=45.0)
-                if mono_fb is not None and len(mono_fb) > 0:
-                    chunks.append((mono_fb, sr_fb))
+                            chunks.append((hm[st : st + fr], sr))
+            if not chunks:
+                try:
+                    info = sf.info(ruta)
+                    sr = int(info.samplerate)
+                    tf = int(info.frames)
+                    dur = float(tf) / float(sr) if sr > 0 else 0.0
+                    if dur <= 22.0 and tf > 0:
+                        d, _ = sf.read(ruta, start=0, frames=tf, dtype="float32")
+                        chunks.append((np.mean(d, axis=1) if d.ndim > 1 else d, sr))
+                    elif tf > 0 and sr > 0:
+                        for frac in (0.18, 0.42, 0.68):
+                            st = min(tf - 1, int(tf * frac))
+                            fr = min(tf - st, int(20.0 * sr))
+                            if fr >= sr * 4:
+                                d, _ = sf.read(ruta, start=st, frames=fr, dtype="float32")
+                                chunks.append((np.mean(d, axis=1) if d.ndim > 1 else d, sr))
+                except Exception:
+                    mono_fb, sr_fb = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=45.0)
+                    if mono_fb is not None and len(mono_fb) > 0:
+                        chunks.append((mono_fb, sr_fb))
 
             if not chunks:
                 return empty
 
             sr0 = chunks[0][1]
-            dec = 2 if sr0 >= 40000 else 1
+            dec = 4 if sr0 >= 40000 else (2 if sr0 >= 20000 else 1)
             sr_eff = float(sr0) / float(dec)
-            n_fft = 16384 if len(chunks[0][0]) // dec >= 16384 else 8192
-            hop = max(512, n_fft // 4)
+            n_fft = 8192 if len(chunks[0][0]) // dec >= 8192 else 4096
+            hop = max(256, n_fft // 4)
             freqs = np.fft.rfftfreq(n_fft, 1.0 / sr_eff)
             fmask = (freqs >= 55.0) & (freqs <= 1850.0)
             f_v = freqs[fmask]
@@ -467,9 +613,11 @@ class AudioProcessorService:
             semi_base = 69.0 + 12.0 * np.log2(f_v / 440.0)
 
             specs = []
+            win = np.hanning(n_fft).astype(np.float32)
+            win_idx_base = np.arange(n_fft)[None, :]
             for mono_c, sr_c in chunks:
                 y = mono_c
-                c_dec = 2 if (sr_c == sr0 and dec == 2) else 1
+                c_dec = dec if sr_c == sr0 else (4 if sr_c >= 40000 else (2 if sr_c >= 20000 else 1))
                 if c_dec > 1:
                     y = y[:(len(y) // c_dec) * c_dec].reshape(-1, c_dec).mean(axis=1)
                 if len(y) < n_fft:
@@ -479,8 +627,7 @@ class AudioProcessorService:
                 n_fr = 1 + (len(y) - n_fft) // hop
                 if n_fr < 1:
                     continue
-                win = np.hanning(n_fft).astype(np.float32)
-                idx = np.arange(n_fft)[None, :] + (np.arange(n_fr) * hop)[:, None]
+                idx = win_idx_base + (np.arange(n_fr) * hop)[:, None]
                 power = (np.abs(np.fft.rfft(y[idx] * win, n=n_fft, axis=1))[:, fmask]) ** 2
                 if float(np.max(power)) <= 1e-12:
                     continue
@@ -591,29 +738,32 @@ class AudioProcessorService:
         if cand_bpm < 60.0 or cand_bpm > 205.0 or len(t_vec) < 32:
             return {"bpm": cand_bpm, "third_sub": 1.0, "alt_sub": 0.0, "sub_c": 0.0, "punch_c": 0.0}
 
-        nb24 = 24
-        ph24 = (t_vec * ((float(cand_bpm) / 60.0) * float(nb24))).astype(np.int64) % nb24
-        cnt24 = np.maximum(1.0, np.bincount(ph24, minlength=nb24).astype(np.float64))
-        p24_s = np.bincount(ph24, weights=w_sub_on, minlength=nb24) / cnt24
+        nb96 = 96
+        k5 = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
+        ph96 = (t_vec * ((float(cand_bpm) / 60.0) * float(nb96))).astype(np.int32) % nb96
+        cnt96_raw = np.bincount(ph96, minlength=nb96).astype(np.float64)
+        cnt96 = np.maximum(1.0, cnt96_raw)
+        w_s96 = np.bincount(ph96, weights=w_sub_on, minlength=nb96)
+        w_p96 = np.bincount(ph96, weights=w_punch, minlength=nb96)
+        p96_s = w_s96 / cnt96
+        p96_p = w_p96 / cnt96
+
+        # Derivar p24 directamente por agrupación 4:1 sin otro bincount sobre toda la señal
+        cnt24 = np.maximum(1.0, cnt96_raw.reshape(24, 4).sum(axis=1))
+        p24_s = w_s96.reshape(24, 4).sum(axis=1) / cnt24
         pk_s = int(np.argmax(p24_s))
         ps_a = np.roll(p24_s, -pk_s)
         e0 = max(float(ps_a[0]), float(ps_a[1]), float(ps_a[23]))
         e_third = max(float(np.max(ps_a[7:10])), float(np.max(ps_a[15:18])))
         third_sub = e_third / max(1e-9, e0)
 
-        ph2 = (t_vec * (((float(cand_bpm) * 0.5) / 60.0) * float(nb24))).astype(np.int64) % nb24
-        cnt2 = np.maximum(1.0, np.bincount(ph2, minlength=nb24).astype(np.float64))
-        p2_s = np.bincount(ph2, weights=w_sub_on, minlength=nb24) / cnt2
+        ph2 = (t_vec * (((float(cand_bpm) * 0.5) / 60.0) * 24.0)).astype(np.int32) % 24
+        cnt2 = np.maximum(1.0, np.bincount(ph2, minlength=24).astype(np.float64))
+        p2_s = np.bincount(ph2, weights=w_sub_on, minlength=24) / cnt2
         pk2 = int(np.argmax(p2_s))
         p2_a = np.roll(p2_s, -pk2)
         alt_sub = float(np.max(p2_a[11:14])) / max(1e-9, max(float(p2_a[0]), float(p2_a[1]), float(p2_a[23])))
 
-        nb96 = 96
-        k5 = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
-        ph96 = (t_vec * ((float(cand_bpm) / 60.0) * float(nb96))).astype(np.int64) % nb96
-        cnt96 = np.maximum(1.0, np.bincount(ph96, minlength=nb96).astype(np.float64))
-        p96_s = np.bincount(ph96, weights=w_sub_on, minlength=nb96) / cnt96
-        p96_p = np.bincount(ph96, weights=w_punch, minlength=nb96) / cnt96
         s_s = np.convolve(np.concatenate([p96_s[-2:], p96_s, p96_s[:2]]), k5, mode="valid")
         s_p = np.convolve(np.concatenate([p96_p[-2:], p96_p, p96_p[:2]]), k5, mode="valid")
         med_s = max(1e-9, float(np.median(s_s)))
@@ -631,27 +781,52 @@ class AudioProcessorService:
         if cand_bpm < 106.0:
             return cand_bpm, "", d_cur
 
+        k5 = np.array([0.15, 0.22, 0.26, 0.22, 0.15], dtype=np.float64)
+        dec_sub = 4
+        n_dec = len(w_sub_on) // dec_sub
+        if n_dec >= 64:
+            t_fast = t_vec[: n_dec * dec_sub : dec_sub]
+            w_fast = np.max(w_sub_on[: n_dec * dec_sub].reshape((n_dec, dec_sub)), axis=1)
+        else:
+            t_fast = t_vec
+            w_fast = w_sub_on
+
+        def _sub_c_fast(cb_val: float) -> float:
+            ph = (t_fast * ((float(cb_val) / 60.0) * 96.0)).astype(np.int32) % 96
+            p96 = np.bincount(ph, weights=w_fast, minlength=96).astype(np.float64)
+            s_s = np.convolve(np.concatenate([p96[-2:], p96, p96[:2]]), k5, mode="valid")
+            med_s = max(1e-9, float(np.median(s_s)))
+            mx = float(np.max(s_s))
+            return (mx - med_s) / med_s if mx > 1e-9 else 0.0
+
         def _refine_sub_center(center_b: float, span: float = 1.2) -> dict:
-            best_m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, center_b)
             if not allow_refine:
+                best_b = center_b
+                best_sc = _sub_c_fast(center_b)
                 for off in (-0.4, 0.4, -0.8, 0.8):
                     cb = center_b + off
                     if 68.0 <= cb <= 200.0:
-                        m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, cb)
-                        if m["sub_c"] > best_m["sub_c"]:
-                            best_m = m
-                return best_m
+                        sc = _sub_c_fast(cb)
+                        if sc > best_sc:
+                            best_sc = sc
+                            best_b = cb
+                return AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, best_b)
+            best_b = center_b
+            best_sc = _sub_c_fast(center_b)
             for cb in np.arange(center_b - span, center_b + span + 0.02, 0.08):
                 if 68.0 <= cb <= 200.0:
-                    m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, float(cb))
-                    if m["sub_c"] > best_m["sub_c"]:
-                        best_m = m
-            b0 = best_m["bpm"]
+                    sc = _sub_c_fast(float(cb))
+                    if sc > best_sc:
+                        best_sc = sc
+                        best_b = float(cb)
+            b0 = best_b
             for cb in np.arange(b0 - 0.12, b0 + 0.13, 0.02):
-                m = AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, float(cb))
-                if m["sub_c"] > best_m["sub_c"]:
-                    best_m = m
-            return best_m
+                if 68.0 <= cb <= 200.0:
+                    sc = _sub_c_fast(float(cb))
+                    if sc > best_sc:
+                        best_sc = sc
+                        best_b = float(cb)
+            return AudioProcessorService._evaluar_metrica_sub_bpm(t_vec, w_punch, w_sub_on, best_b)
 
         if d_cur["third_sub"] >= 0.72:
             for factor, label_f, min_ratio in ((0.75, "4/3", 1.15), (2.0 / 3.0, "3/2", 1.10)):
@@ -676,64 +851,72 @@ class AudioProcessorService:
         return cand_bpm, "", d_cur
 
     @staticmethod
-    def _resolver_bpm_y_downbeat_acustico(ruta: str, bpm_hint: float = 0.0, incluir_cola: bool = False) -> tuple:
+    def _resolver_bpm_y_downbeat_acustico(ruta: str, bpm_hint: float = 0.0, incluir_cola: bool = False, audio_ctx: dict = None) -> tuple:
         """Resuelve en una única pasada decodificada:
         (bpm_exacto, trim_start_ms, first_downbeat_ms, trim_end_ms).
         Combina autocorrelación FFT normalizada (70-185 BPM) con barrido dual de fase plegada
         (Phase-Fold Peak Sharpness) sobre inicio/medio y tramo final para eliminar la deriva de grid
         y anclar el Beatgrid 1.0.0 exactamente en el borde frontal del ataque del bombo."""
         fallback_bpm = round(float(bpm_hint), 2) if bpm_hint and float(bpm_hint) > 20.0 else 128.0
-        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
+        if not audio_ctx and (not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024):
             return (fallback_bpm, 0.0, 0.0, 0.0)
 
         try:
             import soundfile as sf
             import numpy as np
 
-            try:
-                info = sf.info(ruta)
-                sr = int(info.samplerate)
-                total_frames = int(info.frames)
-                dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
+            if isinstance(audio_ctx, dict) and audio_ctx.get("sr") and audio_ctx.get("head_mono") is not None:
+                sr = int(audio_ctx["sr"])
+                total_frames = int(audio_ctx.get("total_frames") or len(audio_ctx["head_mono"]))
+                dur_total = float(audio_ctx.get("dur_total") or (float(total_frames) / float(sr) if sr > 0 else 0.0))
                 dur_total_ms = round(dur_total * 1000.0, 1)
+                mono_head = audio_ctx["head_mono"]
+                extra_windows = list(audio_ctx.get("windows") or [])
+            else:
+                try:
+                    info = sf.info(ruta)
+                    sr = int(info.samplerate)
+                    total_frames = int(info.frames)
+                    dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
+                    dur_total_ms = round(dur_total * 1000.0, 1)
 
-                head_sec = min(58.0, dur_total)
-                head_frames = min(total_frames, max(1, int(round(head_sec * sr))))
-                d_head, _ = sf.read(ruta, start=0, frames=head_frames, dtype='float32')
-                mono_head = np.mean(d_head, axis=1) if d_head.ndim > 1 else d_head
+                    head_sec = min(58.0, dur_total)
+                    head_frames = min(total_frames, max(1, int(round(head_sec * sr))))
+                    d_head, _ = sf.read(ruta, start=0, frames=head_frames, dtype='float32')
+                    mono_head = np.mean(d_head, axis=1) if d_head.ndim > 1 else d_head
 
-                extra_windows = []
-                if dur_total > 110.0:
-                    for w_frac, w_sec in ((0.30, 32.0), (0.66, 35.0)):
-                        off_w = round(dur_total * w_frac, 3)
+                    extra_windows = []
+                    if dur_total > 110.0:
+                        for w_frac, w_sec in ((0.30, 32.0), (0.66, 35.0)):
+                            off_w = round(dur_total * w_frac, 3)
+                            st_w = min(total_frames - 1, int(round(off_w * sr)))
+                            fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - off_w - 1.5)) * sr)))
+                            if fr_w > sr * 8:
+                                dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
+                                mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                                extra_windows.append((off_w, mw))
+                    elif dur_total > 50.0:
+                        off_w = round(dur_total * 0.55, 3)
                         st_w = min(total_frames - 1, int(round(off_w * sr)))
-                        fr_w = min(total_frames - st_w, int(round(min(w_sec, max(8.0, dur_total - off_w - 1.5)) * sr)))
+                        fr_w = min(total_frames - st_w, int(round(25.0 * sr)))
                         if fr_w > sr * 8:
                             dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
                             mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
                             extra_windows.append((off_w, mw))
-                elif dur_total > 50.0:
-                    off_w = round(dur_total * 0.55, 3)
-                    st_w = min(total_frames - 1, int(round(off_w * sr)))
-                    fr_w = min(total_frames - st_w, int(round(25.0 * sr)))
-                    if fr_w > sr * 8:
-                        dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
-                        mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
-                        extra_windows.append((off_w, mw))
-            except Exception:
-                mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=58.0)
-                if mono_head is None or len(mono_head) == 0:
-                    return (fallback_bpm, 0.0, 0.0, 0.0)
-                total_frames = len(mono_head)
-                dur_total = float(total_frames) / float(sr)
-                dur_total_ms = round(dur_total * 1000.0, 1)
-                extra_windows = []
+                except Exception:
+                    mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=58.0)
+                    if mono_head is None or len(mono_head) == 0:
+                        return (fallback_bpm, 0.0, 0.0, 0.0)
+                    total_frames = len(mono_head)
+                    dur_total = float(total_frames) / float(sr)
+                    dur_total_ms = round(dur_total * 1000.0, 1)
+                    extra_windows = []
 
             if mono_head is None or len(mono_head) < max(64, int(sr * 0.25)):
                 return (fallback_bpm, 0.0, 0.0, dur_total_ms)
 
             trim_start_ms, trim_end_ms = AudioProcessorService._calcular_silence_trim_cabecera_y_cola(
-                ruta, sr, total_frames, mono_head, sr, incluir_cola=incluir_cola
+                ruta, sr, total_frames, mono_head, sr, incluir_cola=incluir_cola, audio_ctx=audio_ctx
             )
 
             on_early_punch, on_early_bb, env_early_sub, actual_fs = AudioProcessorService._extraer_envolventes_bpm_grid(mono_head, sr)
@@ -767,6 +950,12 @@ class AudioProcessorService:
                 if pw is not None and len(pw) > 100:
                     osw = np.maximum(0.0, np.diff(sw, prepend=sw[0]))
                     windows_data.append((off_w, pw, bw, sw, osw, float(np.percentile(pw, 95))))
+
+            if isinstance(audio_ctx, dict):
+                audio_ctx["_bpm_envelopes"] = {
+                    "fs": actual_fs,
+                    "windows": windows_data,
+                }
 
             # Autocorrelación FFT por ventana (punch + sub-kick) para no quedar atrapado en intros o síncopas 4/3
             lag_min = max(4, int(actual_fs * 60.0 / 185.0))
@@ -872,23 +1061,49 @@ class AudioProcessorService:
                 return smoothed, folded, b_sec, nb
 
             def _make_coarse_trace(t_vec, w_vec):
-                c_dec = 4
+                c_dec = 8
                 n_c = len(w_vec) // c_dec
                 if n_c < 64:
                     return t_vec, w_vec
                 w_c = np.max(w_vec[:n_c * c_dec].reshape((n_c, c_dec)), axis=1)
-                t_c = t_vec[:n_c * c_dec:c_dec] + (1.5 / actual_fs)
+                t_c = t_vec[:n_c * c_dec:c_dec] + (3.5 / actual_fs)
                 return t_c, w_c
 
             t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
-            _COARSE_BINS = 160
+            _COARSE_BINS = 96
+
+            def _make_sweep_trace(t_vec, w_vec):
+                s_dec = 2
+                n_s = len(w_vec) // s_dec
+                if n_s < 128:
+                    return t_vec, w_vec
+                w_s = np.max(w_vec[:n_s * s_dec].reshape((n_s, s_dec)), axis=1)
+                t_s = t_vec[:n_s * s_dec:s_dec] + (0.5 / actual_fs)
+                return t_s, w_s
+
+            t_sweep, w_sweep = _make_sweep_trace(t_all, w_bpm_all)
 
             def _fold_score_fast(cand_bpm: float) -> float:
                 if cand_bpm < 60.0 or cand_bpm > 205.0:
                     return -1.0
                 scale = (float(cand_bpm) / 60.0) * float(_COARSE_BINS)
-                ph_idx = (t_coarse * scale).astype(np.int64) % _COARSE_BINS
+                ph_idx = (t_coarse * scale).astype(np.int32) % _COARSE_BINS
                 folded = np.bincount(ph_idx, weights=w_coarse, minlength=_COARSE_BINS).astype(np.float64)
+                padded = np.concatenate([folded[-2:], folded, folded[:2]])
+                prof = np.convolve(padded, smooth_k, mode='valid')
+                med = float(np.median(prof))
+                if med <= 1e-12:
+                    return float(np.max(prof))
+                return float(np.max(prof) - med) / med
+
+            def _fold_score_sweep(cand_bpm: float) -> float:
+                if cand_bpm < 60.0 or cand_bpm > 205.0:
+                    return -1.0
+                b_sec = 60.0 / float(cand_bpm)
+                nb = max(96, int(round(b_sec * 250.0)))
+                scale = (float(cand_bpm) / 60.0) * float(nb)
+                ph_idx = (t_sweep * scale).astype(np.int32) % nb
+                folded = np.bincount(ph_idx, weights=w_sweep, minlength=nb).astype(np.float64)
                 padded = np.concatenate([folded[-2:], folded, folded[:2]])
                 prof = np.convolve(padded, smooth_k, mode='valid')
                 med = float(np.median(prof))
@@ -905,15 +1120,22 @@ class AudioProcessorService:
                     return float(np.max(prof))
                 return float(np.max(prof) - med) / med
 
-            # Construir candidatos de todas las ventanas rítmicas + subarmónicos 4/3, 3/2, 0.5x + octava 2x + bpm_hint
-            raw_centers = [s_bpm for _, s_bpm in seed_bpms]
+            # Pre-deduplicar semillas por clúster antes de expandir múltiplos armónicos 4/3, 3/2, 0.5x, 2x
+            ordered_seeds = [s_bpm for _, s_bpm in sorted(seed_bpms, key=lambda x: x[0], reverse=True)]
             if bpm_hint and float(bpm_hint) > 40.0:
-                raw_centers.append(float(bpm_hint))
-            if not raw_centers:
-                raw_centers = [coarse_bpm]
+                ordered_seeds.append(float(bpm_hint))
+            if not ordered_seeds:
+                ordered_seeds = [coarse_bpm]
+
+            raw_clusters = []
+            for s_val in ordered_seeds:
+                if not any(abs(s_val - u) < 0.25 for u in raw_clusters):
+                    raw_clusters.append(s_val)
+                    if len(raw_clusters) >= 6:
+                        break
 
             unique_centers = []
-            for c_raw in raw_centers:
+            for c_raw in raw_clusters:
                 cands_c = [c_raw]
                 if c_raw < 96.0 and c_raw * 2.0 <= 185.0:
                     cands_c.append(c_raw * 2.0)
@@ -933,7 +1155,13 @@ class AudioProcessorService:
             for center in unique_centers:
                 c_best_b = center
                 c_best_s = -1.0
-                for cb in np.arange(center - 0.72, center + 0.74, 0.04):
+                for cb in np.arange(center - 0.72, center + 0.74, 0.08):
+                    sc = _fold_score_fast(float(cb))
+                    if sc > c_best_s:
+                        c_best_s = sc
+                        c_best_b = float(cb)
+                z_center = c_best_b
+                for cb in np.arange(z_center - 0.10, z_center + 0.11, 0.02):
                     sc = _fold_score_fast(float(cb))
                     if sc > c_best_s:
                         c_best_s = sc
@@ -952,15 +1180,17 @@ class AudioProcessorService:
                 if len(cand_fine_centers) >= 2:
                     break
 
-            best_score = -1.0
+            best_sw_score = -1.0
             for c_f in cand_fine_centers:
                 for cb in np.arange(c_f - 0.08, c_f + 0.082, 0.01):
-                    sc = _fold_score(float(cb))
-                    if sc > best_score:
-                        best_score = sc
+                    sc = _fold_score_sweep(float(cb))
+                    if sc > best_sw_score:
+                        best_sw_score = sc
                         best_bpm = float(cb)
 
-            for cb in np.arange(best_bpm - 0.025, best_bpm + 0.026, 0.005):
+            best_score = -1.0
+            zoom_c = best_bpm
+            for cb in np.arange(zoom_c - 0.025, zoom_c + 0.026, 0.005):
                 sc = _fold_score(float(cb))
                 if sc > best_score:
                     best_score = sc
@@ -993,13 +1223,20 @@ class AudioProcessorService:
                     c2 = best_bpm * 2.0
                     best_b2 = c2
                     best_s2_f = _fold_score_fast(c2)
-                    for cb in np.arange(c2 - 0.72, c2 + 0.74, 0.04):
+                    for cb in np.arange(c2 - 0.72, c2 + 0.74, 0.08):
+                        sc = _fold_score_fast(float(cb))
+                        if sc > best_s2_f:
+                            best_s2_f = sc
+                            best_b2 = float(cb)
+                    z2 = best_b2
+                    for cb in np.arange(z2 - 0.10, z2 + 0.11, 0.02):
                         sc = _fold_score_fast(float(cb))
                         if sc > best_s2_f:
                             best_s2_f = sc
                             best_b2 = float(cb)
                     best_s2 = _fold_score(best_b2)
-                    for cb in np.arange(best_b2 - 0.06, best_b2 + 0.062, 0.005):
+                    z2_fine = best_b2
+                    for cb in np.arange(z2_fine - 0.06, z2_fine + 0.062, 0.005):
                         sc = _fold_score(float(cb))
                         if sc > best_s2:
                             best_s2 = sc
@@ -1030,15 +1267,23 @@ class AudioProcessorService:
                 t_all, w_punch_all, w_bb_all, w_sub_lvl_all, w_sub_on_all = _cat_windows(strong_drums)
                 w_bpm_all = w_punch_all * 0.65 + w_bb_all * 0.35
                 t_coarse, w_coarse = _make_coarse_trace(t_all, w_bpm_all)
+                t_sweep, w_sweep = _make_sweep_trace(t_all, w_bpm_all)
                 # Re-afinar BPM ±0.35 BPM en modo rápido y luego fine exacto sobre ventanas limpias
                 best_f_clean = _fold_score_fast(best_bpm)
-                for cb in np.arange(best_bpm - 0.36, best_bpm + 0.38, 0.02):
+                for cb in np.arange(best_bpm - 0.36, best_bpm + 0.38, 0.04):
                     sc = _fold_score_fast(float(cb))
                     if sc > best_f_clean:
                         best_f_clean = sc
                         best_bpm = float(cb)
+                z_cln = best_bpm
+                for cb in np.arange(z_cln - 0.06, z_cln + 0.065, 0.015):
+                    sc = _fold_score_sweep(float(cb))
+                    if sc > best_f_clean:
+                        best_f_clean = sc
+                        best_bpm = float(cb)
                 best_s_clean = _fold_score(best_bpm)
-                for cb in np.arange(best_bpm - 0.04, best_bpm + 0.042, 0.004):
+                z_cln_f = best_bpm
+                for cb in np.arange(z_cln_f - 0.03, z_cln_f + 0.032, 0.004):
                     sc = _fold_score(float(cb))
                     if sc > best_s_clean:
                         best_s_clean = sc
@@ -1052,13 +1297,21 @@ class AudioProcessorService:
             if metric_fix:
                 best_bpm = resolved_sub_bpm
                 best_f_m = _fold_score_fast(best_bpm)
-                for cb in np.arange(best_bpm - 0.60, best_bpm + 0.62, 0.02):
+                for cb in np.arange(best_bpm - 0.60, best_bpm + 0.62, 0.04):
                     sc = _fold_score_fast(float(cb))
                     if sc > best_f_m:
                         best_f_m = sc
                         best_bpm = float(cb)
+                z_m = best_bpm
+                best_sw_m = _fold_score_sweep(z_m)
+                for cb in np.arange(z_m - 0.08, z_m + 0.085, 0.015):
+                    sc = _fold_score_sweep(float(cb))
+                    if sc > best_sw_m:
+                        best_sw_m = sc
+                        best_bpm = float(cb)
                 best_s_m = _fold_score(best_bpm)
-                for cb in np.arange(best_bpm - 0.06, best_bpm + 0.062, 0.004):
+                z_mf = best_bpm
+                for cb in np.arange(z_mf - 0.04, z_mf + 0.042, 0.004):
                     sc = _fold_score(float(cb))
                     if sc > best_s_m:
                         best_s_m = sc
@@ -1186,7 +1439,7 @@ class AudioProcessorService:
         return (phi_beat_sec, float(half_beat_ratio), float(on_v / max(1e-9, float(np.median(k_score_vec)))))
 
     @staticmethod
-    def validar_beatgrid_acustico(ruta: str, bpm: float, first_downbeat_ms: float) -> dict:
+    def validar_beatgrid_acustico(ruta: str, bpm: float, first_downbeat_ms: float, audio_ctx: dict = None) -> dict:
         """Audita objetivamente si un (bpm, first_downbeat_ms) dado sigue clavado al ataque real
         del bombo a lo largo de múltiples ventanas de la pista o si sufre deriva / desfase / contratiempo."""
         res_base = {
@@ -1199,7 +1452,7 @@ class AudioProcessorService:
             "windows_checked": 0,
             "expected_downbeat_ms": float(first_downbeat_ms or 0.0),
         }
-        if not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024:
+        if not audio_ctx and (not ruta or not os.path.exists(ruta) or os.path.getsize(ruta) < 1024):
             res_base["error"] = "Archivo no encontrado"
             return res_base
 
@@ -1216,20 +1469,30 @@ class AudioProcessorService:
             import soundfile as sf
             import numpy as np
 
-            try:
-                info = sf.info(ruta)
-                sr = int(info.samplerate)
-                total_frames = int(info.frames)
-                dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
-            except Exception as exc_sf:
-                # Intentar decodificación resiliente si libFLAC/libsndfile falla en seek/cabecera
-                mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=58.0)
-                if mono_head is None or len(mono_head) < max(64, int(sr * 0.5)):
+            pre_env = audio_ctx.get("_bpm_envelopes") if isinstance(audio_ctx, dict) else None
+            if isinstance(audio_ctx, dict) and audio_ctx.get("sr") and audio_ctx.get("total_frames"):
+                sr = int(audio_ctx["sr"])
+                total_frames = int(audio_ctx["total_frames"])
+                dur_total = float(audio_ctx.get("dur_total") or (float(total_frames) / float(sr) if sr > 0 else 0.0))
+                if not audio_ctx.get("integ_ok", True):
                     res_base["grid_status"] = "corrupt"
-                    res_base["error"] = str(exc_sf)
+                    res_base["error"] = audio_ctx.get("integ_msg") or "Stream truncado"
                     return res_base
-                total_frames = len(mono_head)
-                dur_total = float(total_frames) / float(sr)
+            else:
+                try:
+                    info = sf.info(ruta)
+                    sr = int(info.samplerate)
+                    total_frames = int(info.frames)
+                    dur_total = float(total_frames) / float(sr) if sr > 0 else 0.0
+                except Exception as exc_sf:
+                    # Intentar decodificación resiliente si libFLAC/libsndfile falla en seek/cabecera
+                    mono_head, sr = AudioProcessorService._cargar_audio_head_resiliente(ruta, max_sec=58.0)
+                    if mono_head is None or len(mono_head) < max(64, int(sr * 0.5)):
+                        res_base["grid_status"] = "corrupt"
+                        res_base["error"] = str(exc_sf)
+                        return res_base
+                    total_frames = len(mono_head)
+                    dur_total = float(total_frames) / float(sr)
 
             if sr <= 0 or total_frames <= 0:
                 res_base["grid_status"] = "corrupt"
@@ -1259,11 +1522,40 @@ class AudioProcessorService:
             db_f = float(first_downbeat_ms or 0.0)
             grid_phase_ms = db_f % beat_ms
 
+            pre_fs = float(pre_env.get("fs") or 0.0) if pre_env else 0.0
+            pre_wins = list(pre_env.get("windows") or ()) if pre_env else []
+
             window_results = []
             for w_off, st_w, fr_w in win_specs:
-                dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
-                mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
-                pw, bw, sw, fs = AudioProcessorService._extraer_envolventes_bpm_grid(mw, sr)
+                pw = bw = sw = None
+                fs = pre_fs
+                if pre_wins and pre_fs > 0.0:
+                    w_sec_target = float(fr_w) / float(sr)
+                    for pw_off, p_arr, b_arr, s_arr, _, _ in pre_wins:
+                        if abs(float(pw_off) - float(w_off)) <= 0.05:
+                            n_need = min(len(p_arr), max(1, int(round(w_sec_target * pre_fs))))
+                            if n_need >= int(pre_fs * 2.0):
+                                pw = p_arr[:n_need]
+                                bw = b_arr[:n_need]
+                                sw = s_arr[:n_need]
+                            break
+
+                if pw is None and isinstance(audio_ctx, dict) and audio_ctx.get("head_mono") is not None:
+                    hm = audio_ctx["head_mono"]
+                    if w_off == 0.0 and len(hm) >= st_w + min(len(hm), fr_w):
+                        mw = hm[st_w : st_w + fr_w]
+                        pw, bw, sw, fs = AudioProcessorService._extraer_envolventes_bpm_grid(mw, sr)
+                    else:
+                        for ctx_off, ctx_mw in (audio_ctx.get("windows") or ()):
+                            if abs(float(ctx_off) - float(w_off)) <= 0.05 and len(ctx_mw) >= fr_w // 2:
+                                pw, bw, sw, fs = AudioProcessorService._extraer_envolventes_bpm_grid(ctx_mw[:min(len(ctx_mw), fr_w)], sr)
+                                break
+
+                if pw is None:
+                    dw, _ = sf.read(ruta, start=st_w, frames=fr_w, dtype='float32')
+                    mw = np.mean(dw, axis=1) if dw.ndim > 1 else dw
+                    pw, bw, sw, fs = AudioProcessorService._extraer_envolventes_bpm_grid(mw, sr)
+
                 if pw is None or len(pw) < int(fs * 2.0):
                     continue
                 tw = w_off + np.arange(len(pw), dtype=np.float64) / fs
@@ -1419,7 +1711,7 @@ class AudioProcessorService:
         return trim_start_ms, downbeat_ms
 
     @staticmethod
-    def analizar_track_avanzado(ruta: str, verificar_beatgrid: bool = False, fast_mode: bool = True) -> dict:
+    def analizar_track_avanzado(ruta: str, verificar_beatgrid: bool = False, fast_mode: bool = True, allow_online: bool = True, audio_ctx: dict = None) -> dict:
         filename = os.path.basename(ruta)
         ext = os.path.splitext(filename)[1].lower()
         artist_fb, title_fb = AudioProcessorService._parsear_nombre(filename)
@@ -1617,7 +1909,7 @@ class AudioProcessorService:
         if bpm <= 20.0 or (trim_start_ms <= 0.0 and first_downbeat_ms <= 0.0) or not fast_mode:
             try:
                 bpm_acustico, t_start_res, d_down_res, t_end_res = AudioProcessorService._resolver_bpm_y_downbeat_acustico(
-                    ruta, bpm_hint=bpm, incluir_cola=True
+                    ruta, bpm_hint=bpm, incluir_cola=True, audio_ctx=audio_ctx
                 )
                 if bpm <= 20.0 or (bpm_acustico > 20.0 and (not fast_mode or abs(bpm - bpm_acustico) >= 0.05)):
                     bpm = bpm_acustico
@@ -1634,7 +1926,7 @@ class AudioProcessorService:
         # Tonalidad acústica real (reemplaza cualquier tag erróneo o faltante; jamás inventar por tamaño de archivo)
         if not fast_mode or not key or key == "--":
             try:
-                key_res = AudioProcessorService.detectar_tonalidad_acustica(ruta, existing_key=key)
+                key_res = AudioProcessorService.detectar_tonalidad_acustica(ruta, existing_key=key, audio_ctx=audio_ctx)
                 dsp_key = str(key_res.get("key") or "").strip()
                 best_r = float(key_res.get("confidence") or 0.0)
                 tag_r = float(key_res.get("tag_confidence") if key_res.get("tag_confidence") is not None else -1.0)
@@ -1659,7 +1951,7 @@ class AudioProcessorService:
         dur_str = f"{mins}:{secs:02d}" if duration_sec > 0 else "5:30"
         
         # Cálculo DSP acústico real de Energía (RMS + Crest Factor) y Bailabilidad
-        dsp_energy, dsp_dance = AudioProcessorService.calcular_dsp_energia_y_bailabilidad(ruta, bpm=bpm)
+        dsp_energy, dsp_dance = AudioProcessorService.calcular_dsp_energia_y_bailabilidad(ruta, bpm=bpm, audio_ctx=audio_ctx)
         energy = dsp_energy
         if danceability_val <= 0:
             danceability_val = dsp_dance
@@ -1685,7 +1977,8 @@ class AudioProcessorService:
                 key=key,
                 energy=energy,
                 danceability=danceability_val,
-                filepath=ruta
+                filepath=ruta,
+                audio_ctx=audio_ctx
             )
             if not mood_val:
                 mood_val = mood_res.get("mood", "Peak Time")
@@ -1709,7 +2002,7 @@ class AudioProcessorService:
             tactical_comment = f"[{bpm:.1f} BPM | {key}] Intro limpia 32b • Drop contundente • Outro 64b"
 
         # Resolución y normalización canónica de Género y Subgénero (corrige tags erróneos por Tier 0/1)
-        allow_online_lookup = (not genre_val or genre_val == "Desconocido")
+        allow_online_lookup = bool(allow_online and (not genre_val or genre_val == "Desconocido"))
         try:
             canon_g, canon_sub = AudioProcessorService.normalizar_genero_y_subgenero_canonico(
                 raw_genre=genre_val if not allow_online_lookup else "",

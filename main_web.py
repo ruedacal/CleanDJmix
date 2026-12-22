@@ -624,6 +624,20 @@ def guardar_cambios_track(track):
     try:
         from infrastructure.audio_processor import AudioProcessorService
         ok = AudioProcessorService.escribir_metadatos_pro(path, track)
+        if ok and getattr(audit_svc, "db_cache", None):
+            try:
+                mt = float(os.path.getmtime(path))
+                sz = int(os.path.getsize(path))
+                audit_svc.db_cache.sync_audit_stats([(path, mt, sz)])
+                prev = audit_svc.db_cache.get_metadata_by_paths([path]).get(path)
+                if isinstance(prev, dict):
+                    merged = dict(prev)
+                    for mk, mv in track.items():
+                        if mv is not None:
+                            merged[mk] = mv
+                    audit_svc.db_cache.set_metadata_batch([(path, mt, sz, json.dumps(merged))])
+            except Exception:
+                pass
         return {"status": "ok" if ok else "error"}
     except Exception as e:
         print(f"[ERROR GUARDAR TRACK] {e}")
@@ -826,7 +840,11 @@ def sanitizar_metadatos_pistas(tracks, guardar_en_disco=False):
             p = t.get("path") or t.get("f")
             if guardar_en_disco and p and os.path.exists(p):
                 try:
-                    AudioProcessorService.escribir_metadatos_pro(p, t_copy)
+                    if AudioProcessorService.escribir_metadatos_pro(p, t_copy, modo_rapido=True):
+                        if getattr(audit_svc, "db_cache", None):
+                            mt = os.path.getmtime(p)
+                            sz = os.path.getsize(p)
+                            audit_svc.db_cache.sync_audit_stats([(p, mt, sz)])
                 except Exception as err:
                     print(f"[SANITIZER ERROR ESCRITURA] {err}")
         else:

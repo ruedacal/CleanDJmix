@@ -248,3 +248,38 @@ def test_stale_v1_audit_and_ram_metadata_cache_invalidated(monkeypatch, tmp_path
     assert track_path in svc.db_cache.get_metadata_batch([(track_path, mtime, fsize)])
     assert svc.db_cache.get_metadata_batch([(track_path, mtime + 5.0, fsize)]) == {}
     assert svc.db_cache.get_metadata_batch([(track_path, mtime, fsize + 128)]) == {}
+
+
+def test_post_audit_tag_and_cover_injection_keeps_cache_valid(monkeypatch, tmp_path):
+    from PIL import Image
+
+    svc = _make_isolated_service(monkeypatch, tmp_path)
+    music_dir = tmp_path / "cached_flow"
+    music_dir.mkdir()
+    track_path = str(music_dir / "Artist - Track.flac")
+    _write_synthetic_flac(track_path, mode="dark_intro")
+
+    cover_file = music_dir / "folder.jpg"
+    Image.new("RGB", (200, 200), color=(30, 120, 220)).save(str(cover_file), format="JPEG")
+
+    opts = {"fftLossless": True, "beatgrid": True, "hotCues8": True, "trimSilences": True}
+    scan1 = svc.iniciar_auditoria(str(music_dir), opts=opts)
+    assert scan1["total"] == 1
+    assert scan1["tracks"][0]["beatgrid_v6"] is True
+    assert scan1["tracks"][0]["audit_cached"] is False
+
+    # Inyectar carátula + metadatos cambia tamaño y mtime en disco
+    res_cov = svc.inyectar_caratulas_lote(scan1["tracks"])
+    assert res_cov["actualizadas"] == 1
+    res_meta = svc.inyectar_lote_metadatos(scan1["tracks"])
+    assert res_meta["inyectados"] == 1
+
+    # Un segundo escaneo inmediato debe reutilizar al 100% la caché SQLite/RAM sin recalcular DSP
+    scan2 = svc.iniciar_auditoria(str(music_dir), opts=opts)
+    assert scan2["total"] == 1
+    trk2 = scan2["tracks"][0]
+    assert trk2["audit_cached"] is True
+    assert trk2["beatgrid_v6"] is True
+    assert trk2["is_audited"] is True
+    assert trk2["es_fake"] is False
+    assert trk2["cutoff_khz"] == scan1["tracks"][0]["cutoff_khz"]
