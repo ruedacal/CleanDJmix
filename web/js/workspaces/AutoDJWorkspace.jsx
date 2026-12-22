@@ -1,5 +1,5 @@
 import { ShellIcons as Icons } from '../shell/icons.jsx';
-import { NV2_COLORS, DEFAULT_VINYL_SVG, getValidCover, getHarmonicKeyDisplay } from '../data/constants.js';
+import { NV2_COLORS, DEFAULT_VINYL_SVG, getValidCover, getHarmonicKeyDisplay, countLibraryTracks } from '../data/constants.js';
 import { CamelotKeyBadge } from '../shell/workspace-ui.jsx';
 import { AutoDjAudioEngine } from '../services/autoDjAudioEngine.js';
 
@@ -1686,7 +1686,7 @@ export const AutoDJWorkspace = ({
                                         <option value="__ALL_LIBS__">Todas las colecciones ({libraries.length})</option>
                                         {libraries.map((lib) => (
                                             <option key={lib.id} value={lib.id}>
-                                                {lib.name} ({(lib.tracks || []).length} pistas)
+                                                {lib.name} ({countLibraryTracks(lib)} pistas)
                                             </option>
                                         ))}
                                     </select>

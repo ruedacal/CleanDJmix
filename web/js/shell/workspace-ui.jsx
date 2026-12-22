@@ -1,4 +1,5 @@
 import { ShellIcons as Icons } from './icons.jsx';
+import { countLibraryTracks } from '../data/constants.js';
 
 const { useState, useEffect, useRef } = React;
 
@@ -363,7 +364,7 @@ export const IngestDropzone = ({
                                 >
                                     {customLibraries.map(lib => (
                                         <option key={lib.id} value={lib.id}>
-                                            {lib.name} ({lib.folders?.reduce((acc, f) => acc + (f.tracks?.length || 0), 0) || 0} pistas)
+                                            {lib.name} ({countLibraryTracks(lib)} pistas)
                                         </option>
                                     ))}
                                 </select>

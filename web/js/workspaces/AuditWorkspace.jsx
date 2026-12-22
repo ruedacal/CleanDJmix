@@ -17,7 +17,9 @@ import {
     getValidCover, 
     NV2_COLORS, 
     CAMELOT_TO_MUSICAL, 
-    getHarmonicKeyDisplay 
+    getHarmonicKeyDisplay,
+    resolveLibrary,
+    extractLibraryTracks
 } from '../data/constants.js';
 import { 
     CAMELOT_WHEEL_DATA, 
@@ -889,22 +891,8 @@ export const AuditWorkspace = ({
 
     // Cargar la colección guardada de la app en la tabla de auditoría
     const handleCargarColeccionGuardada = (targetLibId = null) => {
-        const activeLib = (targetLibId && (customLibraries || []).find(l => l.id === targetLibId))
-            || (customLibraries || []).find(l => l.id === activeCustomLibId) 
-            || (customLibraries && customLibraries[0]);
-        const colTracks = [];
-        const seenKeys = new Set();
-        if (activeLib && activeLib.folders) {
-            activeLib.folders.forEach(f => {
-                (f.tracks || []).forEach(tr => {
-                    const key = tr.path || tr.filepath || tr.f || tr.id;
-                    if (!seenKeys.has(key)) {
-                        seenKeys.add(key);
-                        colTracks.push(tr);
-                    }
-                });
-            });
-        }
+        const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+        const colTracks = extractLibraryTracks(activeLib);
         if (colTracks.length > 0) {
             setTracks(colTracks);
             setSelectedTrack(colTracks[0]?.id || null);
@@ -3636,7 +3624,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     {/* DERECHA: Vista y Herramientas (Columnas, HUD, Inspector) + Feedback & Cancelar */}
                     <div className="flex items-center gap-2 shrink-0 ml-auto">
                         {saveFeedback && (
-                            <span className="text-xs font-mono text-djgreen-400 font-bold animate-pulse hidden md:inline">
+                            <span
+                                className="text-xs font-mono text-djgreen-400 font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md"
+                                title={saveFeedback}
+                            >
                                 {saveFeedback}
                             </span>
                         )}
@@ -4161,8 +4152,6 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             )}
                         </div>
                     </div>
-
-                    {saveFeedback && <span className="text-xs font-mono text-djgreen-400 font-bold animate-pulse shrink-0">{saveFeedback}</span>}
                 </div>
 
                 <div className="flex-1 min-h-0 flex overflow-hidden relative">

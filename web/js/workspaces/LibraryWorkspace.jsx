@@ -5,7 +5,7 @@ import { TAXONOMY_TREE } from '../data/djCatalog.js';
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
 import { TableHarmonicWaveform, formatMsToTime, parseDurationMs } from '../waveforms/index.js';
-import { DEFAULT_VINYL_SVG, getValidCover } from '../data/constants.js';
+import { DEFAULT_VINYL_SVG, getValidCover, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
 import { useDrawerResize } from '../shell/hooks.js';
 import { CamelotKeyBadge, SectionTitle } from '../shell/workspace-ui.jsx';
 
@@ -1506,20 +1506,7 @@ export const LibraryWorkspace = ({
     };
 
     // Colección completa: pistas en raíz + pistas en todas las carpetas (sin duplicados)
-    const allLibTracks = useMemo(() => {
-        const map = new Map();
-        (currentLib.tracks || []).forEach(t => {
-            const k = t.id || t.path || t.file_path || t.f || t.filename;
-            if (k) map.set(k, t);
-        });
-        (currentLib.folders || []).forEach(f => {
-            (f.tracks || []).forEach(t => {
-                const k = t.id || t.path || t.file_path || t.f || t.filename;
-                if (k && !map.has(k)) map.set(k, t);
-            });
-        });
-        return Array.from(map.values());
-    }, [currentLib]);
+    const allLibTracks = useMemo(() => extractLibraryTracks(currentLib), [currentLib]);
 
     const activeFolder = (currentLib.folders || []).find(f => f.id === selectedFolderId);
 
@@ -1737,11 +1724,15 @@ export const LibraryWorkspace = ({
                         }}
                         className="px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-mono text-white font-bold outline-none focus:border-cyan-400"
                     >
-                        {libraries.map(lib => (
-                            <option key={lib.id} value={lib.id}>
-                                {lib.name} ({lib.folders?.length || 0} carpetas)
-                            </option>
-                        ))}
+                        {libraries.map(lib => {
+                            const tCount = countLibraryTracks(lib);
+                            const fCount = Array.isArray(lib.folders) ? lib.folders.length : 0;
+                            return (
+                                <option key={lib.id} value={lib.id}>
+                                    {lib.name} ({tCount} {tCount === 1 ? 'pista' : 'pistas'}{fCount > 0 ? ` · ${fCount} carp.` : ''})
+                                </option>
+                            );
+                        })}
                     </select>
 
                     <div className="flex items-center gap-1">

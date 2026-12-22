@@ -118,4 +118,67 @@ export const POOL_COLUMN_CATEGORIES = [
     }
 ];
 
+/**
+ * Resuelve la colección objetivo a partir de `targetId`, `activeId` o la primera disponible.
+ */
+export function resolveLibrary(libraries = [], activeId = null, targetId = null) {
+    if (!Array.isArray(libraries) || libraries.length === 0) return null;
+    if (targetId !== null && targetId !== undefined && targetId !== '') {
+        const byTarget = libraries.find((l) => l && String(l.id) === String(targetId));
+        if (byTarget) return byTarget;
+    }
+    if (activeId !== null && activeId !== undefined && activeId !== '') {
+        const byActive = libraries.find((l) => l && String(l.id) === String(activeId));
+        if (byActive) return byActive;
+    }
+    return libraries[0] || null;
+}
+
+/**
+ * Extrae y deduplica todas las pistas de una colección (`lib`),
+ * recorriendo tanto `lib.tracks` (raíz) como el árbol recursivo de `lib.folders`.
+ */
+export function extractLibraryTracks(lib) {
+    if (!lib || typeof lib !== 'object') return [];
+    const colTracks = [];
+    const seenKeys = new Set();
+
+    const pushTrack = (tr) => {
+        if (!tr || typeof tr !== 'object') return;
+        // Ignorar referencias compactadas sin hidratar ({ __ref }) si carecen de datos reales
+        if (tr.__ref && !tr.path && !tr.file_path && !tr.filepath && !tr.f) return;
+        const rawKey = tr.path || tr.file_path || tr.filepath || tr.f || tr.id;
+        if (rawKey === undefined || rawKey === null || rawKey === '') return;
+        const key = String(rawKey);
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        colTracks.push(tr);
+    };
+
+    if (Array.isArray(lib.tracks)) {
+        lib.tracks.forEach(pushTrack);
+    }
+
+    const walkFolders = (folders) => {
+        if (!Array.isArray(folders)) return;
+        for (const f of folders) {
+            if (!f || typeof f !== 'object') continue;
+            if (Array.isArray(f.tracks)) f.tracks.forEach(pushTrack);
+            if (Array.isArray(f.subfolders)) walkFolders(f.subfolders);
+            if (Array.isArray(f.children)) walkFolders(f.children);
+        }
+    };
+    walkFolders(lib.folders);
+
+    return colTracks;
+}
+
+/**
+ * Devuelve el número total de pistas únicas contenidas en una colección (`lib`).
+ */
+export function countLibraryTracks(lib) {
+    return extractLibraryTracks(lib).length;
+}
+
+
 

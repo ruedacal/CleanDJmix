@@ -10,7 +10,7 @@ import { RegisterFlowModal } from './shell/register-modal.jsx';
 import { MapCamelotOverlay, MapNavOverlay, MapStatsHud, MapAcousticConsole, MAP_ZOOM_MIN, MAP_ZOOM_MAX } from './shell/map-overlays.jsx';
 import { classifyTrackGenre } from './modules/genreClassifier.ts';
 import { Phase1FastRecognizer } from './modules/Phase1FastRecognizer.ts';
-import { NV2_COLORS, DEFAULT_VINYL_SVG, getValidCover, CAMELOT_TO_MUSICAL, getHarmonicKeyDisplay } from './data/constants.js';
+import { NV2_COLORS, DEFAULT_VINYL_SVG, getValidCover, CAMELOT_TO_MUSICAL, getHarmonicKeyDisplay, extractLibraryTracks } from './data/constants.js';
 import { I18N_TRANSLATIONS } from './data/i18n.js';
 import { 
     CAMELOT_WHEEL_DATA, 
@@ -1650,7 +1650,7 @@ const App = () => {
         if (Array.isArray(customLibraries)) {
             const activeFirst = [...customLibraries].sort((a, b) => (a.id === activeCustomLibId ? -1 : b.id === activeCustomLibId ? 1 : 0));
             activeFirst.forEach((lib) => {
-                if (Array.isArray(lib?.tracks)) lib.tracks.forEach(pushTrack);
+                extractLibraryTracks(lib).forEach(pushTrack);
             });
         }
         return out;

@@ -2,6 +2,7 @@ const { useState, useEffect } = React;
 import { Icons } from '../shell/icons.jsx';
 
 import { apiClient } from '../services/apiClient.js';
+import { countLibraryTracks } from '../data/constants.js';
 /**
  * Modal Unificada de Exploración de Bibliotecas & Archivos
  * Compartida de forma 100% idéntica entre Auditoría, Cues, Sets, Maps, Pool y Radar.
@@ -169,7 +170,7 @@ export const UnifiedLibraryBrowserModal = ({
                                     >
                                         {customLibraries.map(lib => (
                                             <option key={lib.id} value={lib.id}>
-                                                {lib.name} ({lib.folders?.reduce((acc, f) => acc + (f.tracks?.length || 0), 0) || 0} pistas)
+                                                {lib.name} ({countLibraryTracks(lib)} pistas)
                                             </option>
                                         ))}
                                     </select>

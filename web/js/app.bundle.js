@@ -774,6 +774,172 @@
     ));
   };
 
+  // web/js/data/constants.js
+  var NV2_COLORS2 = [
+    { id: 1, name: "Kick / Intro", color: "#ef4444", text: "text-red-400", border: "border-red-500/50", bg: "bg-red-500/10", time: "00:00.215" },
+    { id: 2, name: "Hi-Hats In", color: "#f97316", text: "text-orange-400", border: "border-orange-500/50", bg: "bg-orange-500/10", time: "00:15.110" },
+    { id: 3, name: "Bassline", color: "#eab308", text: "text-yellow-400", border: "border-yellow-500/50", bg: "bg-yellow-500/10", time: "00:30.005" },
+    { id: 4, name: "Main Break", color: "#22c55e", text: "text-green-400", border: "border-green-500/50", bg: "bg-green-500/10", time: "01:00.120" },
+    { id: 5, name: "Drop 1 (Climax)", color: "#06b6d4", text: "text-cyan-400", border: "border-cyan-500/50", bg: "bg-cyan-500/10", time: "01:30.240" },
+    { id: 6, name: "Mid Break", color: "#22d3ee", text: "text-cyan-400", border: "border-blue-500/50", bg: "bg-blue-500/10", time: "02:30.400" },
+    { id: 7, name: "Drop 2 (Re-Kick)", color: "#a855f7", text: "text-purple-400", border: "border-purple-500/50", bg: "bg-purple-500/10", time: "03:00.510" },
+    { id: 8, name: "Outro Mix Point", color: "#ec4899", text: "text-pink-400", border: "border-pink-500/50", bg: "bg-pink-500/10", time: "04:15.000" }
+  ];
+  var DEFAULT_VINYL_SVG2 = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="12" fill="#0d0d14"/><circle cx="80" cy="80" r="58" fill="#14141f" stroke="#27273a" stroke-width="2"/><circle cx="80" cy="80" r="44" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.7"/><circle cx="80" cy="80" r="30" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.5"/><circle cx="80" cy="80" r="14" fill="#06b6d4"/><circle cx="80" cy="80" r="5" fill="#09090b"/></svg>');
+  function getValidCover(c) {
+    if (!c || typeof c !== "string") return DEFAULT_VINYL_SVG2;
+    if (c.startsWith("data:") || c.startsWith("http://") || c.startsWith("https://") || c.startsWith("/")) return c;
+    return "https://i.scdn.co/image/" + c;
+  }
+  var CAMELOT_TO_MUSICAL = {
+    "1A": "G#m",
+    "1B": "B",
+    "2A": "D#m",
+    "2B": "F#",
+    "3A": "A#m",
+    "3B": "C#",
+    "4A": "Fm",
+    "4B": "G#",
+    "5A": "Cm",
+    "5B": "D#",
+    "6A": "Gm",
+    "6B": "A#",
+    "7A": "Dm",
+    "7B": "F",
+    "8A": "Am",
+    "8B": "C",
+    "9A": "Em",
+    "9B": "G",
+    "10A": "Bm",
+    "10B": "D",
+    "11A": "F#m",
+    "11B": "A",
+    "12A": "C#m",
+    "12B": "E"
+  };
+  function getHarmonicKeyDisplay(k) {
+    if (!k || k === "--") return "--";
+    const clean = String(k).trim().toUpperCase();
+    const mus = CAMELOT_TO_MUSICAL[clean];
+    return mus ? `${clean} (${mus})` : clean;
+  }
+  var DEFAULT_POOL_COLUMNS = {
+    select: true,
+    play: true,
+    title: true,
+    match_score: true,
+    artist: true,
+    genre: true,
+    subgenre: true,
+    origin: true,
+    pre_quality_tier: true,
+    format: true,
+    sample_rate_khz: true,
+    bitrate_kbps: true,
+    calidad: true,
+    cutoff_khz: true,
+    duration: true,
+    bpm: true,
+    key: true,
+    energy: true,
+    danceability: true,
+    intensity: true,
+    valence: true,
+    status: true
+  };
+  var POOL_COLUMN_CATEGORIES = [
+    {
+      id: "identity",
+      name: "Identificaci\xF3n & Cat\xE1logo",
+      icon: "\u{1F3B5}",
+      color: "text-djcyan-400",
+      columns: [
+        { key: "select", label: "Selector (#)", desc: "Casilla para selecci\xF3n de descargas por lote" },
+        { key: "play", label: "Play / Previa", desc: "Bot\xF3n de reproducci\xF3n instant\xE1nea" },
+        { key: "title", label: "T\xEDtulo / \xC1lbum", desc: "Nombre del track, portada y \xE1lbum" },
+        { key: "artist", label: "Artista", desc: "Int\xE9rprete o productor principal" },
+        { key: "origin", label: "Origen", desc: "Fuente de procedencia (B\xFAsqueda, Reemplazo HD, etc.)" }
+      ]
+    },
+    {
+      id: "fidelity",
+      name: "Fidelidad & Pre-Auditor\xEDa",
+      icon: "\u{1F48E}",
+      color: "text-amber-400",
+      columns: [
+        { key: "match_score", label: "Match Ac\xFAstico (%)", desc: "Fidelidad de coincidencia respecto a la b\xFAsqueda" },
+        { key: "pre_quality_tier", label: "Nivel Fidelidad", desc: "Tier FLAC / MP3 / Transcode detectado" },
+        { key: "format", label: "Formato Contenedor", desc: "Extensi\xF3n y c\xF3dec de audio" },
+        { key: "sample_rate_khz", label: "Muestreo (kHz)", desc: "Frecuencia de muestreo (44.1, 48, 96 kHz)" },
+        { key: "bitrate_kbps", label: "Bitrate (kbps)", desc: "Tasa de bits por segundo" },
+        { key: "calidad", label: "Calidad Serato (%)", desc: "Puntuaci\xF3n global de calidad" },
+        { key: "cutoff_khz", label: "Corte Nyquist (kHz)", desc: "Frecuencia de corte espectral observada" }
+      ]
+    },
+    {
+      id: "dj_metrics",
+      name: "M\xE9tricas DJ & Armon\xEDa",
+      icon: "\u26A1",
+      color: "text-emerald-400",
+      columns: [
+        { key: "duration", label: "Duraci\xF3n", desc: "Tiempo total de reproducci\xF3n" },
+        { key: "bpm", label: "BPM", desc: "Tempo cuantizado" },
+        { key: "key", label: "Tonalidad Camelot", desc: "Clave arm\xF3nica para mezcla" },
+        { key: "energy", label: "Energ\xEDa (%)", desc: "Intensidad sonora percibida" },
+        { key: "danceability", label: "Bailabilidad (%)", desc: "Fuerza del pulso r\xEDtmico" },
+        { key: "intensity", label: "Intensidad", desc: "Nivel din\xE1mico en vivo" },
+        { key: "valence", label: "Positividad (Valence)", desc: "Car\xE1cter emocional del track" },
+        { key: "genre", label: "G\xE9nero Ra\xEDz", desc: "Categor\xEDa musical principal" },
+        { key: "subgenre", label: "Subg\xE9nero Estilo", desc: "Estilo espec\xEDfico de pista" },
+        { key: "status", label: "Estado / Descarga", desc: "Progreso y bot\xF3n de acci\xF3n individual" }
+      ]
+    }
+  ];
+  function resolveLibrary(libraries2 = [], activeId = null, targetId = null) {
+    if (!Array.isArray(libraries2) || libraries2.length === 0) return null;
+    if (targetId !== null && targetId !== void 0 && targetId !== "") {
+      const byTarget = libraries2.find((l) => l && String(l.id) === String(targetId));
+      if (byTarget) return byTarget;
+    }
+    if (activeId !== null && activeId !== void 0 && activeId !== "") {
+      const byActive = libraries2.find((l) => l && String(l.id) === String(activeId));
+      if (byActive) return byActive;
+    }
+    return libraries2[0] || null;
+  }
+  function extractLibraryTracks(lib) {
+    if (!lib || typeof lib !== "object") return [];
+    const colTracks = [];
+    const seenKeys = /* @__PURE__ */ new Set();
+    const pushTrack = (tr) => {
+      if (!tr || typeof tr !== "object") return;
+      if (tr.__ref && !tr.path && !tr.file_path && !tr.filepath && !tr.f) return;
+      const rawKey = tr.path || tr.file_path || tr.filepath || tr.f || tr.id;
+      if (rawKey === void 0 || rawKey === null || rawKey === "") return;
+      const key = String(rawKey);
+      if (seenKeys.has(key)) return;
+      seenKeys.add(key);
+      colTracks.push(tr);
+    };
+    if (Array.isArray(lib.tracks)) {
+      lib.tracks.forEach(pushTrack);
+    }
+    const walkFolders = (folders) => {
+      if (!Array.isArray(folders)) return;
+      for (const f of folders) {
+        if (!f || typeof f !== "object") continue;
+        if (Array.isArray(f.tracks)) f.tracks.forEach(pushTrack);
+        if (Array.isArray(f.subfolders)) walkFolders(f.subfolders);
+        if (Array.isArray(f.children)) walkFolders(f.children);
+      }
+    };
+    walkFolders(lib.folders);
+    return colTracks;
+  }
+  function countLibraryTracks(lib) {
+    return extractLibraryTracks(lib).length;
+  }
+
   // web/js/shell/workspace-ui.jsx
   var { useState: useState2, useEffect: useEffect3, useRef: useRef3 } = React;
   function useDismissable(open, setOpen) {
@@ -1037,13 +1203,7 @@
           className: "bg-zinc-800 text-cyan-300 font-mono text-xs font-bold rounded-lg px-2.5 py-2 outline-none border border-zinc-700 cursor-pointer",
           title: "Seleccionar biblioteca a importar"
         },
-        customLibraries.map((lib) => {
-          var _a;
-          return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-            var _a2;
-            return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
-          }, 0)) || 0, " pistas)");
-        })
+        customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
       ), /* @__PURE__ */ React.createElement(
         "button",
         {
@@ -3127,128 +3287,6 @@
       }
     }
   };
-
-  // web/js/data/constants.js
-  var NV2_COLORS2 = [
-    { id: 1, name: "Kick / Intro", color: "#ef4444", text: "text-red-400", border: "border-red-500/50", bg: "bg-red-500/10", time: "00:00.215" },
-    { id: 2, name: "Hi-Hats In", color: "#f97316", text: "text-orange-400", border: "border-orange-500/50", bg: "bg-orange-500/10", time: "00:15.110" },
-    { id: 3, name: "Bassline", color: "#eab308", text: "text-yellow-400", border: "border-yellow-500/50", bg: "bg-yellow-500/10", time: "00:30.005" },
-    { id: 4, name: "Main Break", color: "#22c55e", text: "text-green-400", border: "border-green-500/50", bg: "bg-green-500/10", time: "01:00.120" },
-    { id: 5, name: "Drop 1 (Climax)", color: "#06b6d4", text: "text-cyan-400", border: "border-cyan-500/50", bg: "bg-cyan-500/10", time: "01:30.240" },
-    { id: 6, name: "Mid Break", color: "#22d3ee", text: "text-cyan-400", border: "border-blue-500/50", bg: "bg-blue-500/10", time: "02:30.400" },
-    { id: 7, name: "Drop 2 (Re-Kick)", color: "#a855f7", text: "text-purple-400", border: "border-purple-500/50", bg: "bg-purple-500/10", time: "03:00.510" },
-    { id: 8, name: "Outro Mix Point", color: "#ec4899", text: "text-pink-400", border: "border-pink-500/50", bg: "bg-pink-500/10", time: "04:15.000" }
-  ];
-  var DEFAULT_VINYL_SVG2 = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="12" fill="#0d0d14"/><circle cx="80" cy="80" r="58" fill="#14141f" stroke="#27273a" stroke-width="2"/><circle cx="80" cy="80" r="44" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.7"/><circle cx="80" cy="80" r="30" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.5"/><circle cx="80" cy="80" r="14" fill="#06b6d4"/><circle cx="80" cy="80" r="5" fill="#09090b"/></svg>');
-  function getValidCover(c) {
-    if (!c || typeof c !== "string") return DEFAULT_VINYL_SVG2;
-    if (c.startsWith("data:") || c.startsWith("http://") || c.startsWith("https://") || c.startsWith("/")) return c;
-    return "https://i.scdn.co/image/" + c;
-  }
-  var CAMELOT_TO_MUSICAL = {
-    "1A": "G#m",
-    "1B": "B",
-    "2A": "D#m",
-    "2B": "F#",
-    "3A": "A#m",
-    "3B": "C#",
-    "4A": "Fm",
-    "4B": "G#",
-    "5A": "Cm",
-    "5B": "D#",
-    "6A": "Gm",
-    "6B": "A#",
-    "7A": "Dm",
-    "7B": "F",
-    "8A": "Am",
-    "8B": "C",
-    "9A": "Em",
-    "9B": "G",
-    "10A": "Bm",
-    "10B": "D",
-    "11A": "F#m",
-    "11B": "A",
-    "12A": "C#m",
-    "12B": "E"
-  };
-  function getHarmonicKeyDisplay(k) {
-    if (!k || k === "--") return "--";
-    const clean = String(k).trim().toUpperCase();
-    const mus = CAMELOT_TO_MUSICAL[clean];
-    return mus ? `${clean} (${mus})` : clean;
-  }
-  var DEFAULT_POOL_COLUMNS = {
-    select: true,
-    play: true,
-    title: true,
-    match_score: true,
-    artist: true,
-    genre: true,
-    subgenre: true,
-    origin: true,
-    pre_quality_tier: true,
-    format: true,
-    sample_rate_khz: true,
-    bitrate_kbps: true,
-    calidad: true,
-    cutoff_khz: true,
-    duration: true,
-    bpm: true,
-    key: true,
-    energy: true,
-    danceability: true,
-    intensity: true,
-    valence: true,
-    status: true
-  };
-  var POOL_COLUMN_CATEGORIES = [
-    {
-      id: "identity",
-      name: "Identificaci\xF3n & Cat\xE1logo",
-      icon: "\u{1F3B5}",
-      color: "text-djcyan-400",
-      columns: [
-        { key: "select", label: "Selector (#)", desc: "Casilla para selecci\xF3n de descargas por lote" },
-        { key: "play", label: "Play / Previa", desc: "Bot\xF3n de reproducci\xF3n instant\xE1nea" },
-        { key: "title", label: "T\xEDtulo / \xC1lbum", desc: "Nombre del track, portada y \xE1lbum" },
-        { key: "artist", label: "Artista", desc: "Int\xE9rprete o productor principal" },
-        { key: "origin", label: "Origen", desc: "Fuente de procedencia (B\xFAsqueda, Reemplazo HD, etc.)" }
-      ]
-    },
-    {
-      id: "fidelity",
-      name: "Fidelidad & Pre-Auditor\xEDa",
-      icon: "\u{1F48E}",
-      color: "text-amber-400",
-      columns: [
-        { key: "match_score", label: "Match Ac\xFAstico (%)", desc: "Fidelidad de coincidencia respecto a la b\xFAsqueda" },
-        { key: "pre_quality_tier", label: "Nivel Fidelidad", desc: "Tier FLAC / MP3 / Transcode detectado" },
-        { key: "format", label: "Formato Contenedor", desc: "Extensi\xF3n y c\xF3dec de audio" },
-        { key: "sample_rate_khz", label: "Muestreo (kHz)", desc: "Frecuencia de muestreo (44.1, 48, 96 kHz)" },
-        { key: "bitrate_kbps", label: "Bitrate (kbps)", desc: "Tasa de bits por segundo" },
-        { key: "calidad", label: "Calidad Serato (%)", desc: "Puntuaci\xF3n global de calidad" },
-        { key: "cutoff_khz", label: "Corte Nyquist (kHz)", desc: "Frecuencia de corte espectral observada" }
-      ]
-    },
-    {
-      id: "dj_metrics",
-      name: "M\xE9tricas DJ & Armon\xEDa",
-      icon: "\u26A1",
-      color: "text-emerald-400",
-      columns: [
-        { key: "duration", label: "Duraci\xF3n", desc: "Tiempo total de reproducci\xF3n" },
-        { key: "bpm", label: "BPM", desc: "Tempo cuantizado" },
-        { key: "key", label: "Tonalidad Camelot", desc: "Clave arm\xF3nica para mezcla" },
-        { key: "energy", label: "Energ\xEDa (%)", desc: "Intensidad sonora percibida" },
-        { key: "danceability", label: "Bailabilidad (%)", desc: "Fuerza del pulso r\xEDtmico" },
-        { key: "intensity", label: "Intensidad", desc: "Nivel din\xE1mico en vivo" },
-        { key: "valence", label: "Positividad (Valence)", desc: "Car\xE1cter emocional del track" },
-        { key: "genre", label: "G\xE9nero Ra\xEDz", desc: "Categor\xEDa musical principal" },
-        { key: "subgenre", label: "Subg\xE9nero Estilo", desc: "Estilo espec\xEDfico de pista" },
-        { key: "status", label: "Estado / Descarga", desc: "Progreso y bot\xF3n de acci\xF3n individual" }
-      ]
-    }
-  ];
 
   // web/js/data/i18n.js
   var I18N_TRANSLATIONS = {
@@ -6765,20 +6803,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         setTimeout(() => setFeedbackMsg2(""), 3e3);
       }
     };
-    const allLibTracks = useMemo2(() => {
-      const map = /* @__PURE__ */ new Map();
-      (currentLib2.tracks || []).forEach((t) => {
-        const k = t.id || t.path || t.file_path || t.f || t.filename;
-        if (k) map.set(k, t);
-      });
-      (currentLib2.folders || []).forEach((f) => {
-        (f.tracks || []).forEach((t) => {
-          const k = t.id || t.path || t.file_path || t.f || t.filename;
-          if (k && !map.has(k)) map.set(k, t);
-        });
-      });
-      return Array.from(map.values());
-    }, [currentLib2]);
+    const allLibTracks = useMemo2(() => extractLibraryTracks(currentLib2), [currentLib2]);
     const activeFolder = (currentLib2.folders || []).find((f) => f.id === selectedFolderId);
     const [visibleRowCount, setVisibleRowCount] = React.useState(80);
     const loadMoreSentinelRef = React.useRef(null);
@@ -6984,8 +7009,9 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         className: "px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-mono text-white font-bold outline-none focus:border-cyan-400"
       },
       libraries2.map((lib) => {
-        var _a2;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a2 = lib.folders) == null ? void 0 : _a2.length) || 0, " carpetas)");
+        const tCount = countLibraryTracks(lib);
+        const fCount = Array.isArray(lib.folders) ? lib.folders.length : 0;
+        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", tCount, " ", tCount === 1 ? "pista" : "pistas", fCount > 0 ? ` \xB7 ${fCount} carp.` : "", ")");
       })
     ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1" }, /* @__PURE__ */ React.createElement(
       "input",
@@ -12561,13 +12587,7 @@ img,svg{display:block;max-width:100%}
         className: "bg-purple-900/80 text-purple-200 text-[11px] font-mono font-bold rounded px-2 py-1 outline-none border-none cursor-pointer",
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
-      customLibraries.map((lib) => {
-        var _a;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-          var _a2;
-          return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     ), /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -13045,20 +13065,8 @@ img,svg{display:block;max-width:100%}
     };
     const handleCargarColeccionGuardada = (targetLibId = null) => {
       var _a2;
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
-      const colTracks = [];
-      const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
-          (f.tracks || []).forEach((tr) => {
-            const key = tr.path || tr.filepath || tr.f || tr.id;
-            if (!seenKeys.has(key)) {
-              seenKeys.add(key);
-              colTracks.push(tr);
-            }
-          });
-        });
-      }
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+      const colTracks = extractLibraryTracks(activeLib);
       if (colTracks.length > 0) {
         setTracks(colTracks);
         setSelectedTrack(((_a2 = colTracks[0]) == null ? void 0 : _a2.id) || null);
@@ -15536,7 +15544,14 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           /* @__PURE__ */ React.createElement("span", { className: "truncate" }, item.name)
         );
       })
-    ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, saveFeedback && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-djgreen-400 font-bold animate-pulse hidden md:inline" }, saveFeedback), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-djzinc-950/80 p-0.5 rounded-xl border border-djzinc-800 shrink-0" }, /* @__PURE__ */ React.createElement(
+    ))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 shrink-0 ml-auto" }, saveFeedback && /* @__PURE__ */ React.createElement(
+      "span",
+      {
+        className: "text-xs font-mono text-djgreen-400 font-bold animate-pulse truncate max-w-[180px] sm:max-w-xs lg:max-w-md",
+        title: saveFeedback
+      },
+      saveFeedback
+    ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 bg-djzinc-950/80 p-0.5 rounded-xl border border-djzinc-800 shrink-0" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -15864,7 +15879,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         onClick: () => handleBuscarReemplazosSpotify(tracks.filter((t2) => selectedAuditIds.has(t2.id))),
         title: t("tooltip_send_downloads") || "Buscar las pistas seleccionadas en m\xE1xima calidad"
       }
-    ))), saveFeedback && /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-djgreen-400 font-bold animate-pulse shrink-0" }, saveFeedback)), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex overflow-hidden relative" }, /* @__PURE__ */ React.createElement("div", { ref: tableScrollRef, className: "flex-1 min-w-0 overflow-auto bg-[#0f0f13] flex flex-col" }, activeCrateFilter && /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-gradient-to-r from-cyan-950/90 via-[#0d1527] to-[#09090f] border-b border-cyan-500/50 flex items-center justify-between gap-3 text-xs font-mono shrink-0 select-none animate-fadeIn" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#06b6d4] animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400" }, "Filtrando por Crate:"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-black tracking-wide text-sm" }, activeCrateFilter.name), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-300 font-mono text-[11px] bg-cyan-950 px-2 py-0.5 rounded border border-cyan-600/40" }, activeCrateFilter.libName), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "(", tracksFiltrados.length, " pistas en tabla de auditor\xEDa)")), /* @__PURE__ */ React.createElement(
+    )))), /* @__PURE__ */ React.createElement("div", { className: "flex-1 min-h-0 flex overflow-hidden relative" }, /* @__PURE__ */ React.createElement("div", { ref: tableScrollRef, className: "flex-1 min-w-0 overflow-auto bg-[#0f0f13] flex flex-col" }, activeCrateFilter && /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-gradient-to-r from-cyan-950/90 via-[#0d1527] to-[#09090f] border-b border-cyan-500/50 flex items-center justify-between gap-3 text-xs font-mono shrink-0 select-none animate-fadeIn" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#06b6d4] animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400" }, "Filtrando por Crate:"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-black tracking-wide text-sm" }, activeCrateFilter.name), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-300 font-mono text-[11px] bg-cyan-950 px-2 py-0.5 rounded border border-cyan-600/40" }, activeCrateFilter.libName), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "(", tracksFiltrados.length, " pistas en tabla de auditor\xEDa)")), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17775,19 +17790,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         autoLoadedColRef.current = true;
         return;
       }
-      const activeLib = (customLibraries || []).find((l) => String(l.id) === String(activeCustomLibId)) || customLibraries && customLibraries[0];
-      if (!activeLib || !Array.isArray(activeLib.folders)) return;
-      const colTracks = [];
-      const seen = /* @__PURE__ */ new Set();
-      activeLib.folders.forEach((f) => {
-        (f.tracks || []).forEach((tr) => {
-          const key = tr.path || tr.filepath || tr.f || tr.id;
-          if (!seen.has(key)) {
-            seen.add(key);
-            colTracks.push(tr);
-          }
-        });
-      });
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId);
+      if (!activeLib) return;
+      const colTracks = extractLibraryTracks(activeLib);
       if (colTracks.length > 0 && setTracks) {
         autoLoadedColRef.current = true;
         setTracks(colTracks);
@@ -18581,20 +18586,8 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     };
     const handleCargarColeccionGuardada = (targetLibId = null) => {
       var _a2;
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
-      const colTracks = [];
-      const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
-          (f.tracks || []).forEach((tr) => {
-            const key = tr.path || tr.filepath || tr.f || tr.id;
-            if (!seenKeys.has(key)) {
-              seenKeys.add(key);
-              colTracks.push(tr);
-            }
-          });
-        });
-      }
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+      const colTracks = extractLibraryTracks(activeLib);
       if (colTracks.length > 0) {
         if (setTracks) setTracks(colTracks);
         if (setSelectedTrack) setSelectedTrack(((_a2 = colTracks[0]) == null ? void 0 : _a2.id) || null);
@@ -19398,13 +19391,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Seleccionar biblioteca..."),
-      customLibraries.map((lib) => {
-        var _a2;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a2 = lib.folders) == null ? void 0 : _a2.reduce((acc, f) => {
-          var _a3;
-          return acc + (((_a3 = f.tracks) == null ? void 0 : _a3.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     ))), tracks && tracks.length > 0 ? /* @__PURE__ */ React.createElement("div", { className: "w-full bg-[#09090f] p-4 rounded-xl border border-djzinc-800 shadow-inner my-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-djzinc-800/80 pb-2 mb-3" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-black text-white uppercase tracking-wider flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 14, className: "inline-block align-[-2px]" }), " Pistas disponibles en la carpeta (", tracks.length, ")"), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-gray-400" }, "Haz clic en cualquier pista para cargarla en el Deck")), /* @__PURE__ */ React.createElement("div", { className: "max-h-60 overflow-y-auto custom-scrollbar divide-y divide-djzinc-850" }, tracks.map((trk, idx) => /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -19495,13 +19482,7 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Seleccionar biblioteca..."),
-      customLibraries.map((lib) => {
-        var _a2;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a2 = lib.folders) == null ? void 0 : _a2.reduce((acc, f) => {
-          var _a3;
-          return acc + (((_a3 = f.tracks) == null ? void 0 : _a3.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     )), /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -19572,28 +19553,17 @@ Compatibilidad: Serato DJ Pro (.crate & GEOB) + Pioneer Rekordbox XML`
     const tracks = externalTracks !== void 0 ? externalTracks : internalTracks;
     const setTracks = externalSetTracks !== void 0 ? externalSetTracks : setInternalTracks;
     const handleCargarColeccion = (targetLibId = null) => {
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
-      const colTracks = [];
-      const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
-          (f.tracks || []).forEach((tr) => {
-            const key = tr.path || tr.filepath || tr.f || tr.id;
-            if (!seenKeys.has(key)) {
-              seenKeys.add(key);
-              colTracks.push({
-                ...tr,
-                id: tr.id || `pool_col_${Date.now()}_${colTracks.length}`,
-                title: tr.title || tr.t || tr.filename || "Pista Colecci\xF3n",
-                artist: tr.artist || tr.a || "Artista",
-                bpm: tr.bpm || tr.b,
-                key: tr.key || tr.k,
-                status: "listo"
-              });
-            }
-          });
-        });
-      }
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+      const rawTracks = extractLibraryTracks(activeLib);
+      const colTracks = rawTracks.map((tr, idx) => ({
+        ...tr,
+        id: tr.id || `pool_col_${Date.now()}_${idx}`,
+        title: tr.title || tr.t || tr.filename || "Pista Colecci\xF3n",
+        artist: tr.artist || tr.a || "Artista",
+        bpm: tr.bpm || tr.b,
+        key: tr.key || tr.k,
+        status: "listo"
+      }));
       if (colTracks.length > 0) {
         setTracks(colTracks);
       }
@@ -20883,13 +20853,7 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Biblioteca..."),
-      customLibraries.map((lib) => {
-        var _a2;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a2 = lib.folders) == null ? void 0 : _a2.reduce((acc, f) => {
-          var _a3;
-          return acc + (((_a3 = f.tracks) == null ? void 0 : _a3.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     )), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 text-xs font-mono text-gray-400 bg-[#060609] border border-djzinc-800 px-2.5 py-1 rounded-lg" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-500" }, "Destino:"), /* @__PURE__ */ React.createElement("span", { className: "text-gray-200 truncate max-w-[120px] font-semibold", title: !destDir || !destDir.startsWith("/") || destDir.includes('"') ? "/Users/admin/Music/mi musica" : destDir }, !destDir || !destDir.startsWith("/") || destDir.includes('"') || destDir.includes(":") ? "mi musica" : destDir.split("/").filter(Boolean).pop() || "mi musica"), /* @__PURE__ */ React.createElement("button", { onClick: handleCambiarCarpeta, className: "text-djcyan-400 hover:text-djcyan-300 px-1.5 py-0.5 hover:bg-djzinc-800 rounded text-[10px] font-mono cursor-pointer transition-colors" }, "Cambiar")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 bg-[#060609] border border-djzinc-750 rounded-lg p-0.5" }, [
       { id: "flac", label: "FLAC Hi-Res", badge: "24b" },
       { id: "wav", label: "WAV", badge: "24b" },
@@ -23941,16 +23905,9 @@ ${deleteOriginalsOnUpgrade ? "\u2713 Se sustituir\xE1 el archivo anterior elimin
     };
     const handleImportarColeccionRadar = async (targetLibId = null) => {
       setFsBrowserOpen(false);
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
-      let foundTrack = null;
-      if (activeLib && activeLib.folders) {
-        for (const f of activeLib.folders) {
-          if (f.tracks && f.tracks.length > 0) {
-            foundTrack = f.tracks[0];
-            break;
-          }
-        }
-      }
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+      const colTracks = extractLibraryTracks(activeLib);
+      const foundTrack = colTracks.length > 0 ? colTracks[0] : null;
       if (foundTrack) {
         const trackPath = foundTrack.path || foundTrack.filepath || foundTrack.f;
         if (trackPath) {
@@ -24482,7 +24439,7 @@ ${text}`);
           title: "Seleccionar qu\xE9 colecci\xF3n cargar"
         },
         /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Biblioteca..."),
-        customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name))
+        customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
       ))),
       /* @__PURE__ */ React.createElement("div", { className: "text-[11px] font-mono text-zinc-500" }, /* @__PURE__ */ React.createElement("span", null, "Formatos: MP3, FLAC, WAV, M4A, OGG"))
     )), identifiedTrack && /* @__PURE__ */ React.createElement("div", { className: "bg-[var(--bw-surface-2)] p-5 rounded-xl border border-cyan-500/40 shadow-xl space-y-4 animate-fadeIn" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between border-b border-[var(--bw-line)] pb-3" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#06b6d4] animate-pulse" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-bold text-cyan-400 uppercase tracking-wider" }, "PISTA IDENTIFICADA"), identifiedTrack.motor_usado && /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/60 text-cyan-300 border border-cyan-700/60" }, /* @__PURE__ */ React.createElement(Icons.Zap, { size: 12, className: "inline-block align-[-2px]" }), " ", identifiedTrack.motor_usado)), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, identifiedTrack.isrc && /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-zinc-400 bg-[var(--bw-surface-1)] px-2 py-0.5 rounded border border-[var(--bw-line)]" }, "ISRC: ", identifiedTrack.isrc), /* @__PURE__ */ React.createElement(
@@ -25582,20 +25539,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setTimeout(() => setExportStatus(null), 4e3);
     };
     const handleCargarColeccion = (targetLibId = null) => {
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
-      const colTracks = [];
-      const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
-          (f.tracks || []).forEach((tr) => {
-            const key = tr.path || tr.filepath || tr.f || tr.id;
-            if (!seenKeys.has(key)) {
-              seenKeys.add(key);
-              colTracks.push(tr);
-            }
-          });
-        });
-      }
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+      const colTracks = extractLibraryTracks(activeLib);
       if (colTracks.length > 0) {
         const formattedTracks = colTracks.map((t, idx) => ({
           ...t,
@@ -26428,13 +26373,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Seleccionar biblioteca..."),
-      customLibraries.map((lib) => {
-        var _a;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-          var _a2;
-          return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     )), /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -26570,13 +26509,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Seleccionar biblioteca..."),
-      customLibraries.map((lib) => {
-        var _a;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-          var _a2;
-          return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     )), /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -26943,20 +26876,8 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const activeTracks = rawTracks && rawTracks.length > 0 ? rawTracks : useDemo ? DEMO_MAP_TRACKS2 : [];
     const [fsBrowserOpen, setFsBrowserOpen] = useState29(false);
     const handleCargarColeccion = (targetLibId = null) => {
-      const activeLib = targetLibId && (customLibraries || []).find((l) => l.id === targetLibId) || (customLibraries || []).find((l) => l.id === activeCustomLibId) || customLibraries && customLibraries[0];
-      const colTracks = [];
-      const seenKeys = /* @__PURE__ */ new Set();
-      if (activeLib && activeLib.folders) {
-        activeLib.folders.forEach((f) => {
-          (f.tracks || []).forEach((tr) => {
-            const key = tr.path || tr.filepath || tr.f || tr.id;
-            if (!seenKeys.has(key)) {
-              seenKeys.add(key);
-              colTracks.push(tr);
-            }
-          });
-        });
-      }
+      const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+      const colTracks = extractLibraryTracks(activeLib);
       if (colTracks.length > 0) {
         if (setTracks) setTracks(colTracks);
         setUseDemo(false);
@@ -28173,13 +28094,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         title: "Seleccionar qu\xE9 colecci\xF3n cargar"
       },
       /* @__PURE__ */ React.createElement("option", { value: "", disabled: true }, "Biblioteca..."),
-      customLibraries.map((lib) => {
-        var _a;
-        return /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", ((_a = lib.folders) == null ? void 0 : _a.reduce((acc, f) => {
-          var _a2;
-          return acc + (((_a2 = f.tracks) == null ? void 0 : _a2.length) || 0);
-        }, 0)) || 0, " pistas)");
-      })
+      customLibraries.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     ))))), hoveredTrack && /* @__PURE__ */ React.createElement(
       "div",
       {
@@ -33743,7 +33658,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         className: "h-9 rounded-lg px-2.5 text-xs border border-white/15 bg-[#09090b] text-white"
       },
       /* @__PURE__ */ React.createElement("option", { value: "__ALL_LIBS__" }, "Todas las colecciones (", libraries2.length, ")"),
-      libraries2.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", (lib.tracks || []).length, " pistas)"))
+      libraries2.map((lib) => /* @__PURE__ */ React.createElement("option", { key: lib.id, value: lib.id }, lib.name, " (", countLibraryTracks(lib), " pistas)"))
     )), /* @__PURE__ */ React.createElement("label", { className: "flex flex-col gap-1" }, /* @__PURE__ */ React.createElement("span", { className: "text-[11px] font-mono uppercase tracking-wider text-zinc-400" }, "Carpeta / Crate"), /* @__PURE__ */ React.createElement(
       "select",
       {
@@ -35623,7 +35538,7 @@ ${res.path}`);
       if (Array.isArray(customLibraries)) {
         const activeFirst = [...customLibraries].sort((a, b) => a.id === activeCustomLibId ? -1 : b.id === activeCustomLibId ? 1 : 0);
         activeFirst.forEach((lib) => {
-          if (Array.isArray(lib == null ? void 0 : lib.tracks)) lib.tracks.forEach(pushTrack);
+          extractLibraryTracks(lib).forEach(pushTrack);
         });
       }
       return out;

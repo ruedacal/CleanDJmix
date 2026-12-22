@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 import { Icons } from '../shell/icons.jsx';
 import { apiClient } from '../services/apiClient.js';
 import { TableHarmonicWaveform, formatMsToTime, parseDurationMs } from '../waveforms/index.js';
-import { DEFAULT_VINYL_SVG, getValidCover, DEFAULT_POOL_COLUMNS, POOL_COLUMN_CATEGORIES } from '../data/constants.js';
+import { DEFAULT_VINYL_SVG, getValidCover, DEFAULT_POOL_COLUMNS, POOL_COLUMN_CATEGORIES, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
 import { useDrawerResize } from '../shell/hooks.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
@@ -26,30 +26,17 @@ export const SpotifyWorkspace = ({
     const setTracks = externalSetTracks !== undefined ? externalSetTracks : setInternalTracks;
 
     const handleCargarColeccion = (targetLibId = null) => {
-        const activeLib = (targetLibId && (customLibraries || []).find(l => l.id === targetLibId))
-            || (customLibraries || []).find(l => l.id === activeCustomLibId) 
-            || (customLibraries && customLibraries[0]);
-        const colTracks = [];
-        const seenKeys = new Set();
-        if (activeLib && activeLib.folders) {
-            activeLib.folders.forEach(f => {
-                (f.tracks || []).forEach(tr => {
-                    const key = tr.path || tr.filepath || tr.f || tr.id;
-                    if (!seenKeys.has(key)) {
-                        seenKeys.add(key);
-                        colTracks.push({
-                            ...tr,
-                            id: tr.id || `pool_col_${Date.now()}_${colTracks.length}`,
-                            title: tr.title || tr.t || tr.filename || 'Pista Colección',
-                            artist: tr.artist || tr.a || 'Artista',
-                            bpm: tr.bpm || tr.b,
-                            key: tr.key || tr.k,
-                            status: 'listo'
-                        });
-                    }
-                });
-            });
-        }
+        const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+        const rawTracks = extractLibraryTracks(activeLib);
+        const colTracks = rawTracks.map((tr, idx) => ({
+            ...tr,
+            id: tr.id || `pool_col_${Date.now()}_${idx}`,
+            title: tr.title || tr.t || tr.filename || 'Pista Colección',
+            artist: tr.artist || tr.a || 'Artista',
+            bpm: tr.bpm || tr.b,
+            key: tr.key || tr.k,
+            status: 'listo'
+        }));
         if (colTracks.length > 0) {
             setTracks(colTracks);
         }
@@ -1481,7 +1468,7 @@ export const SpotifyWorkspace = ({
                                         <option value="" disabled>Biblioteca...</option>
                                         {customLibraries.map(lib => (
                                             <option key={lib.id} value={lib.id}>
-                                                {lib.name} ({lib.folders?.reduce((acc, f) => acc + (f.tracks?.length || 0), 0) || 0} pistas)
+                                                {lib.name} ({countLibraryTracks(lib)} pistas)
                                             </option>
                                         ))}
                                     </select>

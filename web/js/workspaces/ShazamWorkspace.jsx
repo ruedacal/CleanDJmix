@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
-import { getValidCover } from '../data/constants.js';
+import { getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
 import { Phase1FastRecognizer } from '../modules/Phase1FastRecognizer.ts';
 
 const MAX_UPLOAD_BYTES = 45 * 1024 * 1024; // 45 MB íntegros sin truncado destructivo de contenedores
@@ -517,18 +517,9 @@ export const ShazamWorkspace = ({
 
     const handleImportarColeccionRadar = async (targetLibId = null) => {
         setFsBrowserOpen(false);
-        const activeLib = (targetLibId && (customLibraries || []).find(l => l.id === targetLibId))
-            || (customLibraries || []).find(l => l.id === activeCustomLibId)
-            || (customLibraries && customLibraries[0]);
-        let foundTrack = null;
-        if (activeLib && activeLib.folders) {
-            for (const f of activeLib.folders) {
-                if (f.tracks && f.tracks.length > 0) {
-                    foundTrack = f.tracks[0];
-                    break;
-                }
-            }
-        }
+        const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+        const colTracks = extractLibraryTracks(activeLib);
+        const foundTrack = colTracks.length > 0 ? colTracks[0] : null;
         if (foundTrack) {
             const trackPath = foundTrack.path || foundTrack.filepath || foundTrack.f;
             if (trackPath) {
@@ -1249,7 +1240,7 @@ export const ShazamWorkspace = ({
                                     <option value="" disabled>Biblioteca...</option>
                                     {customLibraries.map(lib => (
                                         <option key={lib.id} value={lib.id}>
-                                            {lib.name}
+                                            {lib.name} ({countLibraryTracks(lib)} pistas)
                                         </option>
                                     ))}
                                 </select>

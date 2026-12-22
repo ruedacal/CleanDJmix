@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons, ShellIcons } from '../shell/icons.jsx';
 import { useWorkspaceActive } from '../shell/WorkspaceSlot.jsx';
 import { MapCamelotOverlay, MapNavOverlay, MapStatsHud, MapAcousticConsole, MAP_ZOOM_MIN, MAP_ZOOM_MAX } from '../shell/map-overlays.jsx';
-import { DEFAULT_VINYL_SVG, getValidCover } from '../data/constants.js';
+import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
 import { useDrawerResize } from '../shell/hooks.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
@@ -145,22 +145,8 @@ export const MapWorkspace = ({
     const [fsBrowserOpen, setFsBrowserOpen] = useState(false);
 
     const handleCargarColeccion = (targetLibId = null) => {
-        const activeLib = (targetLibId && (customLibraries || []).find(l => l.id === targetLibId))
-            || (customLibraries || []).find(l => l.id === activeCustomLibId) 
-            || (customLibraries && customLibraries[0]);
-        const colTracks = [];
-        const seenKeys = new Set();
-        if (activeLib && activeLib.folders) {
-            activeLib.folders.forEach(f => {
-                (f.tracks || []).forEach(tr => {
-                    const key = tr.path || tr.filepath || tr.f || tr.id;
-                    if (!seenKeys.has(key)) {
-                        seenKeys.add(key);
-                        colTracks.push(tr);
-                    }
-                });
-            });
-        }
+        const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+        const colTracks = extractLibraryTracks(activeLib);
         if (colTracks.length > 0) {
             if (setTracks) setTracks(colTracks);
             setUseDemo(false);
@@ -1638,7 +1624,7 @@ export const MapWorkspace = ({
                                             <option value="" disabled>Biblioteca...</option>
                                             {customLibraries.map(lib => (
                                                 <option key={lib.id} value={lib.id}>
-                                                    {lib.name} ({lib.folders?.reduce((acc, f) => acc + (f.tracks?.length || 0), 0) || 0} pistas)
+                                                    {lib.name} ({countLibraryTracks(lib)} pistas)
                                                 </option>
                                             ))}
                                         </select>

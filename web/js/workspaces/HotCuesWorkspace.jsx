@@ -2,7 +2,7 @@ const { useState, useEffect, useRef, useCallback, useMemo } = React;
 import { Icons } from '../shell/icons.jsx';
 import { apiClient } from '../services/apiClient.js';
 import { CopilotSeratoWaveform, parseDurationMs, formatMsToTime, parseTimeToMs } from '../waveforms/index.js';
-import { NV2_COLORS, getValidCover } from '../data/constants.js';
+import { NV2_COLORS, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
 import { SectionTitle, InfoTip, RotaryKnob, getAudioEQNodes } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
 import { CollectionTreeSidebar } from '../shell/CollectionTreeSidebar.jsx';
@@ -49,20 +49,9 @@ export const HotCuesWorkspace = ({
             autoLoadedColRef.current = true;
             return;
         }
-        const activeLib = (customLibraries || []).find((l) => String(l.id) === String(activeCustomLibId))
-            || (customLibraries && customLibraries[0]);
-        if (!activeLib || !Array.isArray(activeLib.folders)) return;
-        const colTracks = [];
-        const seen = new Set();
-        activeLib.folders.forEach((f) => {
-            (f.tracks || []).forEach((tr) => {
-                const key = tr.path || tr.filepath || tr.f || tr.id;
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    colTracks.push(tr);
-                }
-            });
-        });
+        const activeLib = resolveLibrary(customLibraries, activeCustomLibId);
+        if (!activeLib) return;
+        const colTracks = extractLibraryTracks(activeLib);
         if (colTracks.length > 0 && setTracks) {
             autoLoadedColRef.current = true;
             setTracks(colTracks);
@@ -951,22 +940,8 @@ export const HotCuesWorkspace = ({
 
     // Cargar pistas desde una colección guardada de BeatWave
     const handleCargarColeccionGuardada = (targetLibId = null) => {
-        const activeLib = (targetLibId && (customLibraries || []).find(l => l.id === targetLibId))
-            || (customLibraries || []).find(l => l.id === activeCustomLibId) 
-            || (customLibraries && customLibraries[0]);
-        const colTracks = [];
-        const seenKeys = new Set();
-        if (activeLib && activeLib.folders) {
-            activeLib.folders.forEach(f => {
-                (f.tracks || []).forEach(tr => {
-                    const key = tr.path || tr.filepath || tr.f || tr.id;
-                    if (!seenKeys.has(key)) {
-                        seenKeys.add(key);
-                        colTracks.push(tr);
-                    }
-                });
-            });
-        }
+        const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
+        const colTracks = extractLibraryTracks(activeLib);
         if (colTracks.length > 0) {
             if (setTracks) setTracks(colTracks);
             if (setSelectedTrack) setSelectedTrack(colTracks[0]?.id || null);
@@ -2179,7 +2154,7 @@ export const HotCuesWorkspace = ({
                                         <option value="" disabled>Seleccionar biblioteca...</option>
                                         {customLibraries.map(lib => (
                                             <option key={lib.id} value={lib.id}>
-                                                {lib.name} ({lib.folders?.reduce((acc, f) => acc + (f.tracks?.length || 0), 0) || 0} pistas)
+                                                {lib.name} ({countLibraryTracks(lib)} pistas)
                                             </option>
                                         ))}
                                     </select>
@@ -2322,7 +2297,7 @@ export const HotCuesWorkspace = ({
                                         <option value="" disabled>Seleccionar biblioteca...</option>
                                         {customLibraries.map(lib => (
                                             <option key={lib.id} value={lib.id}>
-                                                {lib.name} ({lib.folders?.reduce((acc, f) => acc + (f.tracks?.length || 0), 0) || 0} pistas)
+                                                {lib.name} ({countLibraryTracks(lib)} pistas)
                                             </option>
                                         ))}
                                     </select>
