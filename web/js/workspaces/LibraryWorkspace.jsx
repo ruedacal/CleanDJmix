@@ -5,7 +5,7 @@ import { TAXONOMY_TREE } from '../data/djCatalog.js';
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
 import { TableHarmonicWaveform, formatMsToTime, parseDurationMs } from '../waveforms/index.js';
-import { DEFAULT_VINYL_SVG, getValidCover, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
+import { DEFAULT_VINYL_SVG, getValidCover, extractLibraryTracks, countLibraryTracks, classifyDjSetPhase } from '../data/constants.js';
 import { useDrawerResize } from '../shell/hooks.js';
 import { CamelotKeyBadge, SectionTitle } from '../shell/workspace-ui.jsx';
 
@@ -1107,42 +1107,7 @@ export const LibraryWorkspace = ({
     };
 
     // Clasificador unificado en 4 estados de sesión DJ (Warm-Up, Build-Up, Peak Time, Cierre)
-    const classifyTrackSetPhase = (t) => {
-        const rawBadge = String(t?.fase_badge || '').toUpperCase().trim();
-        const rawFase = String(t?.fase_dj || '').toUpperCase().trim();
-        const combined = `${rawBadge} ${rawFase}`;
-        if (combined.includes('CIERRE') || combined.includes('FINAL') || combined.includes('ANTHEM')) {
-            return '04 · Cierre (Final)';
-        }
-        if (combined.includes('CAÑA') || combined.includes('CANA') || combined.includes('PEAK') || combined.includes('CLÍMAX') || combined.includes('CLIMAX')) {
-            return '03 · Peak Time (Clímax)';
-        }
-        if (combined.includes('BUILD') || combined.includes('MEDIO') || combined.includes('SUBIDA') || combined.includes('TRANSIC')) {
-            return '02 · Build-Up (Subida)';
-        }
-        if (combined.includes('WARM') || combined.includes('INICIO') || combined.includes('APERTURA') || combined.includes('CALMA') || combined.includes('SUNSET') || combined.includes('AFTER')) {
-            return '01 · Warm-Up (Inicio)';
-        }
-
-        const rawE = parseFloat(t?.e ?? t?.energy ?? 75);
-        const energy = Number.isFinite(rawE) ? (rawE > 0 && rawE <= 1 ? rawE * 100 : rawE) : 75;
-        const rawD = parseFloat(t?.dance ?? t?.danceability ?? 75);
-        const dance = Number.isFinite(rawD) ? (rawD > 0 && rawD <= 1 ? rawD * 100 : rawD) : 75;
-        const bpm = parseFloat(t?.bpm || t?.b) || 126.0;
-        const key = String(t?.key || t?.k || '8A').toUpperCase().trim();
-        const isMajor = key.endsWith('B');
-
-        if ((energy >= 85 && dance >= 80) || (isMajor && energy >= 78 && bpm >= 126.0)) {
-            return '04 · Cierre (Final)';
-        }
-        if (energy >= 82) {
-            return '03 · Peak Time (Clímax)';
-        }
-        if (energy >= 64) {
-            return '02 · Build-Up (Subida)';
-        }
-        return '01 · Warm-Up (Inicio)';
-    };
+    const classifyTrackSetPhase = (t) => classifyDjSetPhase(t);
 
     // Auto-organizar por Género (crea carpetas y reparte pistas automáticamente con motor BeatWave)
     const handleAutoGroupByGenre = () => {

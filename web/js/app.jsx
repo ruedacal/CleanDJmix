@@ -601,7 +601,7 @@ const App = () => {
         setActiveCrateFilter({
             id: folder.id,
             name: folder.name,
-            libName: lib ? lib.name : 'Biblioteca',
+            libName: lib ? lib.name : 'Colección',
             trackKeys: keys
         });
         setActiveTab('audit');
@@ -637,7 +637,7 @@ const App = () => {
         }
         if (true) {
             try {
-                const destino = await apiClient.rpc('seleccionar_directorio', `Selecciona la carpeta base donde crear la biblioteca "${lib.name}":`);
+                const destino = await apiClient.rpc('seleccionar_directorio', `Selecciona la carpeta base donde crear la colección "${lib.name}":`);
                 if (!destino) return;
                 const estructura = lib.folders.map(f => ({
                     folder_name: f.name,
@@ -646,7 +646,7 @@ const App = () => {
                 if (window.eel.exportar_biblioteca_a_disco) {
                     const res = await apiClient.rpc('exportar_biblioteca_a_disco', destino, lib.name, estructura);
                     if (res && res.success) {
-                        alert(`✓ Biblioteca "${lib.name}" creada con éxito en:\n${res.path}`);
+                        alert(`✓ Colección "${lib.name}" creada con éxito en:\n${res.path}`);
                     } else {
                         alert(`Atención: ${res?.error || 'No se pudo exportar a disco'}`);
                     }
@@ -2161,7 +2161,7 @@ const App = () => {
                                         className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 text-zinc-200 hover:text-white transition-colors text-left cursor-pointer"
                                     >
                                         <span>📚</span>
-                                        <span>Desde Biblioteca DJ</span>
+                                        <span>Desde Colección DJ</span>
                                     </button>
                                     <button
                                         type="button"

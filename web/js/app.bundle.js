@@ -965,6 +965,81 @@
   function countLibraryTracks(lib) {
     return extractLibraryTracks(lib).length;
   }
+  var GENRE_BASELINE_BPM = {
+    "reggaeton": 95,
+    "urbano": 96,
+    "hip hop": 92,
+    "r&b": 90,
+    "downtempo": 100,
+    "flamenco": 100,
+    "disco": 120,
+    "afro house": 122,
+    "deep house": 122,
+    "house": 124,
+    "tech house": 126,
+    "melodic techno": 126,
+    "hard techno": 145,
+    "schranz": 146,
+    "hard dance": 150,
+    "techno": 132,
+    "trance": 138,
+    "drum & bass": 174,
+    "dnb": 174,
+    "pop": 118,
+    "rock": 120
+  };
+  function _baselineBpmForGenre(genre = "", subgenre = "") {
+    for (const raw of [subgenre, genre]) {
+      const g = String(raw || "").trim().toLowerCase();
+      if (!g) continue;
+      for (const [k, v] of Object.entries(GENRE_BASELINE_BPM)) {
+        if (g.includes(k)) return v;
+      }
+    }
+    return 126;
+  }
+  function classifyDjSetPhase(t) {
+    var _a, _b;
+    const rawEnergyVal = (_a = t == null ? void 0 : t.e) != null ? _a : t == null ? void 0 : t.energy;
+    const rawDanceVal = (_b = t == null ? void 0 : t.dance) != null ? _b : t == null ? void 0 : t.danceability;
+    const rawBpmVal = parseFloat((t == null ? void 0 : t.bpm) || (t == null ? void 0 : t.b));
+    const hasNumericProfile = rawEnergyVal !== void 0 && rawEnergyVal !== null && rawEnergyVal !== "" && !Number.isNaN(parseFloat(rawEnergyVal));
+    if (!hasNumericProfile) {
+      const combined = `${String((t == null ? void 0 : t.fase_badge) || "").toUpperCase()} ${String((t == null ? void 0 : t.fase_dj) || "").toUpperCase()}`;
+      if (combined.includes("CIERRE") || combined.includes("FINAL") || combined.includes("ANTHEM")) return "04 \xB7 Cierre (Final)";
+      if (combined.includes("CA\xD1A") || combined.includes("CANA") || combined.includes("PEAK") || combined.includes("CL\xCDMAX") || combined.includes("CLIMAX")) return "03 \xB7 Peak Time (Cl\xEDmax)";
+      if (combined.includes("BUILD") || combined.includes("MEDIO") || combined.includes("SUBIDA") || combined.includes("TRANSIC")) return "02 \xB7 Build-Up (Subida)";
+      if (combined.includes("WARM") || combined.includes("INICIO") || combined.includes("APERTURA") || combined.includes("CALMA") || combined.includes("SUNSET") || combined.includes("AFTER")) return "01 \xB7 Warm-Up (Inicio)";
+    }
+    const rE = parseFloat(rawEnergyVal != null ? rawEnergyVal : 75);
+    const energy = Number.isFinite(rE) ? rE > 0 && rE <= 1 ? rE * 100 : rE : 75;
+    const rD = parseFloat(rawDanceVal != null ? rawDanceVal : 75);
+    const dance = Number.isFinite(rD) ? rD > 0 && rD <= 1 ? rD * 100 : rD : 75;
+    const bpm = Number.isFinite(rawBpmVal) && rawBpmVal > 0 ? rawBpmVal : 126;
+    const key = String((t == null ? void 0 : t.key) || (t == null ? void 0 : t.k) || "8A").toUpperCase().trim();
+    const isMajor = key.endsWith("B");
+    const baseBpm = _baselineBpmForGenre((t == null ? void 0 : t.genre) || "", (t == null ? void 0 : t.subgenre) || "");
+    const tempoMod = Math.max(-4, Math.min(5, (bpm - baseBpm) * 0.45));
+    const danceMod = dance >= 82 ? 2 : dance < 50 ? -2 : 0;
+    const effectiveEnergy = energy + tempoMod + danceMod;
+    const contextHint = `${(t == null ? void 0 : t.genre) || ""} ${(t == null ? void 0 : t.subgenre) || ""} ${(t == null ? void 0 : t.path) || ""}`.toLowerCase();
+    if (energy <= 45 && dance <= 60) {
+      return "01 \xB7 Warm-Up (Inicio)";
+    }
+    if (isMajor && (energy >= 72 || effectiveEnergy >= 70 && dance >= 68)) {
+      return "04 \xB7 Cierre (Final)";
+    }
+    if (isMajor && energy >= 56 && energy < 72 && dance <= 72 && /(melodic|progressive|euphoric|trance|anthem|sunset|vocal|closing)/.test(contextHint)) {
+      return "04 \xB7 Cierre (Final)";
+    }
+    if (energy >= 82 || effectiveEnergy >= 84 && energy >= 78) {
+      return "03 \xB7 Peak Time (Cl\xEDmax)";
+    }
+    if (energy >= 62 || effectiveEnergy >= 64 && dance >= 68) {
+      return "02 \xB7 Build-Up (Subida)";
+    }
+    return "01 \xB7 Warm-Up (Inicio)";
+  }
 
   // web/js/shell/workspace-ui.jsx
   var { useState: useState2, useEffect: useEffect3, useRef: useRef3 } = React;
@@ -6471,41 +6546,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
       setFeedbackMsg2(`\u2713 ${newFolders.length} carpetas generadas autom\xE1ticamente ${successLabel}`);
       setTimeout(() => setFeedbackMsg2(""), 3500);
     };
-    const classifyTrackSetPhase = (t) => {
-      var _a2, _b, _c, _d;
-      const rawBadge = String((t == null ? void 0 : t.fase_badge) || "").toUpperCase().trim();
-      const rawFase = String((t == null ? void 0 : t.fase_dj) || "").toUpperCase().trim();
-      const combined = `${rawBadge} ${rawFase}`;
-      if (combined.includes("CIERRE") || combined.includes("FINAL") || combined.includes("ANTHEM")) {
-        return "04 \xB7 Cierre (Final)";
-      }
-      if (combined.includes("CA\xD1A") || combined.includes("CANA") || combined.includes("PEAK") || combined.includes("CL\xCDMAX") || combined.includes("CLIMAX")) {
-        return "03 \xB7 Peak Time (Cl\xEDmax)";
-      }
-      if (combined.includes("BUILD") || combined.includes("MEDIO") || combined.includes("SUBIDA") || combined.includes("TRANSIC")) {
-        return "02 \xB7 Build-Up (Subida)";
-      }
-      if (combined.includes("WARM") || combined.includes("INICIO") || combined.includes("APERTURA") || combined.includes("CALMA") || combined.includes("SUNSET") || combined.includes("AFTER")) {
-        return "01 \xB7 Warm-Up (Inicio)";
-      }
-      const rawE = parseFloat((_b = (_a2 = t == null ? void 0 : t.e) != null ? _a2 : t == null ? void 0 : t.energy) != null ? _b : 75);
-      const energy = Number.isFinite(rawE) ? rawE > 0 && rawE <= 1 ? rawE * 100 : rawE : 75;
-      const rawD = parseFloat((_d = (_c = t == null ? void 0 : t.dance) != null ? _c : t == null ? void 0 : t.danceability) != null ? _d : 75);
-      const dance = Number.isFinite(rawD) ? rawD > 0 && rawD <= 1 ? rawD * 100 : rawD : 75;
-      const bpm = parseFloat((t == null ? void 0 : t.bpm) || (t == null ? void 0 : t.b)) || 126;
-      const key = String((t == null ? void 0 : t.key) || (t == null ? void 0 : t.k) || "8A").toUpperCase().trim();
-      const isMajor = key.endsWith("B");
-      if (energy >= 85 && dance >= 80 || isMajor && energy >= 78 && bpm >= 126) {
-        return "04 \xB7 Cierre (Final)";
-      }
-      if (energy >= 82) {
-        return "03 \xB7 Peak Time (Cl\xEDmax)";
-      }
-      if (energy >= 64) {
-        return "02 \xB7 Build-Up (Subida)";
-      }
-      return "01 \xB7 Warm-Up (Inicio)";
-    };
+    const classifyTrackSetPhase = (t) => classifyDjSetPhase(t);
     const handleAutoGroupByGenre = () => {
       const pool = allLibTracks.length > 0 ? allLibTracks : currentTracks || [];
       if (pool.length === 0) {
@@ -12655,7 +12696,7 @@ img,svg{display:block;max-width:100%}
     isOpen = false,
     onClose = () => {
     },
-    title = "Explorador de Biblioteca & Selecci\xF3n de Archivos",
+    title = "Explorador de Colecci\xF3n & Selecci\xF3n de Archivos",
     initialPath = "",
     onSelectPath = null,
     // (path: string, append: boolean) => void
@@ -14299,7 +14340,7 @@ img,svg{display:block;max-width:100%}
                 ready: merged.filter((t2) => !t2.missing_title && !t2.missing_artist && t2.bpm && t2.key).length,
                 errors: 0
               });
-              setRutaOrigen(`${merged.length} pistas en biblioteca`);
+              setRutaOrigen(`${merged.length} pistas en colecci\xF3n`);
             } else {
               setTracks(res.tracks);
               if (res.tracks.length > 0) {
@@ -15975,7 +16016,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         });
       }
     };
-    return /* @__PURE__ */ React.createElement("div", { className: "flex w-full h-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 flex flex-col min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "px-3.5 py-2 border-b border-djzinc-800 bg-[#09090f]/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-audit-select", className: "flex items-center gap-3 shrink-0" }, /* @__PURE__ */ React.createElement(SectionTitle, { icon: Icons.AuditEye, title: "Biblioteca", accent: "Auditor\xEDa" }), tracks && tracks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-djzinc-900 border border-djzinc-750 text-xs font-mono text-gray-300 shadow-sm max-w-[200px] sm:max-w-[280px] truncate shrink-0", title: typeof rutaOrigen === "string" ? rutaOrigen : "Selecci\xF3n m\xFAltiple" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djgreen-400 shrink-0" }), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "inline-block align-[-2px] text-gray-400 text-[11px] shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "truncate" }, typeof rutaOrigen === "string" && rutaOrigen ? isRealFilesystemPath(rutaOrigen) ? rutaOrigen.split(/[\\/]/).pop() || rutaOrigen : rutaOrigen : "Colecci\xF3n Activa"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 bg-djzinc-800 text-djcyan-300 font-bold rounded text-[10px] shrink-0 border border-djzinc-700" }, tracks.length)), selectedAuditIds.size > 0 && /* @__PURE__ */ React.createElement("div", { className: "relative shrink-0" }, /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "flex w-full h-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 flex flex-col min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "px-3.5 py-2 border-b border-djzinc-800 bg-[#09090f]/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-audit-select", className: "flex items-center gap-3 shrink-0" }, /* @__PURE__ */ React.createElement(SectionTitle, { icon: Icons.AuditEye, title: "Colecci\xF3n", accent: "Auditor\xEDa" }), tracks && tracks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-djzinc-900 border border-djzinc-750 text-xs font-mono text-gray-300 shadow-sm max-w-[200px] sm:max-w-[280px] truncate shrink-0", title: typeof rutaOrigen === "string" ? rutaOrigen : "Selecci\xF3n m\xFAltiple" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djgreen-400 shrink-0" }), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "inline-block align-[-2px] text-gray-400 text-[11px] shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "truncate" }, typeof rutaOrigen === "string" && rutaOrigen ? isRealFilesystemPath(rutaOrigen) ? rutaOrigen.split(/[\\/]/).pop() || rutaOrigen : rutaOrigen : "Colecci\xF3n Activa"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 bg-djzinc-800 text-djcyan-300 font-bold rounded text-[10px] shrink-0 border border-djzinc-700" }, tracks.length)), selectedAuditIds.size > 0 && /* @__PURE__ */ React.createElement("div", { className: "relative shrink-0" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -16050,7 +16091,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       },
       /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }),
       /* @__PURE__ */ React.createElement("span", { className: "hidden sm:inline" }, t("btn_cancel") || "Cancelar")
-    ))), /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar select-none", role: "toolbar", "aria-label": "Acciones de biblioteca" }, /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar-group" }, /* @__PURE__ */ React.createElement(WsButton, { variant: "primary", icon: Icons.Folder, label: "Cargar Colecci\xF3n", onClick: handleExplorar, title: "Cargar carpetas completas o pistas desde el explorador" }), /* @__PURE__ */ React.createElement(WsButton, { icon: Icons.Layers, label: "Colecci\xF3n", onClick: () => handleCargarColeccionGuardada(), title: "Cargar la colecci\xF3n guardada en la app en la tabla de auditor\xEDa" }), /* @__PURE__ */ React.createElement(
+    ))), /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar select-none", role: "toolbar", "aria-label": "Acciones de colecci\xF3n" }, /* @__PURE__ */ React.createElement("div", { className: "ws-toolbar-group" }, /* @__PURE__ */ React.createElement(WsButton, { variant: "primary", icon: Icons.Folder, label: "Cargar Colecci\xF3n", onClick: handleExplorar, title: "Cargar carpetas completas o pistas desde el explorador" }), /* @__PURE__ */ React.createElement(WsButton, { icon: Icons.Layers, label: "Colecci\xF3n", onClick: () => handleCargarColeccionGuardada(), title: "Cargar la colecci\xF3n guardada en la app en la tabla de auditor\xEDa" }), /* @__PURE__ */ React.createElement(
       AddToCollectionMenu,
       {
         customLibraries,
@@ -16362,10 +16403,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         type: "button",
         onClick: onClearCrateFilter,
         className: "px-2.5 py-1 rounded-lg bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/60 text-cyan-300 hover:text-white text-[11px] font-mono font-bold cursor-pointer transition-all active:scale-95 flex items-center gap-1 shadow-sm",
-        title: "Quitar filtro de crate y ver toda la biblioteca"
+        title: "Quitar filtro de crate y ver toda la colecci\xF3n"
       },
       /* @__PURE__ */ React.createElement(Icons.Close, { size: 13, className: "inline-block align-[-1px]" }),
-      /* @__PURE__ */ React.createElement("span", null, "Ver toda la biblioteca (", tracks.length, ")")
+      /* @__PURE__ */ React.createElement("span", null, "Ver toda la colecci\xF3n (", tracks.length, ")")
     )), activeFolderMeta && !activeCrateFilter && /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2 bg-gradient-to-r from-[#121324] via-[#0d0e1a] to-[#09090f] border-b border-djzinc-800 flex items-center justify-between gap-3 text-xs font-mono shrink-0 select-none" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: `w-2.5 h-2.5 rounded-full ${activeFolderMeta.dotClass || "bg-cyan-400"} shadow-[0_0_8px_currentColor]` }), /* @__PURE__ */ React.createElement("span", { className: "text-gray-400" }, "Carpeta activa:"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-black tracking-wide" }, activeFolderMeta.name), /* @__PURE__ */ React.createElement("span", { className: "text-cyan-400 font-bold" }, "(", tracksFiltrados.length, " pistas en tabla de auditor\xEDa)")), /* @__PURE__ */ React.createElement(
       "button",
       {
@@ -16648,7 +16689,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       },
       /* @__PURE__ */ React.createElement(Icons.Zap, { size: 15 }),
       /* @__PURE__ */ React.createElement("span", null, "Cargar Simulaci\xF3n Demo")
-    ))))) : tracksFiltrados.length === 0 && !isAuditing ? /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", { colSpan: Math.max(1, Object.values(visibleColumns).filter(Boolean).length), className: "py-16 text-center text-gray-400 font-mono text-xs whitespace-normal px-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center justify-center gap-2.5 max-w-md mx-auto" }, /* @__PURE__ */ React.createElement(Icons.Search, { size: 14, className: "inline-block align-[-2px]" }), /* @__PURE__ */ React.createElement("strong", { className: "text-white text-sm" }, "Sin coincidencias con los filtros activos"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans leading-relaxed" }, "Hay ", tracks.length, " pista(s) cargadas en la biblioteca, pero los filtros de columna actuales ocultan todos los resultados."), /* @__PURE__ */ React.createElement(
+    ))))) : tracksFiltrados.length === 0 && !isAuditing ? /* @__PURE__ */ React.createElement("tr", null, /* @__PURE__ */ React.createElement("td", { colSpan: Math.max(1, Object.values(visibleColumns).filter(Boolean).length), className: "py-16 text-center text-gray-400 font-mono text-xs whitespace-normal px-4" }, /* @__PURE__ */ React.createElement("div", { className: "flex flex-col items-center justify-center gap-2.5 max-w-md mx-auto" }, /* @__PURE__ */ React.createElement(Icons.Search, { size: 14, className: "inline-block align-[-2px]" }), /* @__PURE__ */ React.createElement("strong", { className: "text-white text-sm" }, "Sin coincidencias con los filtros activos"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 font-sans leading-relaxed" }, "Hay ", tracks.length, " pista(s) cargadas en la colecci\xF3n, pero los filtros de columna actuales ocultan todos los resultados."), /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17356,7 +17397,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             setMixOracleOpen(true);
           },
           className: "w-full py-2 bg-gradient-to-r from-purple-900 to-indigo-900 hover:from-purple-800 hover:to-indigo-800 text-purple-200 border border-purple-500/50 rounded font-mono font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5",
-          title: "Buscar en la biblioteca los tracks arm\xF3nica y espectralmente compatibles con este tema"
+          title: "Buscar en la colecci\xF3n los tracks arm\xF3nica y espectralmente compatibles con este tema"
         },
         /* @__PURE__ */ React.createElement(Icons.Compass, { size: 14, className: "inline-block align-[-2px]" }),
         /* @__PURE__ */ React.createElement("span", null, "Buscar Parejas (Mix Oracle)")
@@ -17537,7 +17578,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
       {
         isOpen: fsBrowserOpen,
         onClose: () => setFsBrowserOpen(false),
-        title: "Explorador de Biblioteca & Selecci\xF3n de Archivos",
+        title: "Explorador de Colecci\xF3n & Selecci\xF3n de Archivos",
         initialPath: isRealFilesystemPath(rutaOrigen) ? rutaOrigen : "",
         onSelectPath: (selectedPath, append) => handleSeleccionarCarpetaUI(selectedPath),
         onSelectMultiple: (allTargets, append) => {
@@ -17746,7 +17787,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
               className: "mt-1 accent-red-500"
             }
           ),
-          /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-white flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px]" }), " Mover a la Papelera de reciclaje"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono" }, "Recomendado")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Mueve los archivos f\xEDsicos a la Papelera de macOS. Los archivos se quitan de tu biblioteca pero podr\xE1s recuperarlos si te arrepientes."))
+          /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-white flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px]" }), " Mover a la Papelera de reciclaje"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono" }, "Recomendado")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Mueve los archivos f\xEDsicos a la Papelera de macOS. Los archivos se quitan de tu colecci\xF3n pero podr\xE1s recuperarlos si te arrepientes."))
         ), /* @__PURE__ */ React.createElement(
           "label",
           {
@@ -35114,7 +35155,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       setActiveCrateFilter({
         id: folder.id,
         name: folder.name,
-        libName: lib ? lib.name : "Biblioteca",
+        libName: lib ? lib.name : "Colecci\xF3n",
         trackKeys: keys
       });
       setActiveTab("audit");
@@ -35148,7 +35189,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       }
       if (true) {
         try {
-          const destino = await apiClient.rpc("seleccionar_directorio", `Selecciona la carpeta base donde crear la biblioteca "${lib.name}":`);
+          const destino = await apiClient.rpc("seleccionar_directorio", `Selecciona la carpeta base donde crear la colecci\xF3n "${lib.name}":`);
           if (!destino) return;
           const estructura = lib.folders.map((f) => ({
             folder_name: f.name,
@@ -35157,7 +35198,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
           if (window.eel.exportar_biblioteca_a_disco) {
             const res = await apiClient.rpc("exportar_biblioteca_a_disco", destino, lib.name, estructura);
             if (res && res.success) {
-              alert(`\u2713 Biblioteca "${lib.name}" creada con \xE9xito en:
+              alert(`\u2713 Colecci\xF3n "${lib.name}" creada con \xE9xito en:
 ${res.path}`);
             } else {
               alert(`Atenci\xF3n: ${(res == null ? void 0 : res.error) || "No se pudo exportar a disco"}`);
@@ -36557,7 +36598,7 @@ ${res.path}`);
         className: "flex items-center gap-2 px-2.5 py-1.5 rounded-lg hover:bg-zinc-800 text-zinc-200 hover:text-white transition-colors text-left cursor-pointer"
       },
       /* @__PURE__ */ React.createElement("span", null, "\u{1F4DA}"),
-      /* @__PURE__ */ React.createElement("span", null, "Desde Biblioteca DJ")
+      /* @__PURE__ */ React.createElement("span", null, "Desde Colecci\xF3n DJ")
     ), /* @__PURE__ */ React.createElement(
       "button",
       {

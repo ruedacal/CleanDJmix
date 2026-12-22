@@ -81,6 +81,16 @@ def test_clasificar_fase_sesion_dj():
     calma = MoodIntelligenceService.clasificar_fase_sesion_dj(bpm=112.0, key="1A", energy=40, danceability=50)
     assert calma["fase_badge"] == "CALMA"
 
+    # 6. Normalización de tempo por género (Reggaeton Peak Time vs Warm-Up) + Cierre House mayor
+    regg_peak = MoodIntelligenceService.clasificar_fase_sesion_dj(bpm=96.0, key="5A", energy=86, danceability=90, genre="Reggaeton / Urbano")
+    assert regg_peak["fase_badge"] == "CAÑA"
+
+    regg_warm = MoodIntelligenceService.clasificar_fase_sesion_dj(bpm=90.0, key="5A", energy=56, danceability=72, genre="Reggaeton / Urbano")
+    assert regg_warm["fase_badge"] == "WARM-UP"
+
+    house_close = MoodIntelligenceService.clasificar_fase_sesion_dj(bpm=128.0, key="10B", energy=76, danceability=78, genre="House")
+    assert house_close["fase_badge"] == "CIERRE"
+
 def test_detectar_duplicados_y_calidad():
     from services.audit_service import AuditService
     audit = AuditService()

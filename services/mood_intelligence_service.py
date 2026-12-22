@@ -187,6 +187,41 @@ class MoodIntelligenceService:
             "features": features
         }
 
+    GENRE_BASELINE_BPM = {
+        "reggaeton": 95.0,
+        "urbano": 96.0,
+        "hip hop": 92.0,
+        "r&b": 90.0,
+        "downtempo": 100.0,
+        "flamenco": 100.0,
+        "disco": 120.0,
+        "afro house": 122.0,
+        "deep house": 122.0,
+        "house": 124.0,
+        "tech house": 126.0,
+        "melodic techno": 126.0,
+        "hard techno": 145.0,
+        "schranz": 146.0,
+        "hard dance": 150.0,
+        "techno": 132.0,
+        "trance": 138.0,
+        "drum & bass": 174.0,
+        "dnb": 174.0,
+        "pop": 118.0,
+        "rock": 120.0,
+    }
+
+    @classmethod
+    def _baseline_bpm_for_genre(cls, genre: str = "", subgenre: str = "") -> float:
+        for raw in (subgenre, genre):
+            g = str(raw or "").strip().lower()
+            if not g:
+                continue
+            for key_name, base_bpm in cls.GENRE_BASELINE_BPM.items():
+                if key_name in g:
+                    return base_bpm
+        return 126.0
+
     @classmethod
     def clasificar_fase_sesion_dj(
         cls,
@@ -195,24 +230,32 @@ class MoodIntelligenceService:
         energy: int = 80,
         danceability: int = 80,
         genre: str = "",
-        filepath: str = ""
+        filepath: str = "",
+        subgenre: str = "",
     ) -> Dict[str, Any]:
         """
-        Algoritmo Psicoacústico de Posicionamiento en Sesión DJ.
-        Determina con rigor acústico y funcional el momento idóneo del set:
-        - Inicio (Warm-Up / Apertura): BPM contenido, groove hipnótico, energía 45-68%.
-        - Medio (Build-Up / Desarrollo): Energía 69-81%, ritmo firme, transiciones armónicas.
-        - A Tope de Caña (Peak Time / Clímax): Energía >= 82%, BPM alto, máxima pegada.
-        - Cierre (Anthem / Gran Final): Modo mayor épico (Camelot B) o BPM/intensidad extrema.
-        - Calma (Sunset / Afterhours): BPM < 118 o energía <= 45%, texturas orgánicas/melódicas.
+        Algoritmo Psicoacústico y MIR de Posicionamiento en Sesión DJ.
+        Combina energía percibida, bailabilidad, polaridad modal Camelot (A menor vs B mayor)
+        y desviación relativa de BPM respecto al género base:
+        - Calma (Sunset / After): energía <= 45 y bailabilidad <= 60.
+        - Inicio (Warm-Up / Apertura): energía < 62 y groove estable de entrada.
+        - Medio (Build-Up / Subida): transición activa (energía ~62-79 o impulso creciente).
+        - A Tope de Caña (Peak Time / Clímax): energía alta (>= 80) o empuje peak en modo menor (A).
+        - Cierre (Anthem / Gran Final): tonalidad mayor (B) eufórica/resolutiva a energía club (>= 72)
+          o cierre melódico progresivo.
         """
         bpm = float(bpm) if bpm and float(bpm) > 0 else 126.0
         key = str(key or "8A").upper().strip()
         is_major = key.endswith("B")
-        energy = int(energy) if energy else 80
-        danceability = int(danceability) if danceability else 80
+        energy = int(energy) if energy is not None else 80
+        danceability = int(danceability) if danceability is not None else 80
 
-        # Evaluación de Fase y Vibe basada acústicamente en Energía y Bailabilidad reales
+        base_bpm = cls._baseline_bpm_for_genre(genre, subgenre)
+        tempo_mod = max(-4.0, min(5.0, (bpm - base_bpm) * 0.45))
+        dance_mod = 2.0 if danceability >= 82 else (-2.0 if danceability < 50 else 0.0)
+        effective_energy = energy + tempo_mod + dance_mod
+        context_hint = f"{genre} {subgenre} {filepath}".lower()
+
         if energy <= 45 and danceability <= 60:
             fase = "Calma (Sunset / After)"
             fase_badge = "CALMA"
@@ -220,21 +263,33 @@ class MoodIntelligenceService:
             vibe = "Calma"
             recomendacion = "Ideal para warmup inicial de apertura, sunset session o afterhours."
             momento_set = "Apertura / After"
-        elif (energy >= 85 and danceability >= 80) or (is_major and energy >= 78 and bpm >= 126.0):
+        elif is_major and (energy >= 72 or (effective_energy >= 70 and danceability >= 68)):
             fase = "Cierre (Anthem / Gran Final)"
             fase_badge = "CIERRE"
             fase_color = "purple"
             vibe = "Eufórico"
-            recomendacion = "Momento álgido de despedida o himno eufórico para el cierre del set."
+            recomendacion = "Momento álgido de despedida o himno eufórico en modo mayor para el cierre del set."
             momento_set = "Cierre"
-        elif energy >= 82:
+        elif (
+            is_major
+            and 56 <= energy < 72
+            and danceability <= 72
+            and any(tok in context_hint for tok in ("melodic", "progressive", "euphoric", "trance", "anthem", "sunset", "vocal", "closing"))
+        ):
+            fase = "Cierre (Anthem / Gran Final)"
+            fase_badge = "CIERRE"
+            fase_color = "purple"
+            vibe = "Eufórico"
+            recomendacion = "Transición melódica luminosa para despedir la sesión sin romper la conexión."
+            momento_set = "Cierre"
+        elif energy >= 82 or (effective_energy >= 84 and energy >= 78):
             fase = "A Tope de Caña (Peak Time)"
             fase_badge = "CAÑA"
             fase_color = "red"
             vibe = "A Tope de Caña"
             recomendacion = "Clímax de pista completa (hora punta). Máxima contundencia y pegada de bombo."
             momento_set = "Clímax"
-        elif energy >= 64:
+        elif energy >= 62 or (effective_energy >= 64 and danceability >= 68):
             fase = "Medio (Build-Up / Transición)"
             fase_badge = "BUILD-UP"
             fase_color = "amber"

@@ -195,5 +195,93 @@ export function countLibraryTracks(lib) {
     return extractLibraryTracks(lib).length;
 }
 
+export const GENRE_BASELINE_BPM = {
+    "reggaeton": 95.0,
+    "urbano": 96.0,
+    "hip hop": 92.0,
+    "r&b": 90.0,
+    "downtempo": 100.0,
+    "flamenco": 100.0,
+    "disco": 120.0,
+    "afro house": 122.0,
+    "deep house": 122.0,
+    "house": 124.0,
+    "tech house": 126.0,
+    "melodic techno": 126.0,
+    "hard techno": 145.0,
+    "schranz": 146.0,
+    "hard dance": 150.0,
+    "techno": 132.0,
+    "trance": 138.0,
+    "drum & bass": 174.0,
+    "dnb": 174.0,
+    "pop": 118.0,
+    "rock": 120.0
+};
+
+function _baselineBpmForGenre(genre = '', subgenre = '') {
+    for (const raw of [subgenre, genre]) {
+        const g = String(raw || '').trim().toLowerCase();
+        if (!g) continue;
+        for (const [k, v] of Object.entries(GENRE_BASELINE_BPM)) {
+            if (g.includes(k)) return v;
+        }
+    }
+    return 126.0;
+}
+
+/**
+ * Clasifica una pista en uno de los 4 estados de sesión DJ combinando energía,
+ * bailabilidad, modo Camelot (A menor vs B mayor) y desviación de BPM respecto al género.
+ */
+export function classifyDjSetPhase(t) {
+    const rawEnergyVal = t?.e ?? t?.energy;
+    const rawDanceVal = t?.dance ?? t?.danceability;
+    const rawBpmVal = parseFloat(t?.bpm || t?.b);
+    const hasNumericProfile = rawEnergyVal !== undefined && rawEnergyVal !== null && rawEnergyVal !== '' && !Number.isNaN(parseFloat(rawEnergyVal));
+
+    if (!hasNumericProfile) {
+        const combined = `${String(t?.fase_badge || '').toUpperCase()} ${String(t?.fase_dj || '').toUpperCase()}`;
+        if (combined.includes('CIERRE') || combined.includes('FINAL') || combined.includes('ANTHEM')) return '04 · Cierre (Final)';
+        if (combined.includes('CAÑA') || combined.includes('CANA') || combined.includes('PEAK') || combined.includes('CLÍMAX') || combined.includes('CLIMAX')) return '03 · Peak Time (Clímax)';
+        if (combined.includes('BUILD') || combined.includes('MEDIO') || combined.includes('SUBIDA') || combined.includes('TRANSIC')) return '02 · Build-Up (Subida)';
+        if (combined.includes('WARM') || combined.includes('INICIO') || combined.includes('APERTURA') || combined.includes('CALMA') || combined.includes('SUNSET') || combined.includes('AFTER')) return '01 · Warm-Up (Inicio)';
+    }
+
+    const rE = parseFloat(rawEnergyVal ?? 75);
+    const energy = Number.isFinite(rE) ? (rE > 0 && rE <= 1 ? rE * 100 : rE) : 75;
+    const rD = parseFloat(rawDanceVal ?? 75);
+    const dance = Number.isFinite(rD) ? (rD > 0 && rD <= 1 ? rD * 100 : rD) : 75;
+    const bpm = (Number.isFinite(rawBpmVal) && rawBpmVal > 0) ? rawBpmVal : 126.0;
+    const key = String(t?.key || t?.k || '8A').toUpperCase().trim();
+    const isMajor = key.endsWith('B');
+
+    const baseBpm = _baselineBpmForGenre(t?.genre || '', t?.subgenre || '');
+    const tempoMod = Math.max(-4.0, Math.min(5.0, (bpm - baseBpm) * 0.45));
+    const danceMod = dance >= 82 ? 2.0 : (dance < 50 ? -2.0 : 0.0);
+    const effectiveEnergy = energy + tempoMod + danceMod;
+    const contextHint = `${t?.genre || ''} ${t?.subgenre || ''} ${t?.path || ''}`.toLowerCase();
+
+    if (energy <= 45 && dance <= 60) {
+        return '01 · Warm-Up (Inicio)';
+    }
+    if (isMajor && (energy >= 72 || (effectiveEnergy >= 70 && dance >= 68))) {
+        return '04 · Cierre (Final)';
+    }
+    if (
+        isMajor && energy >= 56 && energy < 72 && dance <= 72
+        && /(melodic|progressive|euphoric|trance|anthem|sunset|vocal|closing)/.test(contextHint)
+    ) {
+        return '04 · Cierre (Final)';
+    }
+    if (energy >= 82 || (effectiveEnergy >= 84 && energy >= 78)) {
+        return '03 · Peak Time (Clímax)';
+    }
+    if (energy >= 62 || (effectiveEnergy >= 64 && dance >= 68)) {
+        return '02 · Build-Up (Subida)';
+    }
+    return '01 · Warm-Up (Inicio)';
+}
+
 
 

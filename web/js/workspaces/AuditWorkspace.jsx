@@ -2076,7 +2076,7 @@ export const AuditWorkspace = ({
                             ready: merged.filter(t => !t.missing_title && !t.missing_artist && t.bpm && t.key).length,
                             errors: 0
                         });
-                        setRutaOrigen(`${merged.length} pistas en biblioteca`);
+                        setRutaOrigen(`${merged.length} pistas en colección`);
                     } else {
                         setTracks(res.tracks);
                         if (res.tracks.length > 0) {
@@ -3847,9 +3847,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             <div className="flex-1 flex flex-col min-w-0">
                 {/* 1. TOP BAR TÁCTICA: Ingesta, Contexto de Colección, Crear Biblioteca & Vista y Herramientas */}
                 <div className="px-3.5 py-2 border-b border-djzinc-800 bg-[#09090f]/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20">
-                    {/* IZQUIERDA: Contexto Activo de Biblioteca & Crear Biblioteca */}
+                    {/* IZQUIERDA: Contexto Activo de Colección & Crear Colección */}
                     <div data-tour="tour-audit-select" className="flex items-center gap-3 shrink-0">
-                        <SectionTitle icon={Icons.AuditEye} title="Biblioteca" accent="Auditoría" />
+                        <SectionTitle icon={Icons.AuditEye} title="Colección" accent="Auditoría" />
                         {tracks && tracks.length > 0 && (
                             <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-djzinc-900 border border-djzinc-750 text-xs font-mono text-gray-300 shadow-sm max-w-[200px] sm:max-w-[280px] truncate shrink-0" title={typeof rutaOrigen === 'string' ? rutaOrigen : 'Selección múltiple'}>
                                 <span className="w-2 h-2 rounded-full bg-djgreen-400 shrink-0"></span>
@@ -3978,8 +3978,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     </div>
                 </div>
 
-                {/* DS 3.0 · Barra de herramientas unificada de la biblioteca */}
-                <div className="ws-toolbar select-none" role="toolbar" aria-label="Acciones de biblioteca">
+                {/* DS 3.0 · Barra de herramientas unificada de la colección */}
+                <div className="ws-toolbar select-none" role="toolbar" aria-label="Acciones de colección">
                     <div className="ws-toolbar-group">
                         <WsButton variant="primary" icon={Icons.Folder} label="Cargar Colección" onClick={handleExplorar} title="Cargar carpetas completas o pistas desde el explorador" />
                         <WsButton icon={Icons.Layers} label="Colección" onClick={() => handleCargarColeccionGuardada()} title="Cargar la colección guardada en la app en la tabla de auditoría" />
@@ -4475,10 +4475,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                     type="button"
                                     onClick={onClearCrateFilter}
                                     className="px-2.5 py-1 rounded-lg bg-cyan-950/80 hover:bg-cyan-900 border border-cyan-500/60 text-cyan-300 hover:text-white text-[11px] font-mono font-bold cursor-pointer transition-all active:scale-95 flex items-center gap-1 shadow-sm"
-                                    title="Quitar filtro de crate y ver toda la biblioteca"
+                                    title="Quitar filtro de crate y ver toda la colección"
                                 >
                                     <Icons.Close size={13} className="inline-block align-[-1px]" />
-                                    <span>Ver toda la biblioteca ({tracks.length})</span>
+                                    <span>Ver toda la colección ({tracks.length})</span>
                                 </button>
                             </div>
                         )}
@@ -5011,7 +5011,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             <Icons.Search size={14} className="inline-block align-[-2px]" />
                                             <strong className="text-white text-sm">Sin coincidencias con los filtros activos</strong>
                                             <p className="text-[11px] text-gray-400 font-sans leading-relaxed">
-                                                Hay {tracks.length} pista(s) cargadas en la biblioteca, pero los filtros de columna actuales ocultan todos los resultados.
+                                                Hay {tracks.length} pista(s) cargadas en la colección, pero los filtros de columna actuales ocultan todos los resultados.
                                             </p>
                                             <button
                                                 type="button"
@@ -6278,7 +6278,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             setMixOracleOpen(true);
                         }}
                         className="w-full py-2 bg-gradient-to-r from-purple-900 to-indigo-900 hover:from-purple-800 hover:to-indigo-800 text-purple-200 border border-purple-500/50 rounded font-mono font-bold text-xs shadow-md cursor-pointer transition-all active:scale-95 flex items-center justify-center gap-1.5"
-                        title="Buscar en la biblioteca los tracks armónica y espectralmente compatibles con este tema"
+                        title="Buscar en la colección los tracks armónica y espectralmente compatibles con este tema"
                     >
                         <Icons.Compass size={14} className="inline-block align-[-2px]" />
                         <span>Buscar Parejas (Mix Oracle)</span>
@@ -6566,11 +6566,11 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 </div>
             )}
 
-            {/* Modal Unificada de Exploración de Bibliotecas & Archivos */}
+            {/* Modal Unificada de Exploración de Colecciones & Archivos */}
             <UnifiedLibraryBrowserModal
                 isOpen={fsBrowserOpen}
                 onClose={() => setFsBrowserOpen(false)}
-                title="Explorador de Biblioteca & Selección de Archivos"
+                title="Explorador de Colección & Selección de Archivos"
                 initialPath={isRealFilesystemPath(rutaOrigen) ? rutaOrigen : ""}
                 onSelectPath={(selectedPath, append) => handleSeleccionarCarpetaUI(selectedPath)}
                 onSelectMultiple={(allTargets, append) => {
@@ -6913,7 +6913,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                         <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">Recomendado</span>
                                     </div>
                                     <p className="text-xs text-gray-400 mt-0.5">
-                                        Mueve los archivos físicos a la Papelera de macOS. Los archivos se quitan de tu biblioteca pero podrás recuperarlos si te arrepientes.
+                                        Mueve los archivos físicos a la Papelera de macOS. Los archivos se quitan de tu colección pero podrás recuperarlos si te arrepientes.
                                     </p>
                                 </div>
                             </label>

@@ -4,13 +4,13 @@ import { Icons } from '../shell/icons.jsx';
 import { apiClient } from '../services/apiClient.js';
 import { countLibraryTracks } from '../data/constants.js';
 /**
- * Modal Unificada de Exploración de Bibliotecas & Archivos
+ * Modal Unificada de Exploración de Colecciones & Archivos
  * Compartida de forma 100% idéntica entre Auditoría, Cues, Sets, Maps, Pool y Radar.
  */
 export const UnifiedLibraryBrowserModal = ({
     isOpen = false,
     onClose = () => {},
-    title = "Explorador de Biblioteca & Selección de Archivos",
+    title = "Explorador de Colección & Selección de Archivos",
     initialPath = "",
     onSelectPath = null,            // (path: string, append: boolean) => void
     onSelectMultiple = null,        // (targets: string[], append: boolean) => void
