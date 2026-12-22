@@ -2387,6 +2387,9 @@ export const AuditWorkspace = ({
     };
 
     const solicitarCarpetaDestino = (promptTitle = "Selecciona la carpeta de destino:", options = {}) => {
+        if (typeof document !== 'undefined' && document.activeElement && typeof document.activeElement.blur === 'function') {
+            try { document.activeElement.blur(); } catch (_) {}
+        }
         if (typeof destPickerResolveRef.current === 'function') {
             try { destPickerResolveRef.current(null); } catch (_) {}
         }
@@ -6435,7 +6438,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             )}
 
             {/* DOCK FLOTANTE DE ACCIONES POR LOTE (FLOATING BATCH DOCK) */}
-            {selectedAuditIds.size > 0 && (
+            {selectedAuditIds.size > 0 && !destPickerState.open && !saveModalState.open && !deleteModalState.open && !fftModalOpen && !batchModalOpen && !duplicateModalOpen && (
                 <div 
                     className="fixed bottom-24 md:bottom-20 inset-x-0 mx-auto max-w-2xl bg-[#0e0e18]/95 backdrop-blur-md rounded-2xl px-4 py-2.5 border border-djcyan-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.8),0_0_25px_rgba(6,182,212,0.25)] flex items-center justify-between gap-3 z-40 animate-fadeIn font-mono"
                 >
@@ -6551,8 +6554,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             />
 
             {/* Modal Espectral FFT Profesional */}
-            {fftModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+            {fftModalOpen && ReactDOM.createPortal(
+                <div style={{ zIndex: 100000 }} className="fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
                     <div className="bg-[#0b0b10] border border-djzinc-800 rounded-xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col">
                         <div className="p-4 border-b border-djzinc-800 bg-djzinc-950 flex justify-between items-center">
                             <div className="flex items-center gap-3">
@@ -6673,13 +6676,14 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* Modal Selector Multiplataforma de Carpeta Destino / Descarga */}
             {destPickerState.open && ReactDOM.createPortal(
                 <div
-                    style={{ zIndex: 9999 }}
+                    style={{ zIndex: 100000 }}
                     className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
                     onClick={() => closeDestPickerModal(null)}
                 >
@@ -6889,9 +6893,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             )}
 
             {/* 💾 Modal de Diálogo Previo de Confirmación para Guardado de Metadatos */}
-            {saveModalState.open && (
+            {saveModalState.open && ReactDOM.createPortal(
                 <div 
-                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn"
+                    style={{ zIndex: 100000 }}
+                    className="fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn"
                     onClick={() => setSaveModalState(prev => ({ ...prev, open: false }))}
                 >
                     <div 
@@ -7090,13 +7095,15 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* 🗑️ Modal de Confirmación de Eliminación de Pistas (Seguridad DJ de Cabina) */}
-            {deleteModalState.open && (
+            {deleteModalState.open && ReactDOM.createPortal(
                 <div 
-                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn"
+                    style={{ zIndex: 100000 }}
+                    className="fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn"
                     onClick={() => setDeleteModalState(prev => ({ ...prev, open: false }))}
                 >
                     <div 
@@ -7249,7 +7256,8 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
 

@@ -121,8 +121,8 @@ export const DuplicateComparisonModal = ({ isOpen, onClose, tracks = [], onDupli
         filterOnlyWithDups ? dupData.grupos.filter(g => (g.duplicados_a_eliminar || 0) > 0) : dupData.grupos
     ) : [];
 
-    return (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    return ReactDOM.createPortal(
+        <div style={{ zIndex: 100000 }} className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-[#0c0c12] border border-djzinc-800 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
                 <div className="px-6 py-4 border-b border-djzinc-800 bg-djzinc-950 flex items-center justify-between">
                     <div className="flex items-center gap-3">
@@ -268,7 +268,8 @@ export const DuplicateComparisonModal = ({ isOpen, onClose, tracks = [], onDupli
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

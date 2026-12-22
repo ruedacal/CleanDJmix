@@ -470,7 +470,7 @@ export const InfoTip = ({ text, title }) => {
                         top: `${coords.top}px`, 
                         right: `${coords.right}px`, 
                         transform: 'translateY(-50%)',
-                        zIndex: 999999
+                        zIndex: 99995
                     }}
                     className="w-72 bg-djzinc-900 border border-djzinc-700 rounded-lg p-3 text-xs text-gray-200 shadow-[0_12px_36px_rgba(0,0,0,0.95),0_0_15px_rgba(6,182,212,0.2)] pointer-events-none select-none"
                 >

@@ -55,8 +55,8 @@ export const BatchAuditorModal = ({ isOpen, onClose, onRunBatch, onSaveConfig })
         }
     ];
 
-    return (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    return ReactDOM.createPortal(
+        <div style={{ zIndex: 100000 }} className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
             <div className="bg-djzinc-950 border border-djzinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
                 <div className="px-6 py-4 border-b border-djzinc-800 flex items-center justify-between bg-djzinc-900/60">
                     <div className="flex items-center gap-2">
@@ -135,7 +135,8 @@ export const BatchAuditorModal = ({ isOpen, onClose, onRunBatch, onSaveConfig })
                     </div>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

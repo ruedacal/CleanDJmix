@@ -1373,7 +1373,7 @@
             top: `${coords.top}px`,
             right: `${coords.right}px`,
             transform: "translateY(-50%)",
-            zIndex: 999999
+            zIndex: 99995
           },
           className: "w-72 bg-djzinc-900 border border-djzinc-700 rounded-lg p-3 text-xs text-gray-200 shadow-[0_12px_36px_rgba(0,0,0,0.95),0_0_15px_rgba(6,182,212,0.2)] pointer-events-none select-none"
         },
@@ -8563,45 +8563,48 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         ]
       }
     ];
-    return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 border border-djzinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 border-b border-djzinc-800 flex items-center justify-between bg-djzinc-900/60" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Icons.Sliders, null), /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-sm uppercase tracking-wider text-white" }, "Configurar Acciones de Auditor\xEDa (Batch)")), /* @__PURE__ */ React.createElement("button", { onClick: onClose, className: "w-7 h-7 rounded-full bg-djzinc-800 text-gray-400 hover:text-white flex items-center justify-center text-xs" }, /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }))), /* @__PURE__ */ React.createElement("div", { className: "p-6 overflow-y-auto space-y-5" }, modules.map((group, gIdx) => /* @__PURE__ */ React.createElement("div", { key: gIdx, className: "space-y-2.5" }, /* @__PURE__ */ React.createElement("h4", { className: "text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-djcyan-400" }), group.group), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 gap-2" }, group.items.map((item) => {
-      const active = opts[item.key];
-      return /* @__PURE__ */ React.createElement("div", { key: item.key, onClick: () => toggle(item.key), className: `p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${active ? "bg-djzinc-900/90 border-djcyan-500/40 shadow-sm" : "bg-djzinc-950/40 border-djzinc-850 opacity-60 hover:opacity-90"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${active ? "bg-djcyan-500 border-djcyan-400 text-black" : "border-djzinc-700 bg-djzinc-900 text-transparent"}` }, /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "inline-block align-[-2px]" })), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-white" }, item.title), /* @__PURE__ */ React.createElement("span", { className: `text-[9px] font-mono px-1.5 py-0.2 rounded border ${item.badgeColor}` }, item.badge)), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 mt-0.5" }, item.desc))));
-    }))))), /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 bg-djzinc-900 border-t border-djzinc-800 flex items-center justify-between gap-3 shrink-0" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: onClose,
-        className: "px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white bg-djzinc-800 border border-djzinc-700 cursor-pointer transition-colors"
-      },
-      "Cancelar"
-    ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, onSaveConfig && /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          onSaveConfig(opts);
-          onClose();
+    return ReactDOM.createPortal(
+      /* @__PURE__ */ React.createElement("div", { style: { zIndex: 1e5 }, className: "fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 border border-djzinc-800 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 border-b border-djzinc-800 flex items-center justify-between bg-djzinc-900/60" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement(Icons.Sliders, null), /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-sm uppercase tracking-wider text-white" }, "Configurar Acciones de Auditor\xEDa (Batch)")), /* @__PURE__ */ React.createElement("button", { onClick: onClose, className: "w-7 h-7 rounded-full bg-djzinc-800 text-gray-400 hover:text-white flex items-center justify-center text-xs" }, /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }))), /* @__PURE__ */ React.createElement("div", { className: "p-6 overflow-y-auto space-y-5" }, modules.map((group, gIdx) => /* @__PURE__ */ React.createElement("div", { key: gIdx, className: "space-y-2.5" }, /* @__PURE__ */ React.createElement("h4", { className: "text-[11px] font-mono font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "w-1.5 h-1.5 rounded-full bg-djcyan-400" }), group.group), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 gap-2" }, group.items.map((item) => {
+        const active = opts[item.key];
+        return /* @__PURE__ */ React.createElement("div", { key: item.key, onClick: () => toggle(item.key), className: `p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between ${active ? "bg-djzinc-900/90 border-djcyan-500/40 shadow-sm" : "bg-djzinc-950/40 border-djzinc-850 opacity-60 hover:opacity-90"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: `w-5 h-5 rounded-md border flex items-center justify-center transition-colors ${active ? "bg-djcyan-500 border-djcyan-400 text-black" : "border-djzinc-700 bg-djzinc-900 text-transparent"}` }, /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "inline-block align-[-2px]" })), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-white" }, item.title), /* @__PURE__ */ React.createElement("span", { className: `text-[9px] font-mono px-1.5 py-0.2 rounded border ${item.badgeColor}` }, item.badge)), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 mt-0.5" }, item.desc))));
+      }))))), /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 bg-djzinc-900 border-t border-djzinc-800 flex items-center justify-between gap-3 shrink-0" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: onClose,
+          className: "px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white bg-djzinc-800 border border-djzinc-700 cursor-pointer transition-colors"
         },
-        className: "px-4 py-2 rounded-xl text-xs font-semibold text-djcyan-300 hover:text-white bg-djzinc-800 border border-djcyan-700/50 cursor-pointer transition-colors"
-      },
-      "Solo Guardar Ajustes"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        type: "button",
-        onClick: () => {
-          if (onRunBatch) {
-            onRunBatch(opts);
-          } else if (onSaveConfig) {
+        "Cancelar"
+      ), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, onSaveConfig && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
             onSaveConfig(opts);
             onClose();
-          }
+          },
+          className: "px-4 py-2 rounded-xl text-xs font-semibold text-djcyan-300 hover:text-white bg-djzinc-800 border border-djcyan-700/50 cursor-pointer transition-colors"
         },
-        className: "px-6 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-djcyan-400 to-djcyan-500 hover:from-djcyan-300 hover:to-djcyan-400 text-black cursor-pointer shadow-lg shadow-djcyan-500/20 active:scale-95 transition-all flex items-center gap-2"
-      },
-      /* @__PURE__ */ React.createElement(Icons.Play, { size: 14, className: "inline-block align-[-2px]" }),
-      /* @__PURE__ */ React.createElement("span", null, onRunBatch ? `Guardar y Analizar (${activeCount} activas)` : `Guardar Ajustes (${activeCount} activas)`)
-    )))));
+        "Solo Guardar Ajustes"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: () => {
+            if (onRunBatch) {
+              onRunBatch(opts);
+            } else if (onSaveConfig) {
+              onSaveConfig(opts);
+              onClose();
+            }
+          },
+          className: "px-6 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-djcyan-400 to-djcyan-500 hover:from-djcyan-300 hover:to-djcyan-400 text-black cursor-pointer shadow-lg shadow-djcyan-500/20 active:scale-95 transition-all flex items-center gap-2"
+        },
+        /* @__PURE__ */ React.createElement(Icons.Play, { size: 14, className: "inline-block align-[-2px]" }),
+        /* @__PURE__ */ React.createElement("span", null, onRunBatch ? `Guardar y Analizar (${activeCount} activas)` : `Guardar Ajustes (${activeCount} activas)`)
+      ))))),
+      document.body
+    );
   };
 
   // web/js/modals/DuplicateComparisonModal.jsx
@@ -8712,46 +8715,49 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
       }
     };
     const displayedGrupos = (dupData == null ? void 0 : dupData.grupos) ? filterOnlyWithDups ? dupData.grupos.filter((g) => (g.duplicados_a_eliminar || 0) > 0) : dupData.grupos : [];
-    return /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-[#0c0c12] border border-djzinc-800 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 border-b border-djzinc-800 bg-djzinc-950 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(Icons.Scale, { size: 14, className: "inline-block align-[-2px] p-2 bg-amber-500/10 text-amber-400 rounded-lg  border border-amber-500/20" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-sm uppercase tracking-wider text-white font-mono" }, "Comparador & Deduplicador Ac\xFAstico"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400" }, "Compara duplicados cara a cara (FLAC vs MP3, Bitrate, Cutoff Nyquist FFT, tama\xF1o) y conserva la m\xE1xima calidad protegiendo versiones DJ."))), /* @__PURE__ */ React.createElement("button", { onClick: onClose, className: "w-7 h-7 rounded-full bg-djzinc-800 text-gray-400 hover:text-white flex items-center justify-center text-xs cursor-pointer" }, /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }))), dupData && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 bg-djzinc-900 border-b border-djzinc-800 flex items-center justify-between text-xs font-mono flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-4" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-300" }, "Grupos: ", /* @__PURE__ */ React.createElement("strong", { className: "text-djcyan-400" }, dupData.total_grupos)), /* @__PURE__ */ React.createElement("span", { className: "text-gray-300" }, "Duplicados: ", /* @__PURE__ */ React.createElement("strong", { className: "text-amber-400" }, dupData.total_duplicados)), /* @__PURE__ */ React.createElement("span", { className: "text-gray-300" }, "Espacio recuperable: ", /* @__PURE__ */ React.createElement("strong", { className: "text-emerald-400" }, dupData.espacio_recuperable_mb, " MB"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-1.5 text-[11px] text-gray-300 cursor-pointer select-none" }, /* @__PURE__ */ React.createElement(
-      "input",
-      {
-        type: "checkbox",
-        checked: protectSisters,
-        onChange: (e) => {
-          const nxt = e.target.checked;
-          setProtectSisters(nxt);
-          loadDups(nxt);
-        },
-        className: "w-3.5 h-3.5 rounded text-djcyan-500 bg-djzinc-800 border-djzinc-700 focus:ring-0 cursor-pointer"
-      }
-    ), /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-300" }, "Proteger versiones DJ")), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => setFilterOnlyWithDups(!filterOnlyWithDups),
-        className: `px-2 py-0.5 rounded border text-[11px] cursor-pointer transition-colors ${filterOnlyWithDups ? "bg-amber-950/60 text-amber-300 border-amber-700/80 font-semibold" : "bg-djzinc-800 text-gray-400 border-djzinc-700 hover:text-white"}`
-      },
-      "Solo a eliminar"
-    ), /* @__PURE__ */ React.createElement("button", { onClick: handleSelectAllInferiors, className: "px-2 py-0.5 bg-djzinc-800 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 text-[11px] cursor-pointer" }, "Marcar Inferiores"), /* @__PURE__ */ React.createElement("button", { onClick: handleDeselectAll, className: "px-2 py-0.5 bg-djzinc-800 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 text-[11px] cursor-pointer" }, "Desmarcar"))), /* @__PURE__ */ React.createElement("div", { className: "p-6 overflow-y-auto space-y-4 flex-1" }, loading ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-8 h-8 border-2 border-djcyan-400 border-t-transparent rounded-full animate-spin mx-auto" }), /* @__PURE__ */ React.createElement("p", { className: "text-xs font-mono text-gray-400" }, statusMsg || "Comparando espectrogramas y pureza de audio...")) : !dupData || displayedGrupos.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center space-y-3" }, /* @__PURE__ */ React.createElement(Icons.Sparkles, { size: 14, className: "inline-block align-[-2px] block" }), /* @__PURE__ */ React.createElement("h4", { className: "text-sm font-bold text-white" }, "\xA1Biblioteca 100% Limpia de Duplicados!"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 max-w-md mx-auto" }, filterOnlyWithDups ? "No hay duplicados inferiores pendientes de eliminar (las versiones hermanas est\xE1n protegidas)." : "No se encontraron versiones repetidas ni pistas con nombres duplicados en la biblioteca auditada.")) : displayedGrupos.map((grupo, gIdx) => /* @__PURE__ */ React.createElement("div", { key: grupo.clave || gIdx, className: "bg-[#101018] border border-djzinc-800 rounded-xl overflow-hidden shadow-sm" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2.5 bg-djzinc-950/80 border-b border-djzinc-800/80 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-bold text-djcyan-400 truncate font-mono" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 14, className: "inline-block align-[-2px]" }), " ", grupo.display_name), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, (grupo.duplicados_a_eliminar || 0) > 0 ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-red-400 bg-red-950/70 px-2 py-0.5 rounded border border-red-800/60 font-bold" }, "\u{1F5D1}\uFE0F ", grupo.duplicados_a_eliminar, " duplicado", grupo.duplicados_a_eliminar > 1 ? "s" : "", " a eliminar") : /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60" }, "\u2713 Versiones conservadas (0 a eliminar)"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-400 bg-djzinc-900 px-2 py-0.5 rounded border border-djzinc-800" }, grupo.total_versiones, " archivos"))), /* @__PURE__ */ React.createElement("div", { className: "divide-y divide-djzinc-850" }, grupo.tracks.map((t, tIdx) => {
-      const isSelected = Boolean(selectedToDelete[t.path]);
-      return /* @__PURE__ */ React.createElement("div", { key: t.path || tIdx, className: `p-3.5 flex items-center justify-between transition-colors ${t.is_winner ? "bg-emerald-950/15" : isSelected ? "bg-red-950/20" : "bg-transparent"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(
+    return ReactDOM.createPortal(
+      /* @__PURE__ */ React.createElement("div", { style: { zIndex: 1e5 }, className: "fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-[#0c0c12] border border-djzinc-800 rounded-2xl w-full max-w-4xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]" }, /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 border-b border-djzinc-800 bg-djzinc-950 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(Icons.Scale, { size: 14, className: "inline-block align-[-2px] p-2 bg-amber-500/10 text-amber-400 rounded-lg  border border-amber-500/20" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-bold text-sm uppercase tracking-wider text-white font-mono" }, "Comparador & Deduplicador Ac\xFAstico"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400" }, "Compara duplicados cara a cara (FLAC vs MP3, Bitrate, Cutoff Nyquist FFT, tama\xF1o) y conserva la m\xE1xima calidad protegiendo versiones DJ."))), /* @__PURE__ */ React.createElement("button", { onClick: onClose, className: "w-7 h-7 rounded-full bg-djzinc-800 text-gray-400 hover:text-white flex items-center justify-center text-xs cursor-pointer" }, /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" }))), dupData && /* @__PURE__ */ React.createElement("div", { className: "px-6 py-3 bg-djzinc-900 border-b border-djzinc-800 flex items-center justify-between text-xs font-mono flex-wrap gap-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-4" }, /* @__PURE__ */ React.createElement("span", { className: "text-gray-300" }, "Grupos: ", /* @__PURE__ */ React.createElement("strong", { className: "text-djcyan-400" }, dupData.total_grupos)), /* @__PURE__ */ React.createElement("span", { className: "text-gray-300" }, "Duplicados: ", /* @__PURE__ */ React.createElement("strong", { className: "text-amber-400" }, dupData.total_duplicados)), /* @__PURE__ */ React.createElement("span", { className: "text-gray-300" }, "Espacio recuperable: ", /* @__PURE__ */ React.createElement("strong", { className: "text-emerald-400" }, dupData.espacio_recuperable_mb, " MB"))), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 flex-wrap" }, /* @__PURE__ */ React.createElement("label", { className: "flex items-center gap-1.5 text-[11px] text-gray-300 cursor-pointer select-none" }, /* @__PURE__ */ React.createElement(
         "input",
         {
           type: "checkbox",
-          checked: isSelected,
-          onChange: () => toggleSelect(t.path),
-          className: "w-4 h-4 rounded border-djzinc-700 bg-djzinc-900 text-red-500 focus:ring-0 cursor-pointer shrink-0",
-          title: t.is_winner ? "\xA1Cuidado! Esta es una versi\xF3n protegida a conservar" : "Marcar para eliminar"
+          checked: protectSisters,
+          onChange: (e) => {
+            const nxt = e.target.checked;
+            setProtectSisters(nxt);
+            loadDups(nxt);
+          },
+          className: "w-3.5 h-3.5 rounded text-djcyan-500 bg-djzinc-800 border-djzinc-700 focus:ring-0 cursor-pointer"
         }
-      ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-white truncate max-w-[280px]", title: t.title || t.filename }, t.title || t.filename), /* @__PURE__ */ React.createElement("span", { className: `text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${t.is_winner ? t.badge_color === "cyan" ? "bg-cyan-950 text-cyan-400 border-cyan-800" : "bg-emerald-950 text-emerald-400 border-emerald-800" : "bg-red-950/80 text-red-400 border-red-800"}` }, t.badge_recommendation), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono bg-djzinc-850 text-gray-300 px-1.5 py-0.5 rounded border border-djzinc-750" }, "Score: ", t.quality_score, " pts")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 text-[10px] font-mono text-gray-400 mt-1 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold uppercase" }, t.format), /* @__PURE__ */ React.createElement("span", null, t.sample_rate_khz || 44.1, " kHz"), /* @__PURE__ */ React.createElement("span", null, t.bitrate_kbps ? `${t.bitrate_kbps} kbps` : t.format === "MP3" ? "320 kbps" : "1411 kbps"), /* @__PURE__ */ React.createElement("span", null, "FFT: ", /* @__PURE__ */ React.createElement("strong", { className: t.cutoff_khz >= 20 ? "text-emerald-400" : "text-amber-400" }, t.cutoff_khz ? `${t.cutoff_khz}kHz` : "22kHz")), /* @__PURE__ */ React.createElement("span", null, "Peso: ", /* @__PURE__ */ React.createElement("strong", { className: "text-gray-300" }, t.size_mb || 0, " MB")), /* @__PURE__ */ React.createElement("span", { className: "text-gray-500 truncate max-w-[220px]", title: t.path }, t.path)))));
-    }))))), /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 bg-djzinc-950 border-t border-djzinc-800 flex items-center justify-between shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-mono text-gray-400" }, countSelected > 0 ? /* @__PURE__ */ React.createElement("span", null, "Seleccionadas para eliminar: ", /* @__PURE__ */ React.createElement("strong", { className: "text-red-400" }, countSelected, " pistas"), " (", totalMbSelected.toFixed(1), " MB)") : /* @__PURE__ */ React.createElement("span", null, "Ninguna pista seleccionada para eliminaci\xF3n")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("button", { onClick: onClose, className: "px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white bg-djzinc-850 border border-djzinc-750 cursor-pointer" }, "Cerrar"), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: handleConfirmDelete,
-        disabled: countSelected === 0 || deleting,
-        className: "px-5 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white cursor-pointer shadow-lg shadow-red-600/20 flex items-center gap-1.5 transition-all"
-      },
-      deleting ? "Eliminando..." : `\u{1F5D1}\uFE0F Eliminar Duplicados Seleccionados (${countSelected})`
-    )))));
+      ), /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-300" }, "Proteger versiones DJ")), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => setFilterOnlyWithDups(!filterOnlyWithDups),
+          className: `px-2 py-0.5 rounded border text-[11px] cursor-pointer transition-colors ${filterOnlyWithDups ? "bg-amber-950/60 text-amber-300 border-amber-700/80 font-semibold" : "bg-djzinc-800 text-gray-400 border-djzinc-700 hover:text-white"}`
+        },
+        "Solo a eliminar"
+      ), /* @__PURE__ */ React.createElement("button", { onClick: handleSelectAllInferiors, className: "px-2 py-0.5 bg-djzinc-800 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 text-[11px] cursor-pointer" }, "Marcar Inferiores"), /* @__PURE__ */ React.createElement("button", { onClick: handleDeselectAll, className: "px-2 py-0.5 bg-djzinc-800 hover:bg-djzinc-750 text-gray-300 rounded border border-djzinc-700 text-[11px] cursor-pointer" }, "Desmarcar"))), /* @__PURE__ */ React.createElement("div", { className: "p-6 overflow-y-auto space-y-4 flex-1" }, loading ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-8 h-8 border-2 border-djcyan-400 border-t-transparent rounded-full animate-spin mx-auto" }), /* @__PURE__ */ React.createElement("p", { className: "text-xs font-mono text-gray-400" }, statusMsg || "Comparando espectrogramas y pureza de audio...")) : !dupData || displayedGrupos.length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "py-20 text-center space-y-3" }, /* @__PURE__ */ React.createElement(Icons.Sparkles, { size: 14, className: "inline-block align-[-2px] block" }), /* @__PURE__ */ React.createElement("h4", { className: "text-sm font-bold text-white" }, "\xA1Biblioteca 100% Limpia de Duplicados!"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 max-w-md mx-auto" }, filterOnlyWithDups ? "No hay duplicados inferiores pendientes de eliminar (las versiones hermanas est\xE1n protegidas)." : "No se encontraron versiones repetidas ni pistas con nombres duplicados en la biblioteca auditada.")) : displayedGrupos.map((grupo, gIdx) => /* @__PURE__ */ React.createElement("div", { key: grupo.clave || gIdx, className: "bg-[#101018] border border-djzinc-800 rounded-xl overflow-hidden shadow-sm" }, /* @__PURE__ */ React.createElement("div", { className: "px-4 py-2.5 bg-djzinc-950/80 border-b border-djzinc-800/80 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-bold text-djcyan-400 truncate font-mono" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 14, className: "inline-block align-[-2px]" }), " ", grupo.display_name), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2" }, (grupo.duplicados_a_eliminar || 0) > 0 ? /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-red-400 bg-red-950/70 px-2 py-0.5 rounded border border-red-800/60 font-bold" }, "\u{1F5D1}\uFE0F ", grupo.duplicados_a_eliminar, " duplicado", grupo.duplicados_a_eliminar > 1 ? "s" : "", " a eliminar") : /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-emerald-400 bg-emerald-950/60 px-2 py-0.5 rounded border border-emerald-800/60" }, "\u2713 Versiones conservadas (0 a eliminar)"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] font-mono text-gray-400 bg-djzinc-900 px-2 py-0.5 rounded border border-djzinc-800" }, grupo.total_versiones, " archivos"))), /* @__PURE__ */ React.createElement("div", { className: "divide-y divide-djzinc-850" }, grupo.tracks.map((t, tIdx) => {
+        const isSelected = Boolean(selectedToDelete[t.path]);
+        return /* @__PURE__ */ React.createElement("div", { key: t.path || tIdx, className: `p-3.5 flex items-center justify-between transition-colors ${t.is_winner ? "bg-emerald-950/15" : isSelected ? "bg-red-950/20" : "bg-transparent"}` }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(
+          "input",
+          {
+            type: "checkbox",
+            checked: isSelected,
+            onChange: () => toggleSelect(t.path),
+            className: "w-4 h-4 rounded border-djzinc-700 bg-djzinc-900 text-red-500 focus:ring-0 cursor-pointer shrink-0",
+            title: t.is_winner ? "\xA1Cuidado! Esta es una versi\xF3n protegida a conservar" : "Marcar para eliminar"
+          }
+        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-xs font-semibold text-white truncate max-w-[280px]", title: t.title || t.filename }, t.title || t.filename), /* @__PURE__ */ React.createElement("span", { className: `text-[9px] font-mono font-bold px-1.5 py-0.5 rounded border ${t.is_winner ? t.badge_color === "cyan" ? "bg-cyan-950 text-cyan-400 border-cyan-800" : "bg-emerald-950 text-emerald-400 border-emerald-800" : "bg-red-950/80 text-red-400 border-red-800"}` }, t.badge_recommendation), /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono bg-djzinc-850 text-gray-300 px-1.5 py-0.5 rounded border border-djzinc-750" }, "Score: ", t.quality_score, " pts")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3 text-[10px] font-mono text-gray-400 mt-1 flex-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold uppercase" }, t.format), /* @__PURE__ */ React.createElement("span", null, t.sample_rate_khz || 44.1, " kHz"), /* @__PURE__ */ React.createElement("span", null, t.bitrate_kbps ? `${t.bitrate_kbps} kbps` : t.format === "MP3" ? "320 kbps" : "1411 kbps"), /* @__PURE__ */ React.createElement("span", null, "FFT: ", /* @__PURE__ */ React.createElement("strong", { className: t.cutoff_khz >= 20 ? "text-emerald-400" : "text-amber-400" }, t.cutoff_khz ? `${t.cutoff_khz}kHz` : "22kHz")), /* @__PURE__ */ React.createElement("span", null, "Peso: ", /* @__PURE__ */ React.createElement("strong", { className: "text-gray-300" }, t.size_mb || 0, " MB")), /* @__PURE__ */ React.createElement("span", { className: "text-gray-500 truncate max-w-[220px]", title: t.path }, t.path)))));
+      }))))), /* @__PURE__ */ React.createElement("div", { className: "px-6 py-4 bg-djzinc-950 border-t border-djzinc-800 flex items-center justify-between shrink-0" }, /* @__PURE__ */ React.createElement("div", { className: "text-xs font-mono text-gray-400" }, countSelected > 0 ? /* @__PURE__ */ React.createElement("span", null, "Seleccionadas para eliminar: ", /* @__PURE__ */ React.createElement("strong", { className: "text-red-400" }, countSelected, " pistas"), " (", totalMbSelected.toFixed(1), " MB)") : /* @__PURE__ */ React.createElement("span", null, "Ninguna pista seleccionada para eliminaci\xF3n")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("button", { onClick: onClose, className: "px-4 py-2 rounded-xl text-xs font-semibold text-gray-400 hover:text-white bg-djzinc-850 border border-djzinc-750 cursor-pointer" }, "Cerrar"), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: handleConfirmDelete,
+          disabled: countSelected === 0 || deleting,
+          className: "px-5 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white cursor-pointer shadow-lg shadow-red-600/20 flex items-center gap-1.5 transition-all"
+        },
+        deleting ? "Eliminando..." : `\u{1F5D1}\uFE0F Eliminar Duplicados Seleccionados (${countSelected})`
+      ))))),
+      document.body
+    );
   };
 
   // web/js/modals/UserAccountModal.jsx
@@ -14650,6 +14656,12 @@ Beatgrid 1.0.0 Anti-Drift: ${opts.beatgrid ? "Activado (Autocorrelaci\xF3n 40-12
       if (typeof resolver === "function") resolver(result);
     };
     const solicitarCarpetaDestino = (promptTitle = "Selecciona la carpeta de destino:", options = {}) => {
+      if (typeof document !== "undefined" && document.activeElement && typeof document.activeElement.blur === "function") {
+        try {
+          document.activeElement.blur();
+        } catch (_) {
+        }
+      }
       if (typeof destPickerResolveRef.current === "function") {
         try {
           destPickerResolveRef.current(null);
@@ -17545,7 +17557,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         },
         "Aplicar Cambios \u2794"
       ))
-    )), selectedAuditIds.size > 0 && /* @__PURE__ */ React.createElement(
+    )), selectedAuditIds.size > 0 && !destPickerState.open && !saveModalState.open && !deleteModalState.open && !fftModalOpen && !batchModalOpen && !duplicateModalOpen && /* @__PURE__ */ React.createElement(
       "div",
       {
         className: "fixed bottom-24 md:bottom-20 inset-x-0 mx-auto max-w-2xl bg-[#0e0e18]/95 backdrop-blur-md rounded-2xl px-4 py-2.5 border border-djcyan-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.8),0_0_25px_rgba(6,182,212,0.25)] flex items-center justify-between gap-3 z-40 animate-fadeIn font-mono"
@@ -17648,47 +17660,50 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           }));
         }
       }
-    ), fftModalOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-[#0b0b10] border border-djzinc-800 rounded-xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 border-b border-djzinc-800 bg-djzinc-950 flex justify-between items-center" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-djcyan-400 animate-pulse" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-bold text-white uppercase tracking-wider font-mono" }, "An\xE1lisis de Espectro FFT \u2022 Certificaci\xF3n Lossless"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 truncate max-w-md" }, currentTrack.t || currentTrack.title || currentTrack.f))), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => setFftModalOpen(false),
-        className: "w-7 h-7 rounded-full bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 flex items-center justify-center font-bold text-xs cursor-pointer"
-      },
-      /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" })
-    )), /* @__PURE__ */ React.createElement("div", { className: "p-5 space-y-4 font-sans" }, isAnalyzingFft ? /* @__PURE__ */ React.createElement("div", { className: "py-16 flex flex-col items-center justify-center space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-8 h-8 border-2 border-djcyan-400 border-t-transparent rounded-full animate-spin" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-gray-400" }, "Calculando transformada r\xE1pida de Fourier (FFT 4096 / Blackman-Harris)...")) : fftAnalysisData ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-3 rounded-lg border border-djzinc-800" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-bold uppercase block mb-1" }, "Diagn\xF3stico"), /* @__PURE__ */ React.createElement("span", { className: `text-base font-mono font-bold ${fftAnalysisData.estado === "True Lossless" ? "text-djgreen-400" : "text-red-400"}` }, fftAnalysisData.estado)), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-3 rounded-lg border border-djzinc-800" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-bold uppercase block mb-1" }, "Frecuencia de Corte"), /* @__PURE__ */ React.createElement("span", { className: "text-base font-mono font-bold text-djcyan-400" }, fftAnalysisData.corte || `${fftAnalysisData.cutoff_khz} kHz`)), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-3 rounded-lg border border-djzinc-800" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-bold uppercase block mb-1" }, "P\xE9rdida Espectral"), /* @__PURE__ */ React.createElement("span", { className: "text-base font-mono font-bold text-amber-400" }, fftAnalysisData.perdida || 0, "%"))), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-4 rounded-lg border border-djzinc-800 flex flex-col space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center text-[10px] font-mono text-gray-400" }, /* @__PURE__ */ React.createElement("span", null, "20 Hz"), /* @__PURE__ */ React.createElement("span", null, "1 kHz"), /* @__PURE__ */ React.createElement("span", null, "5 kHz"), /* @__PURE__ */ React.createElement("span", null, "10 kHz"), /* @__PURE__ */ React.createElement("span", null, "16 kHz"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 font-bold" }, "20 kHz (Corte MP3)"), /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold" }, "22.05 kHz (Nyquist FLAC)")), /* @__PURE__ */ React.createElement("div", { className: "h-32 w-full bg-[#050508] rounded border border-djzinc-850 flex items-end gap-1 p-2 relative overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "absolute top-0 bottom-0 right-[9%] w-0.5 bg-amber-500/50 border-r border-dashed border-amber-400/80 pointer-events-none z-10" }), (fftAnalysisData.spectrum && fftAnalysisData.spectrum.length > 0 ? fftAnalysisData.spectrum : Array.from({ length: 64 }, (_, i) => Math.max(0.05, Math.sin(i / 10) * 0.8))).map((bar, i) => {
-      const heightPct = Math.max(4, Math.round(bar * 100));
-      const isHighFreq = i >= 50;
-      return /* @__PURE__ */ React.createElement(
-        "div",
+    ), fftModalOpen && ReactDOM.createPortal(
+      /* @__PURE__ */ React.createElement("div", { style: { zIndex: 1e5 }, className: "fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4" }, /* @__PURE__ */ React.createElement("div", { className: "bg-[#0b0b10] border border-djzinc-800 rounded-xl w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col" }, /* @__PURE__ */ React.createElement("div", { className: "p-4 border-b border-djzinc-800 bg-djzinc-950 flex justify-between items-center" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("span", { className: "w-2.5 h-2.5 rounded-full bg-djcyan-400 animate-pulse" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "text-sm font-bold text-white uppercase tracking-wider font-mono" }, "An\xE1lisis de Espectro FFT \u2022 Certificaci\xF3n Lossless"), /* @__PURE__ */ React.createElement("p", { className: "text-[11px] text-gray-400 truncate max-w-md" }, currentTrack.t || currentTrack.title || currentTrack.f))), /* @__PURE__ */ React.createElement(
+        "button",
         {
-          key: i,
-          className: "flex-1 rounded-t-sm transition-all duration-300",
-          style: {
-            height: `${heightPct}%`,
-            backgroundColor: isHighFreq ? fftAnalysisData.cutoff_khz >= 20 ? "#06b6d4" : "#ef4444" : i < 15 ? "#22d3ee" : "#f59e0b"
-          },
-          title: `Banda #${i + 1}: ${Math.round(i / 64 * 24)} kHz (${heightPct}%)`
-        }
-      );
-    })), /* @__PURE__ */ React.createElement("div", { className: "flex justify-between text-[10px] font-mono text-gray-500" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-blue-500" }), " Graves"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-amber-500" }), " Medios"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-djcyan-500" }), " Agudos / Aire FLAC"))), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-900/60 rounded border border-djzinc-800 text-xs text-gray-300 leading-relaxed font-sans" }, /* @__PURE__ */ React.createElement("p", null, fftAnalysisData.cutoff_khz >= 20 ? "\u2705 El archivo contiene arm\xF3nicos reales y energ\xEDa sostenida por encima de los 20 kHz. Se certifica como audio aut\xE9nticamente Lossless (no re-codificado desde MP3 a 320kbps)." : "\u26A0\uFE0F Se detecta una ca\xEDda vertical de energ\xEDa en el corte de alta frecuencia t\xEDpico de transcodificaciones con p\xE9rdida (MP3/AAC inflado a WAV/FLAC)."))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-gray-500 text-xs font-mono" }, "No se pudo obtener el espectro para este archivo.")), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-950 border-t border-djzinc-800 flex justify-end gap-2" }, /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => handleAbrirFftModal(currentTrack),
-        className: "px-4 py-1.5 bg-djzinc-800 hover:bg-djzinc-700 text-gray-200 rounded font-mono font-semibold text-xs border border-djzinc-700 cursor-pointer transition-colors"
-      },
-      "Re-analizar"
-    ), /* @__PURE__ */ React.createElement(
-      "button",
-      {
-        onClick: () => setFftModalOpen(false),
-        className: "px-4 py-1.5 bg-djcyan-600 hover:bg-djcyan-500 text-black rounded font-mono font-bold text-xs cursor-pointer transition-colors shadow"
-      },
-      "Cerrar"
-    )))), destPickerState.open && ReactDOM.createPortal(
+          onClick: () => setFftModalOpen(false),
+          className: "w-7 h-7 rounded-full bg-djzinc-800 hover:bg-djzinc-700 text-gray-300 flex items-center justify-center font-bold text-xs cursor-pointer"
+        },
+        /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" })
+      )), /* @__PURE__ */ React.createElement("div", { className: "p-5 space-y-4 font-sans" }, isAnalyzingFft ? /* @__PURE__ */ React.createElement("div", { className: "py-16 flex flex-col items-center justify-center space-y-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-8 h-8 border-2 border-djcyan-400 border-t-transparent rounded-full animate-spin" }), /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono text-gray-400" }, "Calculando transformada r\xE1pida de Fourier (FFT 4096 / Blackman-Harris)...")) : fftAnalysisData ? /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-3 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-3 rounded-lg border border-djzinc-800" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-bold uppercase block mb-1" }, "Diagn\xF3stico"), /* @__PURE__ */ React.createElement("span", { className: `text-base font-mono font-bold ${fftAnalysisData.estado === "True Lossless" ? "text-djgreen-400" : "text-red-400"}` }, fftAnalysisData.estado)), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-3 rounded-lg border border-djzinc-800" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-bold uppercase block mb-1" }, "Frecuencia de Corte"), /* @__PURE__ */ React.createElement("span", { className: "text-base font-mono font-bold text-djcyan-400" }, fftAnalysisData.corte || `${fftAnalysisData.cutoff_khz} kHz`)), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-3 rounded-lg border border-djzinc-800" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-500 font-bold uppercase block mb-1" }, "P\xE9rdida Espectral"), /* @__PURE__ */ React.createElement("span", { className: "text-base font-mono font-bold text-amber-400" }, fftAnalysisData.perdida || 0, "%"))), /* @__PURE__ */ React.createElement("div", { className: "bg-djzinc-950 p-4 rounded-lg border border-djzinc-800 flex flex-col space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex justify-between items-center text-[10px] font-mono text-gray-400" }, /* @__PURE__ */ React.createElement("span", null, "20 Hz"), /* @__PURE__ */ React.createElement("span", null, "1 kHz"), /* @__PURE__ */ React.createElement("span", null, "5 kHz"), /* @__PURE__ */ React.createElement("span", null, "10 kHz"), /* @__PURE__ */ React.createElement("span", null, "16 kHz"), /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 font-bold" }, "20 kHz (Corte MP3)"), /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold" }, "22.05 kHz (Nyquist FLAC)")), /* @__PURE__ */ React.createElement("div", { className: "h-32 w-full bg-[#050508] rounded border border-djzinc-850 flex items-end gap-1 p-2 relative overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "absolute top-0 bottom-0 right-[9%] w-0.5 bg-amber-500/50 border-r border-dashed border-amber-400/80 pointer-events-none z-10" }), (fftAnalysisData.spectrum && fftAnalysisData.spectrum.length > 0 ? fftAnalysisData.spectrum : Array.from({ length: 64 }, (_, i) => Math.max(0.05, Math.sin(i / 10) * 0.8))).map((bar, i) => {
+        const heightPct = Math.max(4, Math.round(bar * 100));
+        const isHighFreq = i >= 50;
+        return /* @__PURE__ */ React.createElement(
+          "div",
+          {
+            key: i,
+            className: "flex-1 rounded-t-sm transition-all duration-300",
+            style: {
+              height: `${heightPct}%`,
+              backgroundColor: isHighFreq ? fftAnalysisData.cutoff_khz >= 20 ? "#06b6d4" : "#ef4444" : i < 15 ? "#22d3ee" : "#f59e0b"
+            },
+            title: `Banda #${i + 1}: ${Math.round(i / 64 * 24)} kHz (${heightPct}%)`
+          }
+        );
+      })), /* @__PURE__ */ React.createElement("div", { className: "flex justify-between text-[10px] font-mono text-gray-500" }, /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-blue-500" }), " Graves"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-amber-500" }), " Medios"), /* @__PURE__ */ React.createElement("span", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded bg-djcyan-500" }), " Agudos / Aire FLAC"))), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-900/60 rounded border border-djzinc-800 text-xs text-gray-300 leading-relaxed font-sans" }, /* @__PURE__ */ React.createElement("p", null, fftAnalysisData.cutoff_khz >= 20 ? "\u2705 El archivo contiene arm\xF3nicos reales y energ\xEDa sostenida por encima de los 20 kHz. Se certifica como audio aut\xE9nticamente Lossless (no re-codificado desde MP3 a 320kbps)." : "\u26A0\uFE0F Se detecta una ca\xEDda vertical de energ\xEDa en el corte de alta frecuencia t\xEDpico de transcodificaciones con p\xE9rdida (MP3/AAC inflado a WAV/FLAC)."))) : /* @__PURE__ */ React.createElement("div", { className: "py-12 text-center text-gray-500 text-xs font-mono" }, "No se pudo obtener el espectro para este archivo.")), /* @__PURE__ */ React.createElement("div", { className: "p-3 bg-djzinc-950 border-t border-djzinc-800 flex justify-end gap-2" }, /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => handleAbrirFftModal(currentTrack),
+          className: "px-4 py-1.5 bg-djzinc-800 hover:bg-djzinc-700 text-gray-200 rounded font-mono font-semibold text-xs border border-djzinc-700 cursor-pointer transition-colors"
+        },
+        "Re-analizar"
+      ), /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          onClick: () => setFftModalOpen(false),
+          className: "px-4 py-1.5 bg-djcyan-600 hover:bg-djcyan-500 text-black rounded font-mono font-bold text-xs cursor-pointer transition-colors shadow"
+        },
+        "Cerrar"
+      )))),
+      document.body
+    ), destPickerState.open && ReactDOM.createPortal(
       /* @__PURE__ */ React.createElement(
         "div",
         {
-          style: { zIndex: 9999 },
+          style: { zIndex: 1e5 },
           className: "fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4",
           onClick: () => closeDestPickerModal(null)
         },
@@ -17862,214 +17877,222 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
           setSidebarOpen(true);
         }
       }
-    ), saveModalState.open && /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        className: "fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn",
-        onClick: () => setSaveModalState((prev) => ({ ...prev, open: false }))
-      },
+    ), saveModalState.open && ReactDOM.createPortal(
       /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: "bg-[#0f0f18] border border-emerald-500/40 rounded-2xl w-full max-w-xl shadow-[0_0_50px_rgba(16,185,129,0.15)] overflow-hidden flex flex-col",
-          onClick: (e) => e.stopPropagation()
+          style: { zIndex: 1e5 },
+          className: "fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn",
+          onClick: () => setSaveModalState((prev) => ({ ...prev, open: false }))
         },
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-gradient-to-r from-emerald-950 via-[#0a1810] to-zinc-950 border-b border-emerald-800/40 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-10 h-10 rounded-xl bg-emerald-900/50 border border-emerald-500/50 flex items-center justify-center text-emerald-300 shadow-md" }, /* @__PURE__ */ React.createElement(Icons.Save, { size: 18 })), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-white text-base tracking-wide flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", null, "GUARDAR METADATOS EN DISCO"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700" }, saveModalState.tracks.length, " ", saveModalState.tracks.length === 1 ? "pista" : "pistas")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-emerald-300/80 font-mono mt-0.5" }, "Revisa los campos ID3v2.3 / Vorbis que se escribir\xE1n directamente en los archivos f\xEDsicos"))), /* @__PURE__ */ React.createElement(
-          "button",
+        /* @__PURE__ */ React.createElement(
+          "div",
           {
-            type: "button",
-            onClick: () => setSaveModalState((prev) => ({ ...prev, open: false })),
-            className: "w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 text-gray-300 flex items-center justify-center text-xs cursor-pointer transition-colors"
+            className: "bg-[#0f0f18] border border-emerald-500/40 rounded-2xl w-full max-w-xl shadow-[0_0_50px_rgba(16,185,129,0.15)] overflow-hidden flex flex-col",
+            onClick: (e) => e.stopPropagation()
           },
-          /* @__PURE__ */ React.createElement(Icons.Close, { size: 14 })
-        )),
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0a0a12] border-b border-zinc-800 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 font-mono" }, /* @__PURE__ */ React.createElement("span", null, "CAMPOS A SOBREESCRIBIR EN DISCO:"), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              const allOn = Object.values(saveModalState.fields).every(Boolean);
-              setSaveModalState((prev) => ({
-                ...prev,
-                fields: {
-                  bpm: !allOn,
-                  key: !allOn,
-                  cues: !allOn,
-                  comment: !allOn,
-                  genre_mood: !allOn,
-                  cover: !allOn
-                }
-              }));
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-gradient-to-r from-emerald-950 via-[#0a1810] to-zinc-950 border-b border-emerald-800/40 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "w-10 h-10 rounded-xl bg-emerald-900/50 border border-emerald-500/50 flex items-center justify-center text-emerald-300 shadow-md" }, /* @__PURE__ */ React.createElement(Icons.Save, { size: 18 })), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-white text-base tracking-wide flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", null, "GUARDAR METADATOS EN DISCO"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-950 text-emerald-300 border border-emerald-700" }, saveModalState.tracks.length, " ", saveModalState.tracks.length === 1 ? "pista" : "pistas")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-emerald-300/80 font-mono mt-0.5" }, "Revisa los campos ID3v2.3 / Vorbis que se escribir\xE1n directamente en los archivos f\xEDsicos"))), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => setSaveModalState((prev) => ({ ...prev, open: false })),
+              className: "w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 text-gray-300 flex items-center justify-center text-xs cursor-pointer transition-colors"
             },
-            className: "text-emerald-400 hover:underline cursor-pointer"
-          },
-          Object.values(saveModalState.fields).every(Boolean) ? "Deseleccionar todos" : "Seleccionar todos"
-        )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono" }, /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.bpm ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: saveModalState.fields.bpm,
-            onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, bpm: e.target.checked } })),
-            className: "accent-emerald-500 rounded"
-          }
-        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Activity, { size: 13, className: "text-emerald-400" }), " BPM & Beatgrid"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Tempo cuantizado y BeatGrid Serato"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.key ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: saveModalState.fields.key,
-            onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, key: e.target.checked } })),
-            className: "accent-emerald-500 rounded"
-          }
-        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 13, className: "text-purple-400" }), " Tonalidad Arm\xF3nica"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Notaci\xF3n Camelot (TKEY / INITIALKEY)"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.cues ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: saveModalState.fields.cues,
-            onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, cues: e.target.checked } })),
-            className: "accent-emerald-500 rounded"
-          }
-        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Play, { size: 13, className: "text-amber-400" }), " Hot Cues (1\u20138)"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Serato Markers2 oficial y colores"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.comment ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: saveModalState.fields.comment,
-            onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, comment: e.target.checked } })),
-            className: "accent-emerald-500 rounded"
-          }
-        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.FileText, { size: 13, className: "text-cyan-400" }), " Comentario T\xE1ctico"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Mix arm\xF3nico y estructura (COMM)"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.genre_mood ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: saveModalState.fields.genre_mood,
-            onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, genre_mood: e.target.checked } })),
-            className: "accent-emerald-500 rounded"
-          }
-        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Sliders, { size: 13, className: "text-pink-400" }), " Taxonom\xEDa & Mood"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Genre, Grouping (Mood) y Subg\xE9nero"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.cover ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
-          "input",
-          {
-            type: "checkbox",
-            checked: saveModalState.fields.cover,
-            onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, cover: e.target.checked } })),
-            className: "accent-emerald-500 rounded"
-          }
-        ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Image, { size: 13, className: "text-blue-400" }), " Car\xE1tula 1:1 HD"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Incrustar Artwork cuadrado en tags"))))),
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0d0d16] border-b border-zinc-800 max-h-40 overflow-y-auto space-y-1.5 font-mono text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 flex justify-between" }, /* @__PURE__ */ React.createElement("span", null, "MUESTRA DE ARCHIVOS OBJETIVO:"), /* @__PURE__ */ React.createElement("span", null, "Mostrando ", Math.min(5, saveModalState.tracks.length), " de ", saveModalState.tracks.length)), saveModalState.tracks.slice(0, 5).map((t2, idx) => /* @__PURE__ */ React.createElement("div", { key: t2.id || idx, className: "flex items-center justify-between p-2 rounded bg-zinc-900/70 border border-zinc-800/80" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 pr-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-white font-bold truncate" }, t2.title || t2.t || t2.f), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-gray-400 truncate" }, t2.artist || t2.a, " \u2022 ", t2.format || "FLAC")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 text-[11px]" }, t2.bpm && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-emerald-400 font-bold" }, t2.bpm, " BPM"), t2.key && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-purple-300 font-bold" }, t2.key))))),
-        /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 bg-[#0a120e] border-b border-emerald-950/60 flex items-center gap-2.5 text-xs text-emerald-300/90 font-mono" }, /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "text-emerald-400 shrink-0" }), /* @__PURE__ */ React.createElement("span", null, "Escritura segura no destructiva. El audio PCM original permanece intacto y la cach\xE9 SQLite se sincroniza autom\xE1ticamente.")),
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0f0f18] flex items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => setSaveModalState((prev) => ({ ...prev, open: false })),
-            className: "px-4 py-2 rounded-xl text-xs font-bold font-mono bg-zinc-800 hover:bg-zinc-700 text-gray-300 cursor-pointer transition-colors"
-          },
-          "Cancelar"
-        ), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => {
-              const targetTracks = saveModalState.tracks;
-              const targetFields = saveModalState.fields;
-              setSaveModalState((prev) => ({ ...prev, open: false }));
-              handleGuardarTodoEnFicheros(targetTracks, targetFields);
+            /* @__PURE__ */ React.createElement(Icons.Close, { size: 14 })
+          )),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0a0a12] border-b border-zinc-800 space-y-2" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 font-mono" }, /* @__PURE__ */ React.createElement("span", null, "CAMPOS A SOBREESCRIBIR EN DISCO:"), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                const allOn = Object.values(saveModalState.fields).every(Boolean);
+                setSaveModalState((prev) => ({
+                  ...prev,
+                  fields: {
+                    bpm: !allOn,
+                    key: !allOn,
+                    cues: !allOn,
+                    comment: !allOn,
+                    genre_mood: !allOn,
+                    cover: !allOn
+                  }
+                }));
+              },
+              className: "text-emerald-400 hover:underline cursor-pointer"
             },
-            className: "px-5 py-2 rounded-xl text-xs font-black font-sans bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-black shadow-lg shadow-emerald-500/20 active:scale-95 cursor-pointer transition-all flex items-center gap-2"
-          },
-          /* @__PURE__ */ React.createElement(Icons.Save, { size: 14 }),
-          /* @__PURE__ */ React.createElement("span", null, "Confirmar y Guardar (", saveModalState.tracks.length, " pistas)")
-        ))
-      )
-    ), deleteModalState.open && /* @__PURE__ */ React.createElement(
-      "div",
-      {
-        className: "fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn",
-        onClick: () => setDeleteModalState((prev) => ({ ...prev, open: false }))
-      },
+            Object.values(saveModalState.fields).every(Boolean) ? "Deseleccionar todos" : "Seleccionar todos"
+          )), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono" }, /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.bpm ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "checkbox",
+              checked: saveModalState.fields.bpm,
+              onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, bpm: e.target.checked } })),
+              className: "accent-emerald-500 rounded"
+            }
+          ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Activity, { size: 13, className: "text-emerald-400" }), " BPM & Beatgrid"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Tempo cuantizado y BeatGrid Serato"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.key ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "checkbox",
+              checked: saveModalState.fields.key,
+              onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, key: e.target.checked } })),
+              className: "accent-emerald-500 rounded"
+            }
+          ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Music, { size: 13, className: "text-purple-400" }), " Tonalidad Arm\xF3nica"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Notaci\xF3n Camelot (TKEY / INITIALKEY)"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.cues ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "checkbox",
+              checked: saveModalState.fields.cues,
+              onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, cues: e.target.checked } })),
+              className: "accent-emerald-500 rounded"
+            }
+          ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Play, { size: 13, className: "text-amber-400" }), " Hot Cues (1\u20138)"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Serato Markers2 oficial y colores"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.comment ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "checkbox",
+              checked: saveModalState.fields.comment,
+              onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, comment: e.target.checked } })),
+              className: "accent-emerald-500 rounded"
+            }
+          ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.FileText, { size: 13, className: "text-cyan-400" }), " Comentario T\xE1ctico"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Mix arm\xF3nico y estructura (COMM)"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.genre_mood ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "checkbox",
+              checked: saveModalState.fields.genre_mood,
+              onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, genre_mood: e.target.checked } })),
+              className: "accent-emerald-500 rounded"
+            }
+          ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Sliders, { size: 13, className: "text-pink-400" }), " Taxonom\xEDa & Mood"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Genre, Grouping (Mood) y Subg\xE9nero"))), /* @__PURE__ */ React.createElement("label", { className: `p-2.5 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${saveModalState.fields.cover ? "bg-emerald-950/30 border-emerald-500/50 text-white" : "bg-zinc-900/50 border-zinc-800 text-gray-400"}` }, /* @__PURE__ */ React.createElement(
+            "input",
+            {
+              type: "checkbox",
+              checked: saveModalState.fields.cover,
+              onChange: (e) => setSaveModalState((p) => ({ ...p, fields: { ...p.fields, cover: e.target.checked } })),
+              className: "accent-emerald-500 rounded"
+            }
+          ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0" }, /* @__PURE__ */ React.createElement("span", { className: "font-bold flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement(Icons.Image, { size: 13, className: "text-blue-400" }), " Car\xE1tula 1:1 HD"), /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-gray-400 font-sans truncate" }, "Incrustar Artwork cuadrado en tags"))))),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0d0d16] border-b border-zinc-800 max-h-40 overflow-y-auto space-y-1.5 font-mono text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1 flex justify-between" }, /* @__PURE__ */ React.createElement("span", null, "MUESTRA DE ARCHIVOS OBJETIVO:"), /* @__PURE__ */ React.createElement("span", null, "Mostrando ", Math.min(5, saveModalState.tracks.length), " de ", saveModalState.tracks.length)), saveModalState.tracks.slice(0, 5).map((t2, idx) => /* @__PURE__ */ React.createElement("div", { key: t2.id || idx, className: "flex items-center justify-between p-2 rounded bg-zinc-900/70 border border-zinc-800/80" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 pr-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-white font-bold truncate" }, t2.title || t2.t || t2.f), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-gray-400 truncate" }, t2.artist || t2.a, " \u2022 ", t2.format || "FLAC")), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0 text-[11px]" }, t2.bpm && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-emerald-400 font-bold" }, t2.bpm, " BPM"), t2.key && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-purple-300 font-bold" }, t2.key))))),
+          /* @__PURE__ */ React.createElement("div", { className: "px-4 py-3 bg-[#0a120e] border-b border-emerald-950/60 flex items-center gap-2.5 text-xs text-emerald-300/90 font-mono" }, /* @__PURE__ */ React.createElement(Icons.Check, { size: 14, className: "text-emerald-400 shrink-0" }), /* @__PURE__ */ React.createElement("span", null, "Escritura segura no destructiva. El audio PCM original permanece intacto y la cach\xE9 SQLite se sincroniza autom\xE1ticamente.")),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0f0f18] flex items-center justify-between gap-3" }, /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => setSaveModalState((prev) => ({ ...prev, open: false })),
+              className: "px-4 py-2 rounded-xl text-xs font-bold font-mono bg-zinc-800 hover:bg-zinc-700 text-gray-300 cursor-pointer transition-colors"
+            },
+            "Cancelar"
+          ), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => {
+                const targetTracks = saveModalState.tracks;
+                const targetFields = saveModalState.fields;
+                setSaveModalState((prev) => ({ ...prev, open: false }));
+                handleGuardarTodoEnFicheros(targetTracks, targetFields);
+              },
+              className: "px-5 py-2 rounded-xl text-xs font-black font-sans bg-gradient-to-r from-emerald-500 to-emerald-400 hover:from-emerald-400 hover:to-emerald-300 text-black shadow-lg shadow-emerald-500/20 active:scale-95 cursor-pointer transition-all flex items-center gap-2"
+            },
+            /* @__PURE__ */ React.createElement(Icons.Save, { size: 14 }),
+            /* @__PURE__ */ React.createElement("span", null, "Confirmar y Guardar (", saveModalState.tracks.length, " pistas)")
+          ))
+        )
+      ),
+      document.body
+    ), deleteModalState.open && ReactDOM.createPortal(
       /* @__PURE__ */ React.createElement(
         "div",
         {
-          className: "bg-[#0f0f18] border border-red-500/40 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col",
-          onClick: (e) => e.stopPropagation()
+          style: { zIndex: 1e5 },
+          className: "fixed inset-0 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fadeIn",
+          onClick: () => setDeleteModalState((prev) => ({ ...prev, open: false }))
         },
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-gradient-to-r from-red-950 via-[#180808] to-zinc-950 border-b border-red-900/40 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px] p-2 rounded-xl bg-red-900/60 border border-red-500/50 text-red-300" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-white text-base tracking-wide flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", null, "GESTI\xD3N DE ELIMINACI\xD3N DE PISTAS"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-red-950 text-red-300 border border-red-700" }, deleteModalState.tracks.length, " ", deleteModalState.tracks.length === 1 ? "pista" : "pistas")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-red-300/80 font-mono mt-0.5" }, "Selecciona si deseas quitar del an\xE1lisis o eliminar f\xEDsicamente del disco"))), /* @__PURE__ */ React.createElement(
-          "button",
+        /* @__PURE__ */ React.createElement(
+          "div",
           {
-            onClick: () => setDeleteModalState((prev) => ({ ...prev, open: false })),
-            className: "w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 text-gray-300 flex items-center justify-center text-xs cursor-pointer"
+            className: "bg-[#0f0f18] border border-red-500/40 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col",
+            onClick: (e) => e.stopPropagation()
           },
-          /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" })
-        )),
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0a0a12] border-b border-zinc-800 max-h-48 overflow-y-auto space-y-1.5 font-mono text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1" }, "PISTAS AFECTADAS:"), deleteModalState.tracks.map((t2, idx) => /* @__PURE__ */ React.createElement("div", { key: t2.id || idx, className: "flex items-center justify-between p-2 rounded bg-zinc-900/70 border border-zinc-800/80" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 pr-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-white font-bold truncate" }, t2.title || t2.t || t2.f), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-gray-400 truncate" }, t2.artist || t2.a, " \u2022 ", t2.format || "AUDIO")), isBadQualityTrack(t2) && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60 rounded shrink-0" }, t2.es_fake ? "FLAC FAKE" : "BAJA CALIDAD")))),
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 space-y-3 bg-[#0d0d16]" }, /* @__PURE__ */ React.createElement(
-          "label",
-          {
-            className: `p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${deleteModalState.mode === "trash" ? "bg-red-950/40 border-red-500/70 shadow" : "bg-zinc-900/60 border-zinc-800 hover:bg-zinc-850"}`,
-            onClick: () => setDeleteModalState((prev) => ({ ...prev, mode: "trash" }))
-          },
-          /* @__PURE__ */ React.createElement(
-            "input",
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-gradient-to-r from-red-950 via-[#180808] to-zinc-950 border-b border-red-900/40 flex items-center justify-between" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-3" }, /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px] p-2 rounded-xl bg-red-900/60 border border-red-500/50 text-red-300" }), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("h3", { className: "font-syne font-black text-white text-base tracking-wide flex items-center gap-2" }, /* @__PURE__ */ React.createElement("span", null, "GESTI\xD3N DE ELIMINACI\xD3N DE PISTAS"), /* @__PURE__ */ React.createElement("span", { className: "px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-red-950 text-red-300 border border-red-700" }, deleteModalState.tracks.length, " ", deleteModalState.tracks.length === 1 ? "pista" : "pistas")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-red-300/80 font-mono mt-0.5" }, "Selecciona si deseas quitar del an\xE1lisis o eliminar f\xEDsicamente del disco"))), /* @__PURE__ */ React.createElement(
+            "button",
             {
-              type: "radio",
-              name: "deleteMode",
-              checked: deleteModalState.mode === "trash",
-              onChange: () => setDeleteModalState((prev) => ({ ...prev, mode: "trash" })),
-              className: "mt-1 accent-red-500"
-            }
-          ),
-          /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-white flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px]" }), " Mover a la Papelera de reciclaje"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono" }, "Recomendado")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Mueve los archivos f\xEDsicos a la Papelera de macOS. Los archivos se quitan de tu colecci\xF3n pero podr\xE1s recuperarlos si te arrepientes."))
-        ), /* @__PURE__ */ React.createElement(
-          "label",
-          {
-            className: `p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${deleteModalState.mode === "list_only" ? "bg-amber-950/30 border-amber-500/70 shadow" : "bg-zinc-900/60 border-zinc-800 hover:bg-zinc-850"}`,
-            onClick: () => setDeleteModalState((prev) => ({ ...prev, mode: "list_only" }))
-          },
-          /* @__PURE__ */ React.createElement(
-            "input",
+              onClick: () => setDeleteModalState((prev) => ({ ...prev, open: false })),
+              className: "w-8 h-8 rounded-full bg-zinc-800 hover:bg-zinc-700 text-gray-300 flex items-center justify-center text-xs cursor-pointer"
+            },
+            /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" })
+          )),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0a0a12] border-b border-zinc-800 max-h-48 overflow-y-auto space-y-1.5 font-mono text-xs" }, /* @__PURE__ */ React.createElement("div", { className: "text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1" }, "PISTAS AFECTADAS:"), deleteModalState.tracks.map((t2, idx) => /* @__PURE__ */ React.createElement("div", { key: t2.id || idx, className: "flex items-center justify-between p-2 rounded bg-zinc-900/70 border border-zinc-800/80" }, /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1 pr-2" }, /* @__PURE__ */ React.createElement("div", { className: "text-white font-bold truncate" }, t2.title || t2.t || t2.f), /* @__PURE__ */ React.createElement("div", { className: "text-[11px] text-gray-400 truncate" }, t2.artist || t2.a, " \u2022 ", t2.format || "AUDIO")), isBadQualityTrack(t2) && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 text-[9px] font-bold bg-amber-950 text-amber-300 border border-amber-700/60 rounded shrink-0" }, t2.es_fake ? "FLAC FAKE" : "BAJA CALIDAD")))),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 space-y-3 bg-[#0d0d16]" }, /* @__PURE__ */ React.createElement(
+            "label",
             {
-              type: "radio",
-              name: "deleteMode",
-              checked: deleteModalState.mode === "list_only",
-              onChange: () => setDeleteModalState((prev) => ({ ...prev, mode: "list_only" })),
-              className: "mt-1 accent-amber-500"
-            }
-          ),
-          /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-white" }, "Quitar solo de la lista (Conservar en disco)"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Quita las canciones de la vista de an\xE1lisis sin tocar ni borrar tus archivos f\xEDsicos en la computadora."))
-        ), /* @__PURE__ */ React.createElement(
-          "label",
-          {
-            className: `p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${deleteModalState.mode === "permanent" ? "bg-red-950/60 border-red-600 shadow" : "bg-zinc-900/40 border-zinc-800/80 hover:bg-zinc-850"}`,
-            onClick: () => setDeleteModalState((prev) => ({ ...prev, mode: "permanent" }))
-          },
-          /* @__PURE__ */ React.createElement(
-            "input",
+              className: `p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${deleteModalState.mode === "trash" ? "bg-red-950/40 border-red-500/70 shadow" : "bg-zinc-900/60 border-zinc-800 hover:bg-zinc-850"}`,
+              onClick: () => setDeleteModalState((prev) => ({ ...prev, mode: "trash" }))
+            },
+            /* @__PURE__ */ React.createElement(
+              "input",
+              {
+                type: "radio",
+                name: "deleteMode",
+                checked: deleteModalState.mode === "trash",
+                onChange: () => setDeleteModalState((prev) => ({ ...prev, mode: "trash" })),
+                className: "mt-1 accent-red-500"
+              }
+            ),
+            /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-white flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement(Icons.Trash, { size: 14, className: "inline-block align-[-2px]" }), " Mover a la Papelera de reciclaje"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono" }, "Recomendado")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Mueve los archivos f\xEDsicos a la Papelera de macOS. Los archivos se quitan de tu colecci\xF3n pero podr\xE1s recuperarlos si te arrepientes."))
+          ), /* @__PURE__ */ React.createElement(
+            "label",
             {
-              type: "radio",
-              name: "deleteMode",
-              checked: deleteModalState.mode === "permanent",
-              onChange: () => setDeleteModalState((prev) => ({ ...prev, mode: "permanent" })),
-              className: "mt-1 accent-red-600"
-            }
-          ),
-          /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-red-400 flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement(Icons.Warning, { size: 14, className: "inline-block align-[-2px]" }), " Eliminaci\xF3n f\xEDsica permanente"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] px-1.5 py-0.2 rounded bg-red-950 text-red-300 border border-red-700 font-mono" }, "Irreversible")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Borra los archivos de audio del disco duro directamente sin pasar por la papelera para liberar espacio inmediato."))
-        )),
-        /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0a0a12] border-t border-zinc-800 flex items-center justify-between" }, /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => setDeleteModalState((prev) => ({ ...prev, open: false })),
-            className: "px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-gray-300 font-mono font-bold text-xs cursor-pointer"
-          },
-          "Cancelar"
-        ), /* @__PURE__ */ React.createElement(
-          "button",
-          {
-            type: "button",
-            onClick: () => ejecutarEliminarPistas(deleteModalState.mode),
-            className: `px-5 py-2 rounded-xl text-xs font-mono font-black cursor-pointer shadow-lg transition-all active:scale-95 flex items-center gap-2 ${deleteModalState.mode === "list_only" ? "bg-amber-500 hover:bg-amber-400 text-black" : "bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-red-900/40"}`
-          },
-          /* @__PURE__ */ React.createElement("span", null, deleteModalState.mode === "list_only" ? "Quitar de la Lista" : "Confirmar Eliminaci\xF3n")
-        ))
-      )
+              className: `p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${deleteModalState.mode === "list_only" ? "bg-amber-950/30 border-amber-500/70 shadow" : "bg-zinc-900/60 border-zinc-800 hover:bg-zinc-850"}`,
+              onClick: () => setDeleteModalState((prev) => ({ ...prev, mode: "list_only" }))
+            },
+            /* @__PURE__ */ React.createElement(
+              "input",
+              {
+                type: "radio",
+                name: "deleteMode",
+                checked: deleteModalState.mode === "list_only",
+                onChange: () => setDeleteModalState((prev) => ({ ...prev, mode: "list_only" })),
+                className: "mt-1 accent-amber-500"
+              }
+            ),
+            /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-white" }, "Quitar solo de la lista (Conservar en disco)"), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Quita las canciones de la vista de an\xE1lisis sin tocar ni borrar tus archivos f\xEDsicos en la computadora."))
+          ), /* @__PURE__ */ React.createElement(
+            "label",
+            {
+              className: `p-3 rounded-xl border flex items-start gap-3 cursor-pointer transition-all ${deleteModalState.mode === "permanent" ? "bg-red-950/60 border-red-600 shadow" : "bg-zinc-900/40 border-zinc-800/80 hover:bg-zinc-850"}`,
+              onClick: () => setDeleteModalState((prev) => ({ ...prev, mode: "permanent" }))
+            },
+            /* @__PURE__ */ React.createElement(
+              "input",
+              {
+                type: "radio",
+                name: "deleteMode",
+                checked: deleteModalState.mode === "permanent",
+                onChange: () => setDeleteModalState((prev) => ({ ...prev, mode: "permanent" })),
+                className: "mt-1 accent-red-600"
+              }
+            ),
+            /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "text-sm font-bold text-red-400 flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", null, /* @__PURE__ */ React.createElement(Icons.Warning, { size: 14, className: "inline-block align-[-2px]" }), " Eliminaci\xF3n f\xEDsica permanente"), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] px-1.5 py-0.2 rounded bg-red-950 text-red-300 border border-red-700 font-mono" }, "Irreversible")), /* @__PURE__ */ React.createElement("p", { className: "text-xs text-gray-400 mt-0.5" }, "Borra los archivos de audio del disco duro directamente sin pasar por la papelera para liberar espacio inmediato."))
+          )),
+          /* @__PURE__ */ React.createElement("div", { className: "p-4 bg-[#0a0a12] border-t border-zinc-800 flex items-center justify-between" }, /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => setDeleteModalState((prev) => ({ ...prev, open: false })),
+              className: "px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-gray-300 font-mono font-bold text-xs cursor-pointer"
+            },
+            "Cancelar"
+          ), /* @__PURE__ */ React.createElement(
+            "button",
+            {
+              type: "button",
+              onClick: () => ejecutarEliminarPistas(deleteModalState.mode),
+              className: `px-5 py-2 rounded-xl text-xs font-mono font-black cursor-pointer shadow-lg transition-all active:scale-95 flex items-center gap-2 ${deleteModalState.mode === "list_only" ? "bg-amber-500 hover:bg-amber-400 text-black" : "bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white shadow-red-900/40"}`
+            },
+            /* @__PURE__ */ React.createElement("span", null, deleteModalState.mode === "list_only" ? "Quitar de la Lista" : "Confirmar Eliminaci\xF3n")
+          ))
+        )
+      ),
+      document.body
     ), columnSelectorOpen && ReactDOM.createPortal(
       /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 overflow-hidden select-none pointer-events-none", style: { zIndex: 99998 } }, /* @__PURE__ */ React.createElement(
         "div",
