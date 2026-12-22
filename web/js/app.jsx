@@ -75,7 +75,8 @@ import {
     MixOracleModal,
     RecommenderModal,
     RecommenderDock,
-    loadRecommenderPrefs
+    loadRecommenderPrefs,
+    copyDocumentStylesToWindow
 } from './modals/index.js';
 const { useState, useEffect, useRef, useMemo, useCallback, createContext, useContext } = React;
 
@@ -393,6 +394,7 @@ const App = () => {
             }
         }
         if (pipWin) {
+            copyDocumentStylesToWindow(pipWin.document);
             pipWindowRef.current = pipWin;
             setActivePipWindow(pipWin);
         }

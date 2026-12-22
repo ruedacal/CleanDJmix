@@ -9,5 +9,5 @@ export { BitacoraDetailContent, BitacoraDetailModal, BitacoraModal } from './Bit
 export { detectClientOS, DJShortcutsModal } from './DJShortcutsModal.jsx';
 export { MANUAL_SECTIONS, InteractiveManualModal } from './InteractiveManualModal.jsx';
 export { MixOracleModal } from './MixOracleModal.jsx';
-export { RecommenderModal, RecommenderDock, loadRecommenderPrefs } from './RecommenderModal.jsx';
+export { RecommenderModal, RecommenderDock, loadRecommenderPrefs, copyDocumentStylesToWindow } from './RecommenderModal.jsx';
 export { UnifiedLibraryBrowserModal } from './UnifiedLibraryBrowserModal.jsx';

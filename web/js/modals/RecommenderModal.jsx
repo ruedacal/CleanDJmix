@@ -96,35 +96,124 @@ const SOURCE_BADGES = {
     APP_DECK: { label: 'CABINA APP', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
 };
 
-const copyDocumentStylesToWindow = (targetDoc) => {
+export const copyDocumentStylesToWindow = (targetDoc, force = false) => {
     try {
-        targetDoc.documentElement.style.backgroundColor = '#06060b';
-        targetDoc.body.style.cssText = 'margin:0;padding:0;background:#06060b;color:#e4e4e7;height:100vh;width:100vw;overflow:hidden;font-family:Inter,system-ui,sans-serif;';
-        if (typeof window !== 'undefined' && window.location?.origin && !targetDoc.head.querySelector('base')) {
+        if (!targetDoc || !targetDoc.head || !targetDoc.body) return;
+        if (!force && targetDoc.head.querySelector('[data-bw-pip-ready="1"]')) return;
+        const origin = (typeof window !== 'undefined' && window.location?.origin) ? window.location.origin : '';
+        targetDoc.documentElement.style.cssText = 'background-color:#06060b;color:#e4e4e7;color-scheme:dark;height:100%;margin:0;padding:0;';
+        targetDoc.body.style.cssText = 'margin:0;padding:0;background:#06060b;color:#e4e4e7;height:100vh;width:100vw;overflow:hidden;font-family:Inter,system-ui,-apple-system,sans-serif;';
+
+        if (!targetDoc.head.querySelector('meta[charset]')) {
+            const metaCharset = targetDoc.createElement('meta');
+            metaCharset.setAttribute('charset', 'utf-8');
+            targetDoc.head.appendChild(metaCharset);
+        }
+        if (origin && !targetDoc.head.querySelector('base')) {
             const baseEl = targetDoc.createElement('base');
-            baseEl.href = `${window.location.origin}/`;
+            baseEl.href = `${origin}/`;
             targetDoc.head.appendChild(baseEl);
         }
-        Array.from(document.styleSheets).forEach((sheet) => {
+
+        targetDoc.head.querySelectorAll('[data-bw-pip-css="1"]').forEach((el) => {
+            try { el.remove(); } catch (_) {}
+        });
+
+        const baseResetStyle = targetDoc.createElement('style');
+        baseResetStyle.id = 'bw-pip-base-reset';
+        baseResetStyle.setAttribute('data-bw-pip-css', '1');
+        baseResetStyle.textContent = `
+*,::before,::after{box-sizing:border-box;border-style:solid;border-width:0;border-color:rgba(255,255,255,0.1)}
+html,body{margin:0;padding:0;background:#06060b;color:#e4e4e7;font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.4}
+h1,h2,h3,h4,p{margin:0}
+button,input{font:inherit;color:inherit;margin:0;padding:0;background:transparent}
+button{cursor:pointer}
+img,svg{display:block;max-width:100%}
+`;
+        targetDoc.head.appendChild(baseResetStyle);
+
+        const resolveCssUrls = (rawCss, sheetHref) => {
+            if (!rawCss || !origin) return rawCss;
+            let baseDir = `${origin}/`;
             try {
-                if (sheet.href) {
-                    const link = targetDoc.createElement('link');
-                    link.rel = 'stylesheet';
-                    link.href = sheet.href;
-                    targetDoc.head.appendChild(link);
-                } else if (sheet.cssRules) {
+                if (sheetHref) baseDir = new URL('.', sheetHref).href;
+            } catch (_) {}
+            return rawCss.replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/gi, (full, q, urlVal) => {
+                if (!urlVal || /^(?:data:|blob:|https?:|#|\/)/i.test(urlVal)) {
+                    if (urlVal && urlVal.startsWith('/') && !urlVal.startsWith('//')) {
+                        return `url(${q}${origin}${urlVal}${q})`;
+                    }
+                    return full;
+                }
+                try {
+                    const absUrl = new URL(urlVal, baseDir).href;
+                    return `url(${q}${absUrl}${q})`;
+                } catch (_) {
+                    return full;
+                }
+            });
+        };
+
+        const inlinedHrefs = new Set();
+        Array.from(document.styleSheets || []).forEach((sheet) => {
+            try {
+                const rules = sheet.cssRules ? Array.from(sheet.cssRules) : null;
+                if (rules && rules.length > 0) {
                     const style = targetDoc.createElement('style');
-                    style.textContent = Array.from(sheet.cssRules).map((r) => r.cssText).join('\n');
+                    style.setAttribute('data-bw-pip-css', '1');
+                    style.textContent = resolveCssUrls(rules.map((r) => r.cssText).join('\n'), sheet.href || '');
                     targetDoc.head.appendChild(style);
+                    if (sheet.href) inlinedHrefs.add(sheet.href);
+                    return;
                 }
             } catch (_) {
-                if (sheet.ownerNode) {
-                    try {
-                        targetDoc.head.appendChild(sheet.ownerNode.cloneNode(true));
-                    } catch (__) {}
-                }
+                // Cross-origin CSSOM read blocked; fallback to fetch/link below
+            }
+
+            if (sheet.href) {
+                const link = targetDoc.createElement('link');
+                link.setAttribute('data-bw-pip-css', '1');
+                link.rel = 'stylesheet';
+                link.href = sheet.href;
+                targetDoc.head.appendChild(link);
+                fetch(sheet.href).then((r) => (r.ok ? r.text() : '')).then((txt) => {
+                    if (!txt || targetDoc.defaultView?.closed) return;
+                    const st = targetDoc.createElement('style');
+                    st.setAttribute('data-bw-pip-css', '1');
+                    st.textContent = resolveCssUrls(txt, sheet.href);
+                    targetDoc.head.appendChild(st);
+                }).catch(() => {});
+                inlinedHrefs.add(sheet.href);
+            } else if (sheet.ownerNode) {
+                try {
+                    const cloned = sheet.ownerNode.cloneNode(true);
+                    cloned.setAttribute('data-bw-pip-css', '1');
+                    targetDoc.head.appendChild(cloned);
+                } catch (__) {}
             }
         });
+
+        Array.from(document.head?.querySelectorAll('link[rel="stylesheet"]') || []).forEach((linkEl) => {
+            if (!linkEl.href || inlinedHrefs.has(linkEl.href)) return;
+            const link = targetDoc.createElement('link');
+            link.setAttribute('data-bw-pip-css', '1');
+            link.rel = 'stylesheet';
+            link.href = linkEl.href;
+            targetDoc.head.appendChild(link);
+        });
+
+        const safetyStyle = targetDoc.createElement('style');
+        safetyStyle.id = 'bw-pip-safety-css';
+        safetyStyle.setAttribute('data-bw-pip-css', '1');
+        safetyStyle.setAttribute('data-bw-pip-ready', '1');
+        safetyStyle.textContent = `
+.hover\\:bg-emerald-500\\/20:hover{background-color:rgba(16,185,129,0.2)}
+.hover\\:text-amber-200:hover{color:#fde68a}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:rgba(9,9,11,0.5)}
+::-webkit-scrollbar-thumb{background:rgba(63,63,70,0.7);border-radius:9999px}
+`;
+        targetDoc.head.appendChild(safetyStyle);
     } catch (_) {}
 };
 
@@ -351,11 +440,15 @@ const RecommenderSurface = ({
                 <div className="px-3 py-2.5 border-b border-white/10 shrink-0" style={{ backgroundColor: '#0d0d16' }}>
                     <div className="flex items-center justify-between gap-2.5 flex-wrap">
                         <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className="relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow">
+                            <div
+                                className="relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow"
+                                style={{ width: '44px', height: '44px', flexShrink: 0, overflow: 'hidden', borderRadius: '8px' }}
+                            >
                                 <img
                                     src={currentCover}
                                     alt={currentInfo.title || 'Carátula actual'}
                                     className="h-full w-full object-cover"
+                                    style={{ width: '44px', height: '44px', objectFit: 'cover', display: 'block' }}
                                     onError={(e) => {
                                         e.target.onerror = null;
                                         e.target.src = DEFAULT_VINYL_SVG;
@@ -469,6 +562,7 @@ const RecommenderSurface = ({
                                 src={getValidCover(firstRec.cover || (firstRec.path ? `/cover?path=${encodeURIComponent(firstRec.path)}&thumb=96` : ''))}
                                 alt={firstRec.title}
                                 className="h-8 w-8 rounded object-cover border border-white/15 shrink-0"
+                                style={{ width: '32px', height: '32px', objectFit: 'cover', flexShrink: 0, borderRadius: '4px' }}
                                 onError={(e) => {
                                     e.target.onerror = null;
                                     e.target.src = DEFAULT_VINYL_SVG;
@@ -543,6 +637,7 @@ const RecommenderSurface = ({
                                                     loading="lazy"
                                                     decoding="async"
                                                     className="h-10 w-10 rounded-lg object-cover border border-white/15 bg-black shrink-0"
+                                                    style={{ width: '40px', height: '40px', objectFit: 'cover', flexShrink: 0, borderRadius: '8px' }}
                                                     onError={(e) => {
                                                         e.target.onerror = null;
                                                         e.target.src = DEFAULT_VINYL_SVG;

@@ -11277,37 +11277,123 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
     COPILOT: { label: "COPILOT CABINA", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" },
     APP_DECK: { label: "CABINA APP", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/40" }
   };
-  var copyDocumentStylesToWindow = (targetDoc) => {
-    var _a;
+  var copyDocumentStylesToWindow = (targetDoc, force = false) => {
+    var _a, _b;
     try {
-      targetDoc.documentElement.style.backgroundColor = "#06060b";
-      targetDoc.body.style.cssText = "margin:0;padding:0;background:#06060b;color:#e4e4e7;height:100vh;width:100vw;overflow:hidden;font-family:Inter,system-ui,sans-serif;";
-      if (typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.origin) && !targetDoc.head.querySelector("base")) {
+      if (!targetDoc || !targetDoc.head || !targetDoc.body) return;
+      if (!force && targetDoc.head.querySelector('[data-bw-pip-ready="1"]')) return;
+      const origin = typeof window !== "undefined" && ((_a = window.location) == null ? void 0 : _a.origin) ? window.location.origin : "";
+      targetDoc.documentElement.style.cssText = "background-color:#06060b;color:#e4e4e7;color-scheme:dark;height:100%;margin:0;padding:0;";
+      targetDoc.body.style.cssText = "margin:0;padding:0;background:#06060b;color:#e4e4e7;height:100vh;width:100vw;overflow:hidden;font-family:Inter,system-ui,-apple-system,sans-serif;";
+      if (!targetDoc.head.querySelector("meta[charset]")) {
+        const metaCharset = targetDoc.createElement("meta");
+        metaCharset.setAttribute("charset", "utf-8");
+        targetDoc.head.appendChild(metaCharset);
+      }
+      if (origin && !targetDoc.head.querySelector("base")) {
         const baseEl = targetDoc.createElement("base");
-        baseEl.href = `${window.location.origin}/`;
+        baseEl.href = `${origin}/`;
         targetDoc.head.appendChild(baseEl);
       }
-      Array.from(document.styleSheets).forEach((sheet) => {
+      targetDoc.head.querySelectorAll('[data-bw-pip-css="1"]').forEach((el) => {
         try {
-          if (sheet.href) {
-            const link = targetDoc.createElement("link");
-            link.rel = "stylesheet";
-            link.href = sheet.href;
-            targetDoc.head.appendChild(link);
-          } else if (sheet.cssRules) {
+          el.remove();
+        } catch (_) {
+        }
+      });
+      const baseResetStyle = targetDoc.createElement("style");
+      baseResetStyle.id = "bw-pip-base-reset";
+      baseResetStyle.setAttribute("data-bw-pip-css", "1");
+      baseResetStyle.textContent = `
+*,::before,::after{box-sizing:border-box;border-style:solid;border-width:0;border-color:rgba(255,255,255,0.1)}
+html,body{margin:0;padding:0;background:#06060b;color:#e4e4e7;font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.4}
+h1,h2,h3,h4,p{margin:0}
+button,input{font:inherit;color:inherit;margin:0;padding:0;background:transparent}
+button{cursor:pointer}
+img,svg{display:block;max-width:100%}
+`;
+      targetDoc.head.appendChild(baseResetStyle);
+      const resolveCssUrls = (rawCss, sheetHref) => {
+        if (!rawCss || !origin) return rawCss;
+        let baseDir = `${origin}/`;
+        try {
+          if (sheetHref) baseDir = new URL(".", sheetHref).href;
+        } catch (_) {
+        }
+        return rawCss.replace(/url\(\s*(['"]?)([^)'"\s]+)\1\s*\)/gi, (full, q, urlVal) => {
+          if (!urlVal || /^(?:data:|blob:|https?:|#|\/)/i.test(urlVal)) {
+            if (urlVal && urlVal.startsWith("/") && !urlVal.startsWith("//")) {
+              return `url(${q}${origin}${urlVal}${q})`;
+            }
+            return full;
+          }
+          try {
+            const absUrl = new URL(urlVal, baseDir).href;
+            return `url(${q}${absUrl}${q})`;
+          } catch (_) {
+            return full;
+          }
+        });
+      };
+      const inlinedHrefs = /* @__PURE__ */ new Set();
+      Array.from(document.styleSheets || []).forEach((sheet) => {
+        try {
+          const rules = sheet.cssRules ? Array.from(sheet.cssRules) : null;
+          if (rules && rules.length > 0) {
             const style = targetDoc.createElement("style");
-            style.textContent = Array.from(sheet.cssRules).map((r) => r.cssText).join("\n");
+            style.setAttribute("data-bw-pip-css", "1");
+            style.textContent = resolveCssUrls(rules.map((r) => r.cssText).join("\n"), sheet.href || "");
             targetDoc.head.appendChild(style);
+            if (sheet.href) inlinedHrefs.add(sheet.href);
+            return;
           }
         } catch (_) {
-          if (sheet.ownerNode) {
-            try {
-              targetDoc.head.appendChild(sheet.ownerNode.cloneNode(true));
-            } catch (__) {
-            }
+        }
+        if (sheet.href) {
+          const link = targetDoc.createElement("link");
+          link.setAttribute("data-bw-pip-css", "1");
+          link.rel = "stylesheet";
+          link.href = sheet.href;
+          targetDoc.head.appendChild(link);
+          fetch(sheet.href).then((r) => r.ok ? r.text() : "").then((txt) => {
+            var _a2;
+            if (!txt || ((_a2 = targetDoc.defaultView) == null ? void 0 : _a2.closed)) return;
+            const st = targetDoc.createElement("style");
+            st.setAttribute("data-bw-pip-css", "1");
+            st.textContent = resolveCssUrls(txt, sheet.href);
+            targetDoc.head.appendChild(st);
+          }).catch(() => {
+          });
+          inlinedHrefs.add(sheet.href);
+        } else if (sheet.ownerNode) {
+          try {
+            const cloned = sheet.ownerNode.cloneNode(true);
+            cloned.setAttribute("data-bw-pip-css", "1");
+            targetDoc.head.appendChild(cloned);
+          } catch (__) {
           }
         }
       });
+      Array.from(((_b = document.head) == null ? void 0 : _b.querySelectorAll('link[rel="stylesheet"]')) || []).forEach((linkEl) => {
+        if (!linkEl.href || inlinedHrefs.has(linkEl.href)) return;
+        const link = targetDoc.createElement("link");
+        link.setAttribute("data-bw-pip-css", "1");
+        link.rel = "stylesheet";
+        link.href = linkEl.href;
+        targetDoc.head.appendChild(link);
+      });
+      const safetyStyle = targetDoc.createElement("style");
+      safetyStyle.id = "bw-pip-safety-css";
+      safetyStyle.setAttribute("data-bw-pip-css", "1");
+      safetyStyle.setAttribute("data-bw-pip-ready", "1");
+      safetyStyle.textContent = `
+.hover\\:bg-emerald-500\\/20:hover{background-color:rgba(16,185,129,0.2)}
+.hover\\:text-amber-200:hover{color:#fde68a}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:rgba(9,9,11,0.5)}
+::-webkit-scrollbar-thumb{background:rgba(63,63,70,0.7);border-radius:9999px}
+`;
+      targetDoc.head.appendChild(safetyStyle);
     } catch (_) {
     }
   };
@@ -11490,18 +11576,27 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           /* @__PURE__ */ React.createElement("span", { style: { opacity: 0.85 } }, sessionPhase.pct, "%")
         ))
       ),
-      currentInfo ? /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-white/10 shrink-0", style: { backgroundColor: "#0d0d16" } }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2.5 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow" }, /* @__PURE__ */ React.createElement(
-        "img",
+      currentInfo ? /* @__PURE__ */ React.createElement("div", { className: "px-3 py-2.5 border-b border-white/10 shrink-0", style: { backgroundColor: "#0d0d16" } }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2.5 flex-wrap" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2.5 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(
+        "div",
         {
-          src: currentCover,
-          alt: currentInfo.title || "Car\xE1tula actual",
-          className: "h-full w-full object-cover",
-          onError: (e) => {
-            e.target.onerror = null;
-            e.target.src = DEFAULT_VINYL_SVG2;
+          className: "relative h-11 w-11 rounded-lg overflow-hidden border border-cyan-500/40 bg-black shrink-0 shadow",
+          style: { width: "44px", height: "44px", flexShrink: 0, overflow: "hidden", borderRadius: "8px" }
+        },
+        /* @__PURE__ */ React.createElement(
+          "img",
+          {
+            src: currentCover,
+            alt: currentInfo.title || "Car\xE1tula actual",
+            className: "h-full w-full object-cover",
+            style: { width: "44px", height: "44px", objectFit: "cover", display: "block" },
+            onError: (e) => {
+              e.target.onerror = null;
+              e.target.src = DEFAULT_VINYL_SVG2;
+            }
           }
-        }
-      ), /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-black animate-pulse" })), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && currentInfo.genre.toLowerCase() !== "desconocido" && !isCollapsed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-xs sm:text-sm truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[140px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)}` : "--", " BPM"), /* @__PURE__ */ React.createElement(
+        ),
+        /* @__PURE__ */ React.createElement("span", { className: "absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full bg-emerald-400 border border-black animate-pulse" })
+      ), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1" }, /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5" }, /* @__PURE__ */ React.createElement("span", { className: "text-[9px] font-mono uppercase tracking-wider text-emerald-400 font-bold" }, "Sonando ahora"), currentInfo.genre && currentInfo.genre.toLowerCase() !== "desconocido" && !isCollapsed && /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 font-mono text-[9px] truncate max-w-[140px]" }, currentInfo.subgenre && currentInfo.subgenre !== currentInfo.genre ? `${currentInfo.genre} \xB7 ${currentInfo.subgenre}` : currentInfo.genre)), /* @__PURE__ */ React.createElement("div", { className: "font-bold text-white text-xs sm:text-sm truncate" }, currentInfo.title || "Pista en reproducci\xF3n"), /* @__PURE__ */ React.createElement("div", { className: "flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "truncate max-w-[140px] text-zinc-300" }, currentInfo.artist || "Desconocido"), /* @__PURE__ */ React.createElement("span", { className: "text-white font-bold" }, currentInfo.effective_bpm || currentInfo.bpm ? `${Number(currentInfo.effective_bpm || currentInfo.bpm).toFixed(1)}` : "--", " BPM"), /* @__PURE__ */ React.createElement(
         "span",
         {
           className: "px-1.5 py-0.5 rounded font-bold text-[10px] bg-black/60 border",
@@ -11552,6 +11647,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
           src: getValidCover(firstRec.cover || (firstRec.path ? `/cover?path=${encodeURIComponent(firstRec.path)}&thumb=96` : "")),
           alt: firstRec.title,
           className: "h-8 w-8 rounded object-cover border border-white/15 shrink-0",
+          style: { width: "32px", height: "32px", objectFit: "cover", flexShrink: 0, borderRadius: "4px" },
           onError: (e) => {
             e.target.onerror = null;
             e.target.src = DEFAULT_VINYL_SVG2;
@@ -11586,6 +11682,7 @@ ${entry.fullLog || entry.detailsAfter || "Sin informaci\xF3n adicional."}
                 loading: "lazy",
                 decoding: "async",
                 className: "h-10 w-10 rounded-lg object-cover border border-white/15 bg-black shrink-0",
+                style: { width: "40px", height: "40px", objectFit: "cover", flexShrink: 0, borderRadius: "8px" },
                 onError: (e) => {
                   e.target.onerror = null;
                   e.target.src = DEFAULT_VINYL_SVG2;
@@ -34343,6 +34440,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
         }
       }
       if (pipWin) {
+        copyDocumentStylesToWindow(pipWin.document);
         pipWindowRef.current = pipWin;
         setActivePipWindow(pipWin);
       }
