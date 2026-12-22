@@ -515,6 +515,7 @@ export const LibraryWorkspace = ({
     onNavigateTab,
     onLoadFolderFromDisk,
     currentFolder = '',
+    setCurrentFolder,
     onPlayTrack,
     onTogglePlay,
     nowPlayingTrack,
@@ -2157,6 +2158,9 @@ export const LibraryWorkspace = ({
                                         onClick={() => {
                                             if (setAuditTracks && allLibTracks.length > 0) {
                                                 setAuditTracks(allLibTracks);
+                                            }
+                                            if (typeof setCurrentFolder === 'function') {
+                                                setCurrentFolder(currentLib?.name ? `Colección: ${currentLib.name}` : 'Colección Activa');
                                             }
                                             onNavigateTab('audit');
                                         }}

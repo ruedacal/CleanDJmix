@@ -5932,6 +5932,7 @@
     onNavigateTab,
     onLoadFolderFromDisk,
     currentFolder = "",
+    setCurrentFolder,
     onPlayTrack,
     onTogglePlay,
     nowPlayingTrack,
@@ -7360,6 +7361,9 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
         onClick: () => {
           if (setAuditTracks && allLibTracks.length > 0) {
             setAuditTracks(allLibTracks);
+          }
+          if (typeof setCurrentFolder === "function") {
+            setCurrentFolder((currentLib2 == null ? void 0 : currentLib2.name) ? `Colecci\xF3n: ${currentLib2.name}` : "Colecci\xF3n Activa");
           }
           onNavigateTab("audit");
         },
@@ -13063,11 +13067,23 @@ img,svg{display:block;max-width:100%}
         window._bw_audit_poll = null;
       }
     };
+    const isRealFilesystemPath = (val) => {
+      if (typeof val !== "string") return false;
+      const s = val.trim();
+      if (!s || s.includes(" pistas") || s.includes(" archivos)") || s.startsWith("Colecci\xF3n:")) return false;
+      return s.startsWith("/") || /^[A-Za-z]:[\\/]/.test(s) || s.startsWith("\\\\");
+    };
     const handleCargarColeccionGuardada = (targetLibId = null) => {
       var _a2;
       const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
       const colTracks = extractLibraryTracks(activeLib);
       if (colTracks.length > 0) {
+        setSelectedAuditIds(/* @__PURE__ */ new Set());
+        setSelectedLooseFiles([]);
+        clearStagedSelection();
+        if (typeof setRutaOrigen === "function") {
+          setRutaOrigen((activeLib == null ? void 0 : activeLib.name) ? `Colecci\xF3n: ${activeLib.name}` : "Colecci\xF3n Activa");
+        }
         setTracks(colTracks);
         setSelectedTrack(((_a2 = colTracks[0]) == null ? void 0 : _a2.id) || null);
         setSaveFeedback(lang === "en" ? `\u2713 Loaded ${colTracks.length} tracks from Colecci\xF3n` : `\u2713 Colecci\xF3n cargada (${colTracks.length} pistas)`);
@@ -13744,7 +13760,8 @@ img,svg{display:block;max-width:100%}
       var _a2, _b;
       setFsBrowserOpen(true);
       setFsLoading(true);
-      const startPath = initialPath || (typeof rutaOrigen === "string" && !rutaOrigen.includes("pista") ? rutaOrigen : "") || "";
+      const candidatePath = initialPath && isRealFilesystemPath(initialPath) ? initialPath : "";
+      const startPath = candidatePath || (isRealFilesystemPath(rutaOrigen) ? rutaOrigen : "") || "";
       try {
         let res = await fetchDirectoryListing(startPath);
         if (!res || !((_a2 = res.folders) == null ? void 0 : _a2.length) && !((_b = res.files) == null ? void 0 : _b.length) && !res.current) {
@@ -13861,11 +13878,18 @@ img,svg{display:block;max-width:100%}
       setIsAppendMode(true);
       handleAbrirNavegadorCarpetas(rutaOrigen);
     };
-    const resolveAuditTargets = (pathOverride) => {
+    const resolveAuditTargets = (pathOverride, { preferTracks = false } = {}) => {
       if (pathOverride) return pathOverride;
       if (selectedAuditIds && selectedAuditIds.size > 0) {
-        const selectedPaths = (tracks || []).filter((t2) => selectedAuditIds.has(t2.id)).map((t2) => t2.path || t2.f).filter(Boolean);
+        const selectedPaths = (tracks || []).filter((t2) => selectedAuditIds.has(t2.id)).map((t2) => t2.path || t2.file_path || t2.filepath || t2.f).filter(Boolean);
         if (selectedPaths.length > 0) return selectedPaths;
+      }
+      const loadedTrackPaths = Array.isArray(tracks) ? tracks.map((t2) => t2.path || t2.file_path || t2.filepath || t2.f).filter(Boolean) : [];
+      if (preferTracks && loadedTrackPaths.length > 0) {
+        return loadedTrackPaths;
+      }
+      if (!preferTracks && isRealFilesystemPath(rutaOrigen)) {
+        return rutaOrigen;
       }
       if (stagedFolders.length > 0 || stagedFiles.length > 0) {
         return [...stagedFolders, ...stagedFiles];
@@ -13873,16 +13897,10 @@ img,svg{display:block;max-width:100%}
       if (selectedLooseFiles && selectedLooseFiles.length > 0) {
         return selectedLooseFiles;
       }
-      if (rutaOrigen && typeof rutaOrigen === "string") {
-        const isSynthetic = rutaOrigen.includes(" pistas") || rutaOrigen.includes(" archivos)");
-        if (!isSynthetic && (rutaOrigen.startsWith("/") || rutaOrigen.includes(":\\") || rutaOrigen.length > 2)) {
-          return rutaOrigen;
-        }
+      if (isRealFilesystemPath(rutaOrigen)) {
+        return rutaOrigen;
       }
-      if (tracks && tracks.length > 0) {
-        const trackPaths = tracks.map((t2) => t2.path || t2.f).filter(Boolean);
-        if (trackPaths.length > 0) return trackPaths;
-      }
+      if (loadedTrackPaths.length > 0) return loadedTrackPaths;
       return null;
     };
     const handleCargarDirectorio = async (pathOverride, isAppend = false) => {
@@ -13960,7 +13978,7 @@ img,svg{display:block;max-width:100%}
       }
     };
     const handleAuditar = async (pathOverride) => {
-      const target = resolveAuditTargets(pathOverride);
+      const target = resolveAuditTargets(pathOverride, { preferTracks: !pathOverride });
       if (!target || Array.isArray(target) && target.length === 0) {
         alert("Por favor selecciona una carpeta o carga pistas sueltas primero.");
         return;
@@ -14032,7 +14050,7 @@ Fijaci\xF3n BeatGrid 1.0.0: Activa`
     };
     const handleEjecutarAuditoriaLote = async (overrideOpts = null) => {
       var _a2, _b, _c;
-      const target = resolveAuditTargets();
+      const target = resolveAuditTargets(null, { preferTracks: true });
       if (!target || Array.isArray(target) && target.length === 0) {
         alert("Por favor selecciona una carpeta o carga pistas sueltas primero con 'Cargar Colecci\xF3n'.");
         return;
@@ -15509,7 +15527,7 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         });
       }
     };
-    return /* @__PURE__ */ React.createElement("div", { className: "flex w-full h-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 flex flex-col min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "px-3.5 py-2 border-b border-djzinc-800 bg-[#09090f]/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-audit-select", className: "flex items-center gap-3 shrink-0" }, /* @__PURE__ */ React.createElement(SectionTitle, { icon: Icons.AuditEye, title: "Biblioteca", accent: "Auditor\xEDa" }), tracks && tracks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-djzinc-900 border border-djzinc-750 text-xs font-mono text-gray-300 shadow-sm max-w-[200px] sm:max-w-[280px] truncate shrink-0", title: typeof rutaOrigen === "string" ? rutaOrigen : "Selecci\xF3n m\xFAltiple" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djgreen-400 shrink-0" }), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "inline-block align-[-2px] text-gray-400 text-[11px] shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "truncate" }, typeof rutaOrigen === "string" && rutaOrigen ? rutaOrigen.split("/").pop() || rutaOrigen : "Colecci\xF3n Activa"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 bg-djzinc-800 text-djcyan-300 font-bold rounded text-[10px] shrink-0 border border-djzinc-700" }, tracks.length)), selectedAuditIds.size > 0 && /* @__PURE__ */ React.createElement("div", { className: "relative shrink-0" }, /* @__PURE__ */ React.createElement(
+    return /* @__PURE__ */ React.createElement("div", { className: "flex w-full h-full overflow-hidden" }, /* @__PURE__ */ React.createElement("div", { className: "flex-1 flex flex-col min-w-0" }, /* @__PURE__ */ React.createElement("div", { className: "px-3.5 py-2 border-b border-djzinc-800 bg-[#09090f]/95 backdrop-blur flex items-center justify-between shrink-0 gap-3 z-20" }, /* @__PURE__ */ React.createElement("div", { "data-tour": "tour-audit-select", className: "flex items-center gap-3 shrink-0" }, /* @__PURE__ */ React.createElement(SectionTitle, { icon: Icons.AuditEye, title: "Biblioteca", accent: "Auditor\xEDa" }), tracks && tracks.length > 0 && /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-djzinc-900 border border-djzinc-750 text-xs font-mono text-gray-300 shadow-sm max-w-[200px] sm:max-w-[280px] truncate shrink-0", title: typeof rutaOrigen === "string" ? rutaOrigen : "Selecci\xF3n m\xFAltiple" }, /* @__PURE__ */ React.createElement("span", { className: "w-2 h-2 rounded-full bg-djgreen-400 shrink-0" }), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 14, className: "inline-block align-[-2px] text-gray-400 text-[11px] shrink-0" }), /* @__PURE__ */ React.createElement("span", { className: "truncate" }, typeof rutaOrigen === "string" && rutaOrigen ? isRealFilesystemPath(rutaOrigen) ? rutaOrigen.split(/[\\/]/).pop() || rutaOrigen : rutaOrigen : "Colecci\xF3n Activa"), /* @__PURE__ */ React.createElement("span", { className: "px-1.5 py-0.2 bg-djzinc-800 text-djcyan-300 font-bold rounded text-[10px] shrink-0 border border-djzinc-700" }, tracks.length)), selectedAuditIds.size > 0 && /* @__PURE__ */ React.createElement("div", { className: "relative shrink-0" }, /* @__PURE__ */ React.createElement(
       "button",
       {
         type: "button",
@@ -17061,9 +17079,12 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
         isOpen: fsBrowserOpen,
         onClose: () => setFsBrowserOpen(false),
         title: "Explorador de Biblioteca & Selecci\xF3n de Archivos",
-        initialPath: rutaOrigen,
+        initialPath: isRealFilesystemPath(rutaOrigen) ? rutaOrigen : "",
         onSelectPath: (selectedPath, append) => handleSeleccionarCarpetaUI(selectedPath),
         onSelectMultiple: (allTargets, append) => {
+          if (!append && Array.isArray(allTargets)) {
+            setRutaOrigen(allTargets.length === 1 && isRealFilesystemPath(allTargets[0]) ? allTargets[0] : `${allTargets.length} elementos seleccionados`);
+          }
           handleCargarDirectorio(allTargets, append);
         },
         customLibraries,
@@ -35721,6 +35742,7 @@ ${res.path}`);
         onNavigateTab: setActiveTab,
         onLoadFolderFromDisk: () => handleCargarDirectorioGlobal(),
         currentFolder,
+        setCurrentFolder,
         onPlayTrack: handlePlayTrack,
         onTogglePlay: togglePlayPause,
         nowPlayingTrack,

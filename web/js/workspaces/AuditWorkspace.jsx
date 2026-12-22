@@ -889,11 +889,24 @@ export const AuditWorkspace = ({
         }
     };
 
+    const isRealFilesystemPath = (val) => {
+        if (typeof val !== 'string') return false;
+        const s = val.trim();
+        if (!s || s.includes(' pistas') || s.includes(' archivos)') || s.startsWith('Colección:')) return false;
+        return s.startsWith('/') || /^[A-Za-z]:[\\/]/.test(s) || s.startsWith('\\\\');
+    };
+
     // Cargar la colección guardada de la app en la tabla de auditoría
     const handleCargarColeccionGuardada = (targetLibId = null) => {
         const activeLib = resolveLibrary(customLibraries, activeCustomLibId, targetLibId);
         const colTracks = extractLibraryTracks(activeLib);
         if (colTracks.length > 0) {
+            setSelectedAuditIds(new Set());
+            setSelectedLooseFiles([]);
+            clearStagedSelection();
+            if (typeof setRutaOrigen === 'function') {
+                setRutaOrigen(activeLib?.name ? `Colección: ${activeLib.name}` : 'Colección Activa');
+            }
             setTracks(colTracks);
             setSelectedTrack(colTracks[0]?.id || null);
             setSaveFeedback(lang === 'en' ? `✓ Loaded ${colTracks.length} tracks from Colección` : `✓ Colección cargada (${colTracks.length} pistas)`);
@@ -1684,7 +1697,8 @@ export const AuditWorkspace = ({
     const handleAbrirNavegadorCarpetas = async (initialPath = "") => {
         setFsBrowserOpen(true);
         setFsLoading(true);
-        const startPath = initialPath || (typeof rutaOrigen === 'string' && !rutaOrigen.includes('pista') ? rutaOrigen : "") || "";
+        const candidatePath = initialPath && isRealFilesystemPath(initialPath) ? initialPath : "";
+        const startPath = candidatePath || (isRealFilesystemPath(rutaOrigen) ? rutaOrigen : "") || "";
         try {
             let res = await fetchDirectoryListing(startPath);
             if (!res || (!res.folders?.length && !res.files?.length && !res.current)) {
@@ -1815,36 +1829,42 @@ export const AuditWorkspace = ({
     };
 
     // Resuelve de forma inteligente la lista de archivos o carpetas objetivo
-    const resolveAuditTargets = (pathOverride) => {
+    const resolveAuditTargets = (pathOverride, { preferTracks = false } = {}) => {
         if (pathOverride) return pathOverride;
         // 1. Si hay pistas seleccionadas en la tabla con checkbox:
         if (selectedAuditIds && selectedAuditIds.size > 0) {
             const selectedPaths = (tracks || [])
                 .filter(t => selectedAuditIds.has(t.id))
-                .map(t => t.path || t.f)
+                .map(t => t.path || t.file_path || t.filepath || t.f)
                 .filter(Boolean);
             if (selectedPaths.length > 0) return selectedPaths;
         }
-        // 2. Si se han acumulado carpetas y pistas en la cesta:
+        const loadedTrackPaths = Array.isArray(tracks)
+            ? tracks.map(t => t.path || t.file_path || t.filepath || t.f).filter(Boolean)
+            : [];
+        // 2. En análisis/auditoría: respetar exactamente las pistas cargadas en la tabla
+        // en lugar de re-escanear una carpeta padre previa (p. ej. /Users/admin/Music).
+        if (preferTracks && loadedTrackPaths.length > 0) {
+            return loadedTrackPaths;
+        }
+        // 3. En recarga desde disco, priorizar la carpeta real actual si existe:
+        if (!preferTracks && isRealFilesystemPath(rutaOrigen)) {
+            return rutaOrigen;
+        }
+        // 4. Si se han acumulado carpetas y pistas en la cesta:
         if (stagedFolders.length > 0 || stagedFiles.length > 0) {
             return [...stagedFolders, ...stagedFiles];
         }
-        // 3. Si se han seleccionado pistas sueltas desde el explorador:
+        // 5. Si se han seleccionado pistas sueltas desde el explorador:
         if (selectedLooseFiles && selectedLooseFiles.length > 0) {
             return selectedLooseFiles;
         }
-        // 3. Si la rutaOrigen es un directorio real físico en disco:
-        if (rutaOrigen && typeof rutaOrigen === 'string') {
-            const isSynthetic = rutaOrigen.includes(' pistas') || rutaOrigen.includes(' archivos)');
-            if (!isSynthetic && (rutaOrigen.startsWith('/') || rutaOrigen.includes(':\\') || rutaOrigen.length > 2)) {
-                return rutaOrigen;
-            }
+        // 6. Si la rutaOrigen es un directorio real físico en disco:
+        if (isRealFilesystemPath(rutaOrigen)) {
+            return rutaOrigen;
         }
-        // 4. Si hay pistas cargadas en el listado actual (cargadas previamente o como pistas sueltas):
-        if (tracks && tracks.length > 0) {
-            const trackPaths = tracks.map(t => t.path || t.f).filter(Boolean);
-            if (trackPaths.length > 0) return trackPaths;
-        }
+        // 7. Si hay pistas cargadas en el listado actual (cargadas desde colección o pistas sueltas):
+        if (loadedTrackPaths.length > 0) return loadedTrackPaths;
         return null;
     };
 
@@ -1925,7 +1945,7 @@ export const AuditWorkspace = ({
     };
 
     const handleAuditar = async (pathOverride) => {
-        const target = resolveAuditTargets(pathOverride);
+        const target = resolveAuditTargets(pathOverride, { preferTracks: !pathOverride });
         if (!target || (Array.isArray(target) && target.length === 0)) {
             alert("Por favor selecciona una carpeta o carga pistas sueltas primero.");
             return;
@@ -1991,7 +2011,7 @@ export const AuditWorkspace = ({
     };
 
     const handleEjecutarAuditoriaLote = async (overrideOpts = null) => {
-        const target = resolveAuditTargets();
+        const target = resolveAuditTargets(null, { preferTracks: true });
         if (!target || (Array.isArray(target) && target.length === 0)) {
             alert("Por favor selecciona una carpeta o carga pistas sueltas primero con 'Cargar Colección'.");
             return;
@@ -3568,7 +3588,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                 <span className="w-2 h-2 rounded-full bg-djgreen-400 shrink-0"></span>
                                 <Icons.Folder size={14} className="inline-block align-[-2px] text-gray-400 text-[11px] shrink-0" />
                                 <span className="truncate">
-                                    {typeof rutaOrigen === 'string' && rutaOrigen ? (rutaOrigen.split('/').pop() || rutaOrigen) : 'Colección Activa'}
+                                    {typeof rutaOrigen === 'string' && rutaOrigen
+                                        ? (isRealFilesystemPath(rutaOrigen) ? (rutaOrigen.split(/[\\/]/).pop() || rutaOrigen) : rutaOrigen)
+                                        : 'Colección Activa'}
                                 </span>
                                 <span className="px-1.5 py-0.2 bg-djzinc-800 text-djcyan-300 font-bold rounded text-[10px] shrink-0 border border-djzinc-700">
                                     {tracks.length}
@@ -6266,9 +6288,12 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                 isOpen={fsBrowserOpen}
                 onClose={() => setFsBrowserOpen(false)}
                 title="Explorador de Biblioteca & Selección de Archivos"
-                initialPath={rutaOrigen}
+                initialPath={isRealFilesystemPath(rutaOrigen) ? rutaOrigen : ""}
                 onSelectPath={(selectedPath, append) => handleSeleccionarCarpetaUI(selectedPath)}
                 onSelectMultiple={(allTargets, append) => {
+                    if (!append && Array.isArray(allTargets)) {
+                        setRutaOrigen(allTargets.length === 1 && isRealFilesystemPath(allTargets[0]) ? allTargets[0] : `${allTargets.length} elementos seleccionados`);
+                    }
                     handleCargarDirectorio(allTargets, append);
                 }}
                 customLibraries={customLibraries}

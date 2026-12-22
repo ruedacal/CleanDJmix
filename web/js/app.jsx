@@ -1831,6 +1831,7 @@ const App = () => {
                         onNavigateTab={setActiveTab}
                         onLoadFolderFromDisk={() => handleCargarDirectorioGlobal()}
                         currentFolder={currentFolder}
+                        setCurrentFolder={setCurrentFolder}
                         onPlayTrack={handlePlayTrack}
                         onTogglePlay={togglePlayPause}
                         nowPlayingTrack={nowPlayingTrack}
