@@ -408,8 +408,138 @@
     );
   });
 
+  // web/js/shared/TrackCopyButtons.jsx
+  var { useEffect: useEffect2, useRef: useRef3, useState: useState2 } = React;
+  var UNKNOWN_VALUES = /* @__PURE__ */ new Set([
+    "",
+    "--",
+    "desconocido",
+    "unknown",
+    "artista desconocido",
+    "conecta serato o mesa",
+    "artista",
+    "sin t\xEDtulo",
+    "sin titulo"
+  ]);
+  function getTrackTitleForCopy(track) {
+    if (!track || typeof track !== "object") return "";
+    const direct = String(
+      track.title || track.t || track.displayTitle || track.name || ""
+    ).trim();
+    if (direct && !UNKNOWN_VALUES.has(direct.toLowerCase())) return direct;
+    const fn = String(track.filename || track.f || "").trim();
+    if (fn) return fn.replace(/\.[^.]+$/, "").trim();
+    const p = String(track.path || track.file_path || "").trim();
+    if (p) return (p.split(/[\\/]/).pop() || "").replace(/\.[^.]+$/, "").trim();
+    return "";
+  }
+  function getTrackArtistForCopy(track) {
+    if (!track || typeof track !== "object") return "";
+    const raw = String(
+      track.artist || track.a || track.displayArtist || ""
+    ).trim();
+    if (!raw || UNKNOWN_VALUES.has(raw.toLowerCase())) return "";
+    return raw;
+  }
+  async function copyTextReliable(text, targetDoc = typeof document !== "undefined" ? document : null) {
+    var _a;
+    const value = String(text || "").trim();
+    if (!value) return false;
+    const win = (targetDoc == null ? void 0 : targetDoc.defaultView) || (typeof window !== "undefined" ? window : null);
+    for (const nav of [win == null ? void 0 : win.navigator, typeof navigator !== "undefined" ? navigator : null]) {
+      if ((_a = nav == null ? void 0 : nav.clipboard) == null ? void 0 : _a.writeText) {
+        try {
+          await nav.clipboard.writeText(value);
+          return true;
+        } catch (_) {
+        }
+      }
+    }
+    try {
+      const doc = targetDoc || document;
+      const ta = doc.createElement("textarea");
+      ta.value = value;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;top:-9999px;left:-9999px;opacity:0;";
+      (doc.body || doc.documentElement).appendChild(ta);
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, value.length);
+      const ok = doc.execCommand("copy");
+      ta.remove();
+      if (ok) return true;
+    } catch (_) {
+    }
+    return false;
+  }
+  var CopyMicroIcon = ({ size = 11 }) => /* @__PURE__ */ React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("rect", { x: "9", y: "9", width: "13", height: "13", rx: "2", ry: "2" }), /* @__PURE__ */ React.createElement("path", { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" }));
+  var CheckMicroIcon = ({ size = 11 }) => /* @__PURE__ */ React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, /* @__PURE__ */ React.createElement("polyline", { points: "20 6 9 17 4 12" }));
+  function useTransientCopy(targetDoc) {
+    const [copiedField, setCopiedField] = useState2(null);
+    const timerRef = useRef3(null);
+    useEffect2(() => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    }, []);
+    const triggerCopy = async (value, fieldKey, e) => {
+      var _a;
+      if (e) {
+        if (e.preventDefault) e.preventDefault();
+        if (e.stopPropagation) e.stopPropagation();
+      }
+      const doc = ((_a = e == null ? void 0 : e.currentTarget) == null ? void 0 : _a.ownerDocument) || targetDoc || document;
+      const ok = await copyTextReliable(value, doc);
+      if (!ok) return;
+      setCopiedField(fieldKey);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopiedField(null), 1600);
+    };
+    return [copiedField, triggerCopy];
+  }
+  function TrackCopyButtons({ track, targetDoc, compact = false, className = "" }) {
+    const [copiedField, triggerCopy] = useTransientCopy(targetDoc);
+    const titleVal = getTrackTitleForCopy(track);
+    const artistVal = getTrackArtistForCopy(track);
+    if (!titleVal && !artistVal) return null;
+    const btnBase = compact ? "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border font-mono text-[9.5px] font-bold cursor-pointer transition-colors shrink-0" : "inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-mono text-[10px] font-bold cursor-pointer transition-colors shrink-0";
+    const idleCls = "bg-zinc-900/90 hover:bg-zinc-800 border-white/15 text-zinc-300 hover:text-white";
+    const copiedCls = "bg-emerald-500/20 border-emerald-400/60 text-emerald-300";
+    return /* @__PURE__ */ React.createElement(
+      "div",
+      {
+        className: `inline-flex items-center gap-1 shrink-0 ${className}`,
+        onClick: (e) => e.stopPropagation(),
+        onPointerDown: (e) => e.stopPropagation(),
+        onMouseDown: (e) => e.stopPropagation()
+      },
+      titleVal && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: (e) => triggerCopy(titleVal, "title", e),
+          className: `${btnBase} ${copiedField === "title" ? copiedCls : idleCls}`,
+          title: `Copiar t\xEDtulo: "${titleVal}"`,
+          "aria-label": `Copiar t\xEDtulo ${titleVal}`
+        },
+        copiedField === "title" ? /* @__PURE__ */ React.createElement(CheckMicroIcon, { size: 10 }) : /* @__PURE__ */ React.createElement(CopyMicroIcon, { size: 10 }),
+        /* @__PURE__ */ React.createElement("span", null, copiedField === "title" ? "T\xEDtulo \u2713" : "T\xEDtulo")
+      ),
+      artistVal && /* @__PURE__ */ React.createElement(
+        "button",
+        {
+          type: "button",
+          onClick: (e) => triggerCopy(artistVal, "artist", e),
+          className: `${btnBase} ${copiedField === "artist" ? copiedCls : idleCls}`,
+          title: `Copiar autor: "${artistVal}"`,
+          "aria-label": `Copiar autor ${artistVal}`
+        },
+        copiedField === "artist" ? /* @__PURE__ */ React.createElement(CheckMicroIcon, { size: 10 }) : /* @__PURE__ */ React.createElement(CopyMicroIcon, { size: 10 }),
+        /* @__PURE__ */ React.createElement("span", null, copiedField === "artist" ? "Autor \u2713" : "Autor")
+      )
+    );
+  }
+
   // web/js/copilot.jsx
-  var { useState: useState2, useEffect: useEffect2, useRef: useRef3, useMemo: useMemo2 } = React;
+  var { useState: useState3, useEffect: useEffect3, useRef: useRef4, useMemo: useMemo2 } = React;
   var SlidersIcon = ({ size = 14, className = "" }) => /* @__PURE__ */ React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", className }, /* @__PURE__ */ React.createElement("line", { x1: "4", y1: "21", x2: "4", y2: "14" }), /* @__PURE__ */ React.createElement("line", { x1: "4", y1: "10", x2: "4", y2: "3" }), /* @__PURE__ */ React.createElement("line", { x1: "12", y1: "21", x2: "12", y2: "12" }), /* @__PURE__ */ React.createElement("line", { x1: "12", y1: "8", x2: "12", y2: "3" }), /* @__PURE__ */ React.createElement("line", { x1: "20", y1: "21", x2: "20", y2: "16" }), /* @__PURE__ */ React.createElement("line", { x1: "20", y1: "12", x2: "20", y2: "3" }), /* @__PURE__ */ React.createElement("line", { x1: "1", y1: "14", x2: "7", y2: "14" }), /* @__PURE__ */ React.createElement("line", { x1: "9", y1: "8", x2: "15", y2: "8" }), /* @__PURE__ */ React.createElement("line", { x1: "17", y1: "16", x2: "23", y2: "16" }));
   var DEFAULT_VINYL_SVG = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" rx="12" fill="#0d0d14"/><circle cx="80" cy="80" r="58" fill="#14141f" stroke="#27273a" stroke-width="2"/><circle cx="80" cy="80" r="44" fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.7"/><circle cx="80" cy="80" r="30" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.5"/><circle cx="80" cy="80" r="14" fill="#06b6d4"/><circle cx="80" cy="80" r="5" fill="#09090b"/></svg>');
   function getValidCover(c) {
@@ -498,18 +628,18 @@
     isCompact = false,
     showTacticalAids = true
   }) => {
-    const canvasRef = useRef3(null);
-    const minimapRef = useRef3(null);
-    const minimapCacheRef = useRef3(null);
-    const [zoom, setZoom] = useState2(4);
-    const [hoveredMilestone, setHoveredMilestone] = useState2(null);
-    const [progress, setProgress] = useState2(deck.play_progress || 0.15);
-    const progressRef = useRef3(deck.play_progress || 0.15);
-    const isPlayingRef = useRef3(Boolean(deck.is_playing));
-    const bpmRef = useRef3(deck.bpm || 130);
-    const durationSecRef = useRef3(deck.duration_sec || 390);
+    const canvasRef = useRef4(null);
+    const minimapRef = useRef4(null);
+    const minimapCacheRef = useRef4(null);
+    const [zoom, setZoom] = useState3(4);
+    const [hoveredMilestone, setHoveredMilestone] = useState3(null);
+    const [progress, setProgress] = useState3(deck.play_progress || 0.15);
+    const progressRef = useRef4(deck.play_progress || 0.15);
+    const isPlayingRef = useRef4(Boolean(deck.is_playing));
+    const bpmRef = useRef4(deck.bpm || 130);
+    const durationSecRef = useRef4(deck.duration_sec || 390);
     const isEmptyDeck = !deck.title || !deck.bpm || Number(deck.bpm) <= 0 || deck.status === "STANDBY (VAC\xCDO)";
-    useEffect2(() => {
+    useEffect3(() => {
       if (deck.play_progress !== void 0) {
         const diff = Math.abs(progressRef.current - deck.play_progress);
         if (diff > 0.02) {
@@ -521,7 +651,7 @@
       bpmRef.current = parseFloat(deck.bpm) || 130;
       durationSecRef.current = parseFloat(deck.duration_sec) || 390;
     }, [deck.play_progress, deck.is_playing, deck.bpm, deck.duration_sec]);
-    useEffect2(() => {
+    useEffect3(() => {
       let animId;
       let lastTime = performance.now();
       let lastUiUpdate = 0;
@@ -566,7 +696,7 @@
     const barsToNextCue = beatsToNextCue ? Math.max(1, Math.ceil(beatsToNextCue / 4)) : null;
     const timeToNextCue = nextCue ? Math.max(0, (nextCue.pct - progress) * durSec) : 0;
     const isBassClashDanger = isPlayingLive && antiMuddy && antiMuddy.status === "danger" && (deck.low_ratio || 0) >= 44;
-    useEffect2(() => {
+    useEffect3(() => {
       const canvas = canvasRef.current;
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
@@ -1276,20 +1406,20 @@
     "is_simulating": true
   };
   function LiveCopilotApp() {
-    const [showSmartHelp, setShowSmartHelp] = useState2(true);
-    const [state, setState] = useState2(DEFAULT_COPILOT_STATE);
-    const [isFullscreen, setIsFullscreen] = useState2(false);
-    const [qrModalOpen, setQrModalOpen] = useState2(false);
-    const [clock, setClock] = useState2("");
-    const [latency, setLatency] = useState2(2);
-    const [errorCount, setErrorCount] = useState2(0);
-    const [visibleCount, setVisibleCount] = useState2(4);
-    const [tracksList, setTracksList] = useState2(DEFAULT_COPILOT_STATE.recommendations);
-    const [draggedIdx, setDraggedIdx] = useState2(null);
-    const [transitionAnalysis, setTransitionAnalysis] = useState2(null);
-    const [lowEqApplied, setLowEqApplied] = useState2(false);
-    const [manualPickerOpen, setManualPickerOpen] = useState2(false);
-    const [manualSearchQuery, setManualSearchQuery] = useState2("");
+    const [showSmartHelp, setShowSmartHelp] = useState3(true);
+    const [state, setState] = useState3(DEFAULT_COPILOT_STATE);
+    const [isFullscreen, setIsFullscreen] = useState3(false);
+    const [qrModalOpen, setQrModalOpen] = useState3(false);
+    const [clock, setClock] = useState3("");
+    const [latency, setLatency] = useState3(2);
+    const [errorCount, setErrorCount] = useState3(0);
+    const [visibleCount, setVisibleCount] = useState3(4);
+    const [tracksList, setTracksList] = useState3(DEFAULT_COPILOT_STATE.recommendations);
+    const [draggedIdx, setDraggedIdx] = useState3(null);
+    const [transitionAnalysis, setTransitionAnalysis] = useState3(null);
+    const [lowEqApplied, setLowEqApplied] = useState3(false);
+    const [manualPickerOpen, setManualPickerOpen] = useState3(false);
+    const [manualSearchQuery, setManualSearchQuery] = useState3("");
     const handleApplyCorrection = () => {
       setLowEqApplied((prev) => {
         const next = !prev;
@@ -1335,13 +1465,13 @@
       setVisibleCount((v) => Math.max(v, Math.min(8, tracksList.length + 1)));
       setManualPickerOpen(false);
     };
-    const [controllerState, setControllerState] = useState2({
+    const [controllerState, setControllerState] = useState3({
       detected: false,
       name: "",
       status: "SIN CONEXI\xD3N"
     });
-    const [testDisconnectSkin, setTestDisconnectSkin] = useState2(false);
-    useEffect2(() => {
+    const [testDisconnectSkin, setTestDisconnectSkin] = useState3(false);
+    useEffect3(() => {
       if (typeof navigator !== "undefined" && navigator.requestMIDIAccess) {
         navigator.requestMIDIAccess({ sysex: false }).then((access) => {
           const checkDevices = () => {
@@ -1378,14 +1508,14 @@
         });
       }
     }, []);
-    useEffect2(() => {
+    useEffect3(() => {
       const timer = setInterval(() => {
         const now = /* @__PURE__ */ new Date();
         setClock(now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
       }, 1e3);
       return () => clearInterval(timer);
     }, []);
-    useEffect2(() => {
+    useEffect3(() => {
       let isMounted = true;
       let ws = null;
       let eventSource = null;
@@ -1595,7 +1725,7 @@
       } catch (_) {
       }
     };
-    useEffect2(() => {
+    useEffect3(() => {
       const handleKeyDown = (e) => {
         if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable)) return;
         if (e.key === "m" || e.key === "M") {
@@ -1621,7 +1751,7 @@
       window.addEventListener("keydown", handleKeyDown);
       return () => window.removeEventListener("keydown", handleKeyDown);
     }, [state]);
-    useEffect2(() => {
+    useEffect3(() => {
       const isLocalHost = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
       if (isLocalHost) return;
       if (typeof navigator === "undefined" || !navigator.requestMIDIAccess) return;
@@ -1673,7 +1803,9 @@
           if (res.ok) {
             const data = await res.json();
             setState(data);
-            if (data.recommendations) setTracksList(data.recommendations);
+            if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
+              setTracksList(data.recommendations);
+            }
             return;
           }
         } catch (e) {
@@ -1843,6 +1975,16 @@
     })), /* @__PURE__ */ React.createElement("div", { className: "font-mono text-xs sm:text-sm font-bold text-white bg-zinc-900/90 px-2.5 py-1 rounded-xl border border-zinc-800 shadow-inner" }, clock || state.last_updated), /* @__PURE__ */ React.createElement(
       "button",
       {
+        type: "button",
+        onClick: toggleSimulation,
+        "aria-pressed": Boolean(activeState.is_simulating),
+        className: `px-2.5 py-1 rounded-xl text-xs font-mono font-bold uppercase transition-all cursor-pointer border ${activeState.is_simulating ? "bg-amber-500/20 border-amber-400/60 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.3)]" : "bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700/60"}`,
+        title: "Alternar modo simulaci\xF3n de cabina con pistas de prueba"
+      },
+      activeState.is_simulating ? "Simulando" : "Simular"
+    ), /* @__PURE__ */ React.createElement(
+      "button",
+      {
         onClick: () => setTestDisconnectSkin((v) => !v),
         className: `px-2.5 py-1 rounded-xl text-xs font-mono font-bold uppercase transition-all cursor-pointer border ${testDisconnectSkin ? "bg-red-900/80 border-red-500 text-white shadow-[0_0_10px_rgba(239,68,68,0.4)] animate-pulse" : "bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700/60"}`,
         title: "Alternar prueba de aplicaci\xF3n desconectada (modo skin con bordes rojos)"
@@ -1982,7 +2124,7 @@
           },
           rec.camelot
         )), /* @__PURE__ */ React.createElement("div", { className: "font-syne text-[11px] text-zinc-400 truncate" }, rec.artist), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 mt-0.5 text-[9px] font-mono" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold" }, rec.bpm, " BPM"), rec.mood && /* @__PURE__ */ React.createElement("span", { className: "text-purple-400 truncate" }, "\u2022 ", rec.mood), rec.energy && /* @__PURE__ */ React.createElement("span", { className: "text-amber-400 font-bold shrink-0" }, "\u26A1", rec.energy, "%")))),
-        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between pt-1.5 border-t border-zinc-800/60 font-mono text-[10px] text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold uppercase truncate max-w-[130px]" }, rec.strategy), /* @__PURE__ */ React.createElement("span", null, "Sub: ", rec.low_ratio, "%")),
+        /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-1.5 pt-1.5 border-t border-zinc-800/60 font-mono text-[10px] text-zinc-400" }, /* @__PURE__ */ React.createElement("span", { className: "text-djcyan-400 font-bold uppercase truncate max-w-[115px]" }, rec.strategy), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1.5 shrink-0" }, /* @__PURE__ */ React.createElement(TrackCopyButtons, { track: rec, compact: true }), /* @__PURE__ */ React.createElement("span", null, "Sub: ", rec.low_ratio, "%"))),
         /* @__PURE__ */ React.createElement("p", { className: "text-[10px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed" }, rec.reason)
       );
     })))), qrModalOpen && /* @__PURE__ */ React.createElement("div", { className: "fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn" }, /* @__PURE__ */ React.createElement("div", { className: "relative w-full max-w-md bg-zinc-950 border border-zinc-800 rounded-3xl p-6 shadow-2xl flex flex-col items-center text-center" }, /* @__PURE__ */ React.createElement(
@@ -2104,7 +2246,7 @@
           }
         }
       ) : /* @__PURE__ */ React.createElement("span", { className: "text-[7px] font-mono font-black text-black select-none" }, "AEPX")
-    ), /* @__PURE__ */ React.createElement("div", { className: "dk-track-titles" }, /* @__PURE__ */ React.createElement("span", { className: "dk-title", title: deck.title || "Track" }, deck.title || (isEmptyDeck ? "-- Esperando Pista --" : "Whip")), /* @__PURE__ */ React.createElement("span", { className: "dk-artist", title: deck.artist || "Artista" }, deck.artist || (isEmptyDeck ? "Conecta Serato o mesa" : "Mark Broom")))), /* @__PURE__ */ React.createElement("div", { className: "dk-track-right" }, /* @__PURE__ */ React.createElement("div", { className: "dk-bpm-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "dk-bpm-val" }, deck.bpm ? Number(deck.bpm).toFixed(2) : isEmptyDeck ? "--.--" : "136.00"), /* @__PURE__ */ React.createElement("span", { className: "dk-bpm-unit" }, "BPM")), /* @__PURE__ */ React.createElement(
+    ), /* @__PURE__ */ React.createElement("div", { className: "dk-track-titles" }, /* @__PURE__ */ React.createElement("span", { className: "dk-title", title: deck.title || "Track" }, deck.title || (isEmptyDeck ? "-- Esperando Pista --" : "Whip")), /* @__PURE__ */ React.createElement("span", { className: "dk-artist", title: deck.artist || "Artista" }, deck.artist || (isEmptyDeck ? "Conecta Serato o mesa" : "Mark Broom")), !isEmptyDeck && /* @__PURE__ */ React.createElement(TrackCopyButtons, { track: deck, compact: true, className: "mt-1" }))), /* @__PURE__ */ React.createElement("div", { className: "dk-track-right" }, /* @__PURE__ */ React.createElement("div", { className: "dk-bpm-wrap" }, /* @__PURE__ */ React.createElement("span", { className: "dk-bpm-val" }, deck.bpm ? Number(deck.bpm).toFixed(2) : isEmptyDeck ? "--.--" : "136.00"), /* @__PURE__ */ React.createElement("span", { className: "dk-bpm-unit" }, "BPM")), /* @__PURE__ */ React.createElement(
       "span",
       {
         className: `dk-key-pill ${side === "2" || side === "B" ? "d2" : ""}`,

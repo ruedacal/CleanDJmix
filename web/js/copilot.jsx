@@ -1,5 +1,6 @@
 import { CopilotCleanMixBanner } from './workspaces/CopilotCleanMixBanner.jsx';
 import { CopilotCenterMixer } from './workspaces/CopilotCenterMixer.jsx';
+import { TrackCopyButtons } from './shared/TrackCopyButtons.jsx';
 
 const { useState, useEffect, useRef, useMemo } = React;
 
@@ -1558,7 +1559,9 @@ function LiveCopilotApp() {
                 if (res.ok) {
                     const data = await res.json();
                     setState(data);
-                    if (data.recommendations) setTracksList(data.recommendations);
+                    if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
+                        setTracksList(data.recommendations);
+                    }
                     return;
                 }
             } catch (e) {}
@@ -1817,6 +1820,21 @@ function LiveCopilotApp() {
                         <div className="font-mono text-xs sm:text-sm font-bold text-white bg-zinc-900/90 px-2.5 py-1 rounded-xl border border-zinc-800 shadow-inner">
                             {clock || state.last_updated}
                         </div>
+
+                        {/* BOTÓN SIMULACIÓN DE CABINA */}
+                        <button
+                            type="button"
+                            onClick={toggleSimulation}
+                            aria-pressed={Boolean(activeState.is_simulating)}
+                            className={`px-2.5 py-1 rounded-xl text-xs font-mono font-bold uppercase transition-all cursor-pointer border ${
+                                activeState.is_simulating
+                                ? 'bg-amber-500/20 border-amber-400/60 text-amber-300 shadow-[0_0_10px_rgba(245,158,11,0.3)]'
+                                : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700/60'
+                            }`}
+                            title="Alternar modo simulación de cabina con pistas de prueba"
+                        >
+                            {activeState.is_simulating ? 'Simulando' : 'Simular'}
+                        </button>
 
                         {/* BOTÓN TEST MODO STANDBY SKIN */}
                         <button
@@ -2088,9 +2106,12 @@ function LiveCopilotApp() {
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center justify-between pt-1.5 border-t border-zinc-800/60 font-mono text-[10px] text-zinc-400">
-                                            <span className="text-djcyan-400 font-bold uppercase truncate max-w-[130px]">{rec.strategy}</span>
-                                            <span>Sub: {rec.low_ratio}%</span>
+                                        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-zinc-800/60 font-mono text-[10px] text-zinc-400">
+                                            <span className="text-djcyan-400 font-bold uppercase truncate max-w-[115px]">{rec.strategy}</span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <TrackCopyButtons track={rec} compact />
+                                                <span>Sub: {rec.low_ratio}%</span>
+                                            </div>
                                         </div>
                                         <p className="text-[10px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{rec.reason}</p>
                                     </div>
@@ -2337,6 +2358,7 @@ function DeckCard({ deck, side, isMaster, antiMuddy = null, partnerDeck = null, 
                         <span className="dk-artist" title={deck.artist || 'Artista'}>
                             {deck.artist || (isEmptyDeck ? 'Conecta Serato o mesa' : 'Mark Broom')}
                         </span>
+                        {!isEmptyDeck && <TrackCopyButtons track={deck} compact className="mt-1" />}
                     </div>
                 </div>
 

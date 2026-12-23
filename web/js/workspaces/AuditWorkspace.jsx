@@ -50,6 +50,8 @@ import {
     IngestDropzone, 
     CamelotKeyBadge 
 } from '../shell/workspace-ui.jsx';
+import { GenreTaxonomyInput } from '../shared/GenreTaxonomyInput.jsx';
+import { InlineCopyButton, TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 // Resumen Compacto y Elegante de los 8 Hot Cues para la columna derecha de Auditoría
 const CompactHotCuesSummary = ({ track, cues = NV2_COLORS, onOpenStudio, onSelectCue, selectedCueId = 1, t = (k) => k }) => {
@@ -655,6 +657,27 @@ export const AuditWorkspace = ({
     // Selección Multitrack & Ingesta de Reemplazos HD a Spotify
     const [selectedAuditIds, setSelectedAuditIds] = useState(new Set());
     const [isSearchingSpotifyHD, setIsSearchingSpotifyHD] = useState(false);
+    // Edición de Género y Subgénero en Auditoría (inline tabla, Inspector y lote)
+    const [genreTree, setGenreTree] = useState(TAXONOMY_TREE);
+    const [editingGenreCell, setEditingGenreCell] = useState(null); // { rowId, col }
+    const [batchGenreOpen, setBatchGenreOpen] = useState(false);
+    const [batchGenre, setBatchGenre] = useState('Techno');
+    const [batchSubgenre, setBatchSubgenre] = useState('Tech House');
+    const [batchWriteTags, setBatchWriteTags] = useState(false);
+    const [isApplyingBatchGenre, setIsApplyingBatchGenre] = useState(false);
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/genre/tree')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((res) => {
+                if (!cancelled && res && res.status === 'ok' && res.tree && typeof res.tree === 'object') {
+                    setGenreTree(res.tree);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, []);
     // Modal de confirmación de eliminación segura de pistas (lista y disco físico)
     const [deleteModalState, setDeleteModalState] = useState({ open: false, tracks: [], mode: 'trash' });
     const [destPickerState, setDestPickerState] = useState({
@@ -1356,6 +1379,116 @@ export const AuditWorkspace = ({
             }
             return updated;
         }));
+    };
+
+    const applyGenreToAuditTracks = (matchIdSet, matchPathSet, nextGenre, nextSubgenre) => {
+        setTracks((prev) => (Array.isArray(prev) ? prev.map((t) => {
+            const p = t?.path || t?.file_path || t?.f || '';
+            if (matchIdSet.has(t.id) || (p && matchPathSet.has(p))) {
+                return { ...t, genre: nextGenre, subgenre: nextSubgenre };
+            }
+            return t;
+        }) : prev));
+
+        if (typeof onSaveCustomLibraries === 'function' && Array.isArray(customLibraries) && customLibraries.length > 0 && matchPathSet.size > 0) {
+            const patchList = (arr) => (arr || []).map((t) => {
+                const p = t?.path || t?.file_path || t?.f || '';
+                return (p && matchPathSet.has(p)) ? { ...t, genre: nextGenre, subgenre: nextSubgenre } : t;
+            });
+            const patchFolders = (folders) => (folders || []).map((fld) => ({
+                ...fld,
+                tracks: patchList(fld.tracks),
+                subfolders: fld.subfolders ? patchFolders(fld.subfolders) : fld.subfolders,
+                children: fld.children ? patchFolders(fld.children) : fld.children,
+            }));
+            const updatedLibs = customLibraries.map((l) => ({
+                ...l,
+                tracks: patchList(l.tracks),
+                folders: patchFolders(l.folders),
+            }));
+            onSaveCustomLibraries(updatedLibs, activeCustomLibId);
+        }
+    };
+
+    const persistTrackGenreAudit = async (trackObj, nextGenre, nextSubgenre) => {
+        if (!trackObj) return;
+        const p = trackObj.path || trackObj.file_path || trackObj.f || trackObj.filename || '';
+        const idSet = new Set(trackObj.id !== undefined ? [trackObj.id] : []);
+        const pathSet = new Set(p ? [p] : []);
+        applyGenreToAuditTracks(idSet, pathSet, nextGenre, nextSubgenre);
+        try {
+            const res = await apiClient.post('/api/genre/label', {
+                filepath: p || trackObj.title || 'track',
+                genre: nextGenre,
+                subgenre: nextSubgenre,
+            });
+            if (res && res.genre) {
+                const gFinal = res.genre;
+                const sFinal = res.subgenre || gFinal;
+                applyGenreToAuditTracks(idSet, pathSet, gFinal, sFinal);
+            }
+            setSaveFeedback(`✓ Género guardado: ${nextGenre} / ${nextSubgenre}`);
+            setTimeout(() => setSaveFeedback(''), 2500);
+        } catch (err) {
+            console.warn('No se pudo persistir etiqueta de género en backend:', err);
+        }
+    };
+
+    const handleBatchApplyGenreAudit = async () => {
+        if (!selectedAuditIds || selectedAuditIds.size === 0 || !batchGenre) return;
+        const chosenSub = batchSubgenre || (genreTree[batchGenre] && genreTree[batchGenre][0]) || batchGenre;
+        const picked = (tracks || []).filter((t) => selectedAuditIds.has(t.id));
+        if (picked.length === 0) return;
+
+        const idSet = new Set(picked.map((t) => t.id));
+        const filepaths = [];
+        const pathSet = new Set();
+        picked.forEach((t) => {
+            const p = t?.path || t?.file_path || '';
+            if (p && !pathSet.has(p)) {
+                pathSet.add(p);
+                filepaths.push(p);
+            }
+        });
+
+        setIsApplyingBatchGenre(true);
+        try {
+            let finalGenre = batchGenre;
+            let finalSubgenre = chosenSub;
+            let tagInfo = '';
+            if (filepaths.length > 0) {
+                const resp = await fetch('/api/genre/label/batch', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        filepaths,
+                        genre: batchGenre,
+                        subgenre: chosenSub,
+                        write_tags: batchWriteTags,
+                    }),
+                });
+                const res = await resp.json().catch(() => ({}));
+                if (!resp.ok) {
+                    alert(res?.detail || res?.message || 'Error aplicando género en lote.');
+                    return;
+                }
+                if (res.genre) finalGenre = res.genre;
+                if (res.subgenre) finalSubgenre = res.subgenre;
+                if (batchWriteTags && res.written_files !== undefined) {
+                    tagInfo = ` · ${res.written_files} tag(s) en disco`;
+                }
+            }
+            applyGenreToAuditTracks(idSet, pathSet, finalGenre, finalSubgenre);
+            setBatchGenreOpen(false);
+            const labelShown = finalSubgenre && finalSubgenre !== finalGenre ? `${finalGenre} / ${finalSubgenre}` : finalGenre;
+            setSaveFeedback(`✓ ${picked.length} pista(s) → ${labelShown}${tagInfo}`);
+            setTimeout(() => setSaveFeedback(''), 3200);
+        } catch (err) {
+            console.error('Error aplicando género en lote en Auditoría:', err);
+            alert('Error de conexión aplicando género en lote.');
+        } finally {
+            setIsApplyingBatchGenre(false);
+        }
     };
 
     // Detección de FLAC corrupto, falso lossless (transcode) o con corte espectral prematuro
@@ -5192,8 +5325,9 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                                         onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }} 
                                                     />
                                                     <div className="flex flex-col min-w-0 text-left">
-                                                        <span className="font-semibold text-djcyan-400 text-xs truncate max-w-[210px] flex items-center gap-1.5" title={row.t || row.title || row.f}>
+                                                        <span className="font-semibold text-djcyan-400 text-xs max-w-[235px] flex items-center gap-1.5" title={row.t || row.title || row.f}>
                                                             <span className="truncate">{row.t || row.title || row.f || 'Desconocido'}</span>
+                                                            <InlineCopyButton value={row.t || row.title || row.f} kind="título" />
                                                             {row.version_type && row.version_type !== 'standard' && (
                                                                 <span className="px-1 py-0.2 rounded text-[8px] font-mono font-black uppercase bg-purple-950 text-purple-300 border border-purple-700/60 shrink-0">
                                                                     {row.version_type}
@@ -5208,24 +5342,75 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             </td>
                                         )}
                                         {visibleColumns.artist && (
-                                            <td className="py-2 px-2 text-gray-300 truncate max-w-[120px]" title={row.a || row.artist}>{row.a || row.artist}</td>
-                                        )}
-
-                                        {/* GÉNERO */}
-                                        {visibleColumns.genre && (
-                                            <td className="py-2 px-2 text-center">
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 truncate max-w-[95px] inline-block shadow-sm" title={row.genre || 'Desconocido'}>
-                                                    {row.genre || 'Desconocido'}
-                                                </span>
+                                            <td className="py-2 px-2 text-gray-300 max-w-[150px]" title={row.a || row.artist}>
+                                                <div className="flex items-center gap-1 min-w-0">
+                                                    <span className="truncate">{row.a || row.artist}</span>
+                                                    <InlineCopyButton value={row.a || row.artist} kind="autor" />
+                                                </div>
                                             </td>
                                         )}
 
-                                        {/* SUBGÉNERO */}
+                                        {/* GÉNERO (Editable inline) */}
+                                        {visibleColumns.genre && (
+                                            <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                                                {editingGenreCell && editingGenreCell.rowId === row.id && editingGenreCell.col === 'genre' ? (
+                                                    <GenreTaxonomyInput
+                                                        filepath={row.path || row.f || row.filename || row.title || ''}
+                                                        value={row.subgenre ? `${row.genre || 'Techno'} / ${row.subgenre}` : (row.genre || '')}
+                                                        onCancel={() => setEditingGenreCell(null)}
+                                                        onSaved={(res) => {
+                                                            const gSaved = res.genre || row.genre || 'Techno';
+                                                            const sSaved = res.subgenre || gSaved;
+                                                            const idSet = new Set([row.id]);
+                                                            const p = row.path || row.file_path || row.f;
+                                                            applyGenreToAuditTracks(idSet, new Set(p ? [p] : []), gSaved, sSaved);
+                                                            setEditingGenreCell(null);
+                                                            setSaveFeedback(`✓ Género actualizado: ${gSaved} / ${sSaved}`);
+                                                            setTimeout(() => setSaveFeedback(''), 2500);
+                                                        }}
+                                                    />
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditingGenreCell({ rowId: row.id, col: 'genre' })}
+                                                        className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 hover:border-purple-400 truncate max-w-[95px] inline-block shadow-sm cursor-pointer transition-colors"
+                                                        title={`${row.genre || 'Desconocido'} — Clic para editar género y subgénero`}
+                                                    >
+                                                        {row.genre || 'Desconocido'}
+                                                    </button>
+                                                )}
+                                            </td>
+                                        )}
+
+                                        {/* SUBGÉNERO (Editable inline) */}
                                         {visibleColumns.subgenre && (
-                                            <td className="py-2 px-2 text-center">
-                                                <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-djzinc-850 text-gray-300 border border-djzinc-750 truncate max-w-[110px] inline-block" title={(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Desconocido') : row.subgenre}>
-                                                    {(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Desconocido') : row.subgenre}
-                                                </span>
+                                            <td className="py-2 px-2 text-center" onClick={(e) => e.stopPropagation()}>
+                                                {editingGenreCell && editingGenreCell.rowId === row.id && editingGenreCell.col === 'subgenre' ? (
+                                                    <GenreTaxonomyInput
+                                                        filepath={row.path || row.f || row.filename || row.title || ''}
+                                                        value={row.subgenre ? `${row.genre || 'Techno'} / ${row.subgenre}` : (row.genre || '')}
+                                                        onCancel={() => setEditingGenreCell(null)}
+                                                        onSaved={(res) => {
+                                                            const gSaved = res.genre || row.genre || 'Techno';
+                                                            const sSaved = res.subgenre || gSaved;
+                                                            const idSet = new Set([row.id]);
+                                                            const p = row.path || row.file_path || row.f;
+                                                            applyGenreToAuditTracks(idSet, new Set(p ? [p] : []), gSaved, sSaved);
+                                                            setEditingGenreCell(null);
+                                                            setSaveFeedback(`✓ Subgénero actualizado: ${gSaved} / ${sSaved}`);
+                                                            setTimeout(() => setSaveFeedback(''), 2500);
+                                                        }}
+                                                    />
+                                                ) : (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setEditingGenreCell({ rowId: row.id, col: 'subgenre' })}
+                                                        className="px-1.5 py-0.5 rounded text-[10px] font-mono font-medium bg-djzinc-850 text-gray-300 border border-djzinc-750 hover:border-cyan-400 hover:text-cyan-200 truncate max-w-[110px] inline-block cursor-pointer transition-colors"
+                                                        title={`${(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Desconocido') : row.subgenre} — Clic para editar género y subgénero`}
+                                                    >
+                                                        {(!row.subgenre || ['Pop', 'Electronic', 'Dance', 'Club', 'Other'].includes(row.subgenre)) ? (row.genre || 'Desconocido') : row.subgenre}
+                                                    </button>
+                                                )}
                                             </td>
                                         )}
 
@@ -5709,14 +5894,40 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                             <p className="text-[11px] text-djcyan-400 font-medium truncate" title={row.a || row.artist}>
                                                 {row.a || row.artist || 'Artista Desconocido'}
                                             </p>
-                                            <p className="text-[9.5px] text-gray-500 font-mono truncate">
-                                                {row.f || ''}
-                                            </p>
+                                            <div className="flex items-center justify-between gap-2 mt-0.5">
+                                                <p className="text-[9.5px] text-gray-500 font-mono truncate">
+                                                    {row.f || ''}
+                                                </p>
+                                                <TrackCopyButtons track={row} compact />
+                                            </div>
                                         </div>
                                     </div>
 
                                     {/* Insignias Acústicas y DSP */}
-                                    <div className="flex flex-wrap items-center gap-1.5 mt-2.5 pt-2 border-t border-djzinc-800/80">
+                                    <div className="flex flex-wrap items-center gap-1.5 mt-2.5 pt-2 border-t border-djzinc-800/80" onClick={(e) => e.stopPropagation()}>
+                                        {editingGenreCell && editingGenreCell.rowId === row.id && editingGenreCell.col === 'mobile' ? (
+                                            <GenreTaxonomyInput
+                                                filepath={row.path || row.f || row.filename || row.title || ''}
+                                                value={row.subgenre ? `${row.genre || 'Techno'} / ${row.subgenre}` : (row.genre || '')}
+                                                onCancel={() => setEditingGenreCell(null)}
+                                                onSaved={(res) => {
+                                                    const gSaved = res.genre || row.genre || 'Techno';
+                                                    const sSaved = res.subgenre || gSaved;
+                                                    const p = row.path || row.file_path || row.f;
+                                                    applyGenreToAuditTracks(new Set([row.id]), new Set(p ? [p] : []), gSaved, sSaved);
+                                                    setEditingGenreCell(null);
+                                                }}
+                                            />
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingGenreCell({ rowId: row.id, col: 'mobile' })}
+                                                className="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950/70 text-purple-300 border border-purple-800/60 hover:border-purple-400 cursor-pointer"
+                                                title="Editar género y subgénero"
+                                            >
+                                                {row.genre || 'Desconocido'}{row.subgenre && row.subgenre !== row.genre ? ` / ${row.subgenre}` : ''}
+                                            </button>
+                                        )}
                                         <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
                                             isFake 
                                                 ? 'bg-red-950/80 text-red-300 border-red-700/80 animate-pulse' 
@@ -5905,9 +6116,10 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                             <h4 className="font-bold text-sm text-djcyan-400 truncate" title={currentTrack.t || currentTrack.title}>{currentTrack.t || currentTrack.title || 'Selecciona un track'}</h4>
                             <p className="text-xs text-gray-400 truncate" title={currentTrack.a || currentTrack.artist}>{currentTrack.a || currentTrack.artist || '--'}</p>
+                            <TrackCopyButtons track={currentTrack} compact className="mt-1.5" />
                         </div>
                         <button 
                             onClick={() => {
@@ -6297,13 +6509,13 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                                     value={currentTrack.genre || 'Techno'} 
                                     onChange={(e) => {
                                         const newG = e.target.value;
-                                        updateCurrentTrackField('genre', newG);
-                                        const subList = TAXONOMY_TREE[newG] || [];
-                                        updateCurrentTrackField('subgenre', subList[0] || newG);
+                                        const subList = genreTree[newG] || TAXONOMY_TREE[newG] || [];
+                                        const nextSub = subList[0] || newG;
+                                        persistTrackGenreAudit(currentTrack, newG, nextSub);
                                     }}
                                     className="w-full bg-djzinc-900 border border-djzinc-700 rounded px-2 py-1 text-xs font-semibold text-gray-200 outline-none cursor-pointer"
                                 >
-                                    {Object.keys(TAXONOMY_TREE).map(g => (
+                                    {Object.keys(genreTree).map(g => (
                                         <option key={g} value={g}>{g}</option>
                                     ))}
                                 </select>
@@ -6311,11 +6523,11 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                             <div>
                                 <span className="text-[10px] text-gray-400 block mb-1">Subgénero / Crate</span>
                                 <select 
-                                    value={currentTrack.subgenre || (TAXONOMY_TREE[currentTrack.genre || 'Techno'] ? TAXONOMY_TREE[currentTrack.genre || 'Techno'][0] : 'Tech House')} 
-                                    onChange={(e) => updateCurrentTrackField('subgenre', e.target.value)} 
+                                    value={currentTrack.subgenre || ((genreTree[currentTrack.genre || 'Techno'] || TAXONOMY_TREE[currentTrack.genre || 'Techno'] || [])[0] || 'Tech House')} 
+                                    onChange={(e) => persistTrackGenreAudit(currentTrack, currentTrack.genre || 'Techno', e.target.value)} 
                                     className="w-full bg-djzinc-900 border border-djzinc-700 rounded px-2 py-1 text-xs font-semibold text-djcyan-400 outline-none cursor-pointer"
                                 >
-                                    {(TAXONOMY_TREE[currentTrack.genre || 'Techno'] || [currentTrack.subgenre || 'Tech House']).map(sg => (
+                                    {(genreTree[currentTrack.genre || 'Techno'] || TAXONOMY_TREE[currentTrack.genre || 'Techno'] || [currentTrack.subgenre || 'Tech House']).map(sg => (
                                         <option key={sg} value={sg}>{sg}</option>
                                     ))}
                                 </select>
@@ -6440,8 +6652,59 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
             {/* DOCK FLOTANTE DE ACCIONES POR LOTE (FLOATING BATCH DOCK) */}
             {selectedAuditIds.size > 0 && !destPickerState.open && !saveModalState.open && !deleteModalState.open && !fftModalOpen && !batchModalOpen && !duplicateModalOpen && (
                 <div 
-                    className="fixed bottom-24 md:bottom-20 inset-x-0 mx-auto max-w-2xl bg-[#0e0e18]/95 backdrop-blur-md rounded-2xl px-4 py-2.5 border border-djcyan-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.8),0_0_25px_rgba(6,182,212,0.25)] flex items-center justify-between gap-3 z-40 animate-fadeIn font-mono"
+                    className="fixed bottom-24 md:bottom-20 inset-x-0 mx-auto max-w-3xl bg-[#0e0e18]/95 backdrop-blur-md rounded-2xl px-4 py-2.5 border border-djcyan-500/40 shadow-[0_10px_35px_rgba(0,0,0,0.8),0_0_25px_rgba(6,182,212,0.25)] flex flex-col gap-2 z-40 animate-fadeIn font-mono"
                 >
+                    {batchGenreOpen && (
+                        <div className="flex flex-wrap items-center gap-1.5 pb-2 border-b border-zinc-800/80">
+                            <span className="text-purple-300 text-[11px] font-bold">Género:</span>
+                            <select
+                                value={batchGenre}
+                                onChange={(e) => {
+                                    const nextG = e.target.value;
+                                    setBatchGenre(nextG);
+                                    const subs = genreTree[nextG] || [nextG];
+                                    setBatchSubgenre(subs[0] || nextG);
+                                }}
+                                aria-label="Género en lote Auditoría"
+                                className="bg-zinc-900 border border-zinc-700 text-white rounded px-2 py-1 text-xs outline-none focus:border-purple-400 cursor-pointer"
+                            >
+                                {Object.keys(genreTree).map((g) => (
+                                    <option key={g} value={g}>{g}</option>
+                                ))}
+                            </select>
+                            <select
+                                value={batchSubgenre}
+                                onChange={(e) => setBatchSubgenre(e.target.value)}
+                                aria-label="Subgénero en lote Auditoría"
+                                className="bg-zinc-900 border border-zinc-700 text-cyan-300 rounded px-2 py-1 text-xs outline-none focus:border-purple-400 cursor-pointer"
+                            >
+                                {(genreTree[batchGenre] || [batchGenre]).map((sg) => (
+                                    <option key={sg} value={sg}>{sg}</option>
+                                ))}
+                            </select>
+                            <label
+                                className="flex items-center gap-1 text-[10.5px] text-gray-300 cursor-pointer px-1"
+                                title="Si está marcado, escribe los tags GENRE/SUBGENRE dentro de cada archivo físico en disco"
+                            >
+                                <input
+                                    type="checkbox"
+                                    checked={batchWriteTags}
+                                    onChange={(e) => setBatchWriteTags(e.target.checked)}
+                                    className="accent-purple-500 cursor-pointer"
+                                />
+                                <span>Tag disco</span>
+                            </label>
+                            <button
+                                type="button"
+                                disabled={isApplyingBatchGenre}
+                                onClick={handleBatchApplyGenreAudit}
+                                className="px-2.5 py-1 bg-purple-600 hover:bg-purple-500 disabled:opacity-50 text-white font-bold rounded text-xs cursor-pointer transition-all active:scale-95"
+                            >
+                                {isApplyingBatchGenre ? 'Aplicando...' : 'Aplicar Género'}
+                            </button>
+                        </div>
+                    )}
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div className="flex items-center gap-2.5 pl-1">
                         <span className="w-2.5 h-2.5 rounded-full bg-djcyan-400 animate-ping"></span>
                         <span className="text-xs font-bold text-white">
@@ -6450,6 +6713,21 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
                     </div>
 
                     <div className="flex items-center gap-1.5 flex-wrap">
+                        {/* Editar Género / Subgénero en lote */}
+                        <button
+                            type="button"
+                            onClick={() => setBatchGenreOpen((v) => !v)}
+                            disabled={isInjecting || isApplyingBatchGenre}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
+                                batchGenreOpen
+                                    ? 'bg-purple-600 border-purple-400 text-white'
+                                    : 'bg-purple-950/70 hover:bg-purple-900 text-purple-200 border-purple-700/60'
+                            }`}
+                            title="Asignar Género y Subgénero a las pistas seleccionadas"
+                        >
+                            <Icons.Tag size={14} className="inline-block align-[-2px]" />
+                            <span>Género</span>
+                        </button>
                         {/* Incrustar Carátulas en seleccionadas */}
                         <button 
                             type="button"
@@ -6510,12 +6788,13 @@ Tus archivos originales de respaldo permanecen 100% intactos.`);
 
                         <button 
                             type="button"
-                            onClick={() => setSelectedAuditIds(new Set())}
+                            onClick={() => { setSelectedAuditIds(new Set()); setBatchGenreOpen(false); }}
                             className="px-2 py-1.5 rounded-xl text-[11px] font-bold text-gray-400 hover:text-white transition-colors cursor-pointer"
                             title="Deseleccionar todas"
                         >
                             <Icons.Close size={14} className="inline-block align-[-2px]" />
                         </button>
+                    </div>
                     </div>
                 </div>
             )}

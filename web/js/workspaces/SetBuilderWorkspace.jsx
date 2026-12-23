@@ -5,6 +5,7 @@ import { TableHarmonicWaveform, formatMsToTime } from '../waveforms/index.js';
 import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks, MAP_CAMELOT_COLORS } from '../data/constants.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
+import { InlineCopyButton, TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 // =========================================================================
 // ESPACIO DE TRABAJO: SET-BUILDER & ENERGY FLOW CANVAS (MOTOR ROBUSTO)
@@ -1521,8 +1522,9 @@ export const SetBuilderWorkspace = ({
                                             <div>
                                                 <span className="text-[10px] font-mono text-rose-300 uppercase block">Para la transición:</span>
                                                 <span className="text-xs font-mono font-bold text-white">{puenteItem.para_transicion}</span>
-                                                <div className="text-[11px] text-gray-400 mt-0.5">
-                                                    Pista puente: <span className="text-emerald-300 font-bold">{puenteItem.mejor_puente.track.title}</span> ({puenteItem.mejor_puente.clave} • {puenteItem.mejor_puente.bpm} BPM) — Compatibilidad: {puenteItem.mejor_puente.score_puente}%
+                                                <div className="text-[11px] text-gray-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                                                    <span>Pista puente: <span className="text-emerald-300 font-bold">{puenteItem.mejor_puente.track.title}</span> ({puenteItem.mejor_puente.clave} • {puenteItem.mejor_puente.bpm} BPM) — Compatibilidad: {puenteItem.mejor_puente.score_puente}%</span>
+                                                    <TrackCopyButtons track={puenteItem.mejor_puente.track} compact />
                                                 </div>
                                             </div>
                                             <button
@@ -2057,10 +2059,11 @@ export const SetBuilderWorkspace = ({
 
                                                     {/* Info de la pista */}
                                                     <div className="min-w-0 flex-1">
-                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
                                                             <h4 className="text-xs font-mono font-bold text-white truncate">
                                                                 {track.title || track.t || track.filename || 'Pista sin título'}
                                                             </h4>
+                                                            <InlineCopyButton value={track.title || track.t || track.filename} kind="título" />
                                                             {track.format && (
                                                                 <span className="text-[9px] font-mono px-1 rounded bg-djzinc-800 text-gray-400">
                                                                     {track.format}
@@ -2075,9 +2078,12 @@ export const SetBuilderWorkspace = ({
                                                                 </span>
                                                             )}
                                                         </div>
-                                                        <p className="text-[11px] text-gray-400 truncate font-sans">
-                                                            {track.artist || track.a || 'Artista desconocido'}
-                                                        </p>
+                                                        <div className="flex items-center gap-1 min-w-0">
+                                                            <p className="text-[11px] text-gray-400 truncate font-sans">
+                                                                {track.artist || track.a || 'Artista desconocido'}
+                                                            </p>
+                                                            <InlineCopyButton value={track.artist || track.a} kind="autor" />
+                                                        </div>
                                                     </div>
                                                 </div>
 

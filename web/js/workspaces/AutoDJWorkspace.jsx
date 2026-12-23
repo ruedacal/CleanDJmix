@@ -2,6 +2,7 @@ import { ShellIcons as Icons } from '../shell/icons.jsx';
 import { NV2_COLORS, DEFAULT_VINYL_SVG, getValidCover, getHarmonicKeyDisplay, countLibraryTracks } from '../data/constants.js';
 import { CamelotKeyBadge } from '../shell/workspace-ui.jsx';
 import { AutoDjAudioEngine } from '../services/autoDjAudioEngine.js';
+import { InlineCopyButton, TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
@@ -655,10 +656,11 @@ const DeckCard = ({ deckId, deckState, onSeekCue }) => {
                                 <span className="font-mono text-[12px] text-zinc-400 leading-tight truncate mt-1" title={track.artist || 'Artista'}>
                                     {track.artist || 'Artista desconocido'}
                                 </span>
-                                <div className="mt-2">
+                                <div className="mt-2 flex items-center gap-1.5 flex-wrap">
                                     <span className="inline-block px-2 py-0.5 rounded bg-cyan-950/30 border border-cyan-500/35 text-[10px] font-mono text-cyan-200 truncate max-w-[180px]">
                                         {track.genre || '-- GÉNERO --'}
                                     </span>
+                                    {!isEmpty && <TrackCopyButtons track={{ title: track.name, artist: track.artist }} compact />}
                                 </div>
                             </div>
                         </div>
@@ -2261,6 +2263,7 @@ export const AutoDJWorkspace = ({
                                                         <span className="font-semibold text-djcyan-400 text-xs truncate" title={t.name}>
                                                             {t.name}
                                                         </span>
+                                                        <InlineCopyButton value={t.name} kind="título" />
                                                     </div>
                                                     <span className="text-[10px] text-gray-500 font-mono truncate" title={t.path}>
                                                         {t.path.split(/[\\/]/).pop()}
@@ -2269,8 +2272,11 @@ export const AutoDJWorkspace = ({
                                             </div>
                                         </td>
 
-                                        <td className="py-2 px-2.5 text-gray-300 truncate max-w-[140px]" title={t.artist || ''}>
-                                            {t.artist || '--'}
+                                        <td className="py-2 px-2.5 text-gray-300 max-w-[160px]" title={t.artist || ''}>
+                                            <div className="flex items-center gap-1 min-w-0">
+                                                <span className="truncate">{t.artist || '--'}</span>
+                                                <InlineCopyButton value={t.artist} kind="autor" />
+                                            </div>
                                         </td>
 
                                         <td className="py-2 px-2 text-center">

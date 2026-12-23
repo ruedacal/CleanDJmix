@@ -6,6 +6,7 @@ import { DEFAULT_VINYL_SVG, getValidCover, resolveLibrary, extractLibraryTracks,
 import { useDrawerResize } from '../shell/hooks.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
+import { TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 // =========================================================================
 // ESPACIO DE TRABAJO: SCATTER MAP (PAISAJE ESPACIAL 2D DE COMPATIBILIDAD MUSICAL)
@@ -1713,6 +1714,7 @@ export const MapWorkspace = ({
                                 <div className="text-djcyan-300 font-medium text-xs truncate" title={selectedTrack.title}>
                                     {selectedTrack.title || 'Sin Título'}
                                 </div>
+                                <TrackCopyButtons track={selectedTrack} compact className="mt-1" />
                             </div>
                         </div>
 

@@ -1,6 +1,7 @@
 import { FilterMenu } from '../shell/workspace-ui.jsx';
 import { apiClient } from '../services/apiClient.js';
 import { GenreTaxonomyInput } from '../shared/GenreTaxonomyInput.jsx';
+import { InlineCopyButton } from '../shared/TrackCopyButtons.jsx';
 import { TAXONOMY_TREE } from '../data/djCatalog.js';
 const { useState, useEffect, useRef, useMemo, useCallback } = React;
 import { Icons } from '../shell/icons.jsx';
@@ -2614,9 +2615,12 @@ export const LibraryWorkspace = ({
                                                             onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }} 
                                                         />
                                                         <div className="flex flex-col min-w-0">
-                                                            <span className="font-semibold text-cyan-400 text-xs truncate max-w-[210px]" title={trTitle}>
-                                                                {trTitle}
-                                                            </span>
+                                                            <div className="flex items-center gap-1 min-w-0">
+                                                                <span className="font-semibold text-cyan-400 text-xs truncate max-w-[195px]" title={trTitle}>
+                                                                    {trTitle}
+                                                                </span>
+                                                                <InlineCopyButton value={trTitle} kind="título" />
+                                                            </div>
                                                             <span className="text-[10px] text-gray-500 font-mono truncate max-w-[210px]" title={trFile}>
                                                                 {trFile}
                                                             </span>
@@ -2625,8 +2629,11 @@ export const LibraryWorkspace = ({
                                                 </td>
 
                                                 {/* 3. Artist */}
-                                                <td className="py-2 px-3 text-gray-300 font-mono text-xs truncate max-w-[130px]" title={trArtist}>
-                                                    {trArtist}
+                                                <td className="py-2 px-3 text-gray-300 font-mono text-xs max-w-[155px]" title={trArtist}>
+                                                    <div className="flex items-center gap-1 min-w-0">
+                                                        <span className="truncate">{trArtist}</span>
+                                                        <InlineCopyButton value={trArtist} kind="autor" />
+                                                    </div>
                                                 </td>
 
                                                 {/* 4. Género */}

@@ -150,8 +150,14 @@ def test_copilot_library_reader_and_recommendations():
     # Volver a simulación
     res_sim = engine.set_platform("simulation")
     assert res_sim["platform"] == "simulation"
+    assert res_sim["is_simulating"] is True
+    assert res_sim["is_app_open"] is True
     assert res_sim["deck_1"]["title"] == "Scream"
     assert res_sim["deck_2"]["title"] == "Your Touch"
+
+    # Salir de simulación vuelve a Standby si no hay app externa abierta
+    res_auto = engine.set_platform("auto")
+    assert res_auto["is_simulating"] is False
 
 
 def test_copilot_transport_and_midi_controls():

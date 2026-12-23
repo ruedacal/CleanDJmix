@@ -1,6 +1,7 @@
 const { useState, useEffect, useMemo, useCallback, useRef } = React;
 import { Icons } from '../shell/icons.jsx';
 import { DEFAULT_VINYL_SVG, getValidCover } from '../data/constants.js';
+import { TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 const PREFS_STORAGE_KEY = 'bw_recommender_window_prefs';
 const SESSION_CHRONO_KEY = 'bw_recommender_session_chrono';
@@ -21,8 +22,14 @@ const loadSessionChrono = () => {
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== 'object') return { durationMin: 120, startedAtMs: null, manualReset: false };
         const dur = Math.max(15, Math.min(600, Math.round(Number(parsed.durationMin) || 120)));
-        const started = typeof parsed.startedAtMs === 'number' && Number.isFinite(parsed.startedAtMs) ? parsed.startedAtMs : null;
-        return { durationMin: dur, startedAtMs: started, manualReset: Boolean(parsed.manualReset) };
+        const rawStarted = typeof parsed.startedAtMs === 'number' && Number.isFinite(parsed.startedAtMs) ? parsed.startedAtMs : null;
+        const maxSessionAgeMs = 18 * 3600 * 1000;
+        const isFresh = rawStarted !== null && rawStarted <= Date.now() + 60000 && (Date.now() - rawStarted) <= maxSessionAgeMs;
+        return {
+            durationMin: dur,
+            startedAtMs: isFresh ? rawStarted : null,
+            manualReset: isFresh ? Boolean(parsed.manualReset) : false,
+        };
     } catch (_) {
         return { durationMin: 120, startedAtMs: null, manualReset: false };
     }
@@ -85,72 +92,6 @@ const formatTimeSec = (sec) => {
     const rem = whole % 60;
     if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
     return `${mins}:${String(rem).padStart(2, '0')}`;
-};
-
-const getTrackTitleForCopy = (track) => {
-    if (!track || typeof track !== 'object') return '';
-    const raw = String(track.title || track.t || '').trim();
-    if (raw && raw.toLowerCase() !== 'sin título') return raw;
-    const fn = String(track.filename || '').trim();
-    if (fn) return fn.replace(/\.[^.]+$/, '').trim();
-    const p = String(track.path || '').trim();
-    if (p) return (p.split(/[\\/]/).pop() || '').replace(/\.[^.]+$/, '').trim();
-    return '';
-};
-
-const copyTextReliable = async (text, targetDoc = document) => {
-    const value = String(text || '').trim();
-    if (!value) return false;
-    const win = targetDoc?.defaultView || (typeof window !== 'undefined' ? window : null);
-
-    // Intentar primero Clipboard API en la ventana del clic (in-app o Document PiP) y después host
-    for (const nav of [win?.navigator, typeof navigator !== 'undefined' ? navigator : null]) {
-        if (nav?.clipboard?.writeText) {
-            try {
-                await nav.clipboard.writeText(value);
-                return true;
-            } catch (_) {}
-        }
-    }
-
-    // Fallback síncrono execCommand sobre el documento activo (HTTP o foco en Serato)
-    try {
-        const doc = targetDoc || document;
-        const ta = doc.createElement('textarea');
-        ta.value = value;
-        ta.setAttribute('readonly', '');
-        ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
-        (doc.body || doc.documentElement).appendChild(ta);
-        ta.focus({ preventScroll: true });
-        ta.select();
-        ta.setSelectionRange(0, value.length);
-        const ok = doc.execCommand('copy');
-        ta.remove();
-        if (ok) return true;
-    } catch (_) {}
-    return false;
-};
-
-const CopyTitleButton = ({ track, copiedKey, rowKey, onCopy }) => {
-    const titleForCopy = getTrackTitleForCopy(track);
-    if (!titleForCopy) return null;
-    const isCopied = copiedKey === rowKey;
-    return (
-        <button
-            type="button"
-            onClick={(e) => onCopy(track, rowKey, e)}
-            className={`shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded-lg border font-mono text-[10px] font-bold cursor-pointer transition-colors ${
-                isCopied
-                    ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
-                    : 'bg-zinc-900 hover:bg-zinc-800 border-white/15 text-zinc-200 hover:text-white'
-            }`}
-            title={`Copiar título "${titleForCopy}" para buscar en Serato`}
-            aria-label={`Copiar título ${titleForCopy}`}
-        >
-            {isCopied ? <Icons.Check size={11} /> : <Icons.Copy size={11} />}
-            <span>{isCopied ? 'Copiado' : 'Copiar'}</span>
-        </button>
-    );
 };
 
 const SOURCE_BADGES = {
@@ -318,27 +259,6 @@ const RecommenderSurface = ({
         currentInfo?.cover || (currentInfo?.path ? `/cover?path=${encodeURIComponent(currentInfo.path)}&thumb=96` : '')
     );
     const firstRec = recommendations[0] || null;
-    const [copiedKey, setCopiedKey] = useState(null);
-    const copyTimerRef = useRef(null);
-
-    useEffect(() => () => {
-        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    }, []);
-
-    const handleCopyTrackTitle = useCallback(async (track, rowKey, event) => {
-        if (event) event.stopPropagation();
-        const titleToCopy = getTrackTitleForCopy(track);
-        if (!titleToCopy) return;
-        const targetDoc = event?.currentTarget?.ownerDocument || document;
-        const ok = await copyTextReliable(titleToCopy, targetDoc);
-        if (ok) {
-            setCopiedKey(rowKey);
-            if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-            copyTimerRef.current = setTimeout(() => {
-                setCopiedKey((prev) => (prev === rowKey ? null : prev));
-            }, 1800);
-        }
-    }, []);
 
     return (
         <div
@@ -559,8 +479,11 @@ const RecommenderSurface = ({
                                         </span>
                                     )}
                                 </div>
-                                <div className="font-bold text-white text-xs sm:text-sm truncate">
-                                    {currentInfo.title || 'Pista en reproducción'}
+                                <div className="flex items-center justify-between gap-2">
+                                    <div className="font-bold text-white text-xs sm:text-sm truncate min-w-0">
+                                        {currentInfo.title || 'Pista en reproducción'}
+                                    </div>
+                                    <TrackCopyButtons track={currentInfo} compact />
                                 </div>
                                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-zinc-400">
                                     <span className="truncate max-w-[140px] text-zinc-300">{currentInfo.artist || 'Desconocido'}</span>
@@ -670,14 +593,7 @@ const RecommenderSurface = ({
                         <span className="text-xs font-mono text-zinc-500">Sin sugerencias todavía</span>
                     )}
                     <div className="flex items-center gap-1.5 shrink-0">
-                        {firstRec && (
-                            <CopyTitleButton
-                                track={firstRec}
-                                copiedKey={copiedKey}
-                                rowKey={firstRec.id || firstRec.path || `${firstRec.title}-collapsed`}
-                                onCopy={handleCopyTrackTitle}
-                            />
-                        )}
+                        {firstRec && <TrackCopyButtons track={firstRec} compact />}
                         <button
                             type="button"
                             onClick={onToggleCollapse}
@@ -759,12 +675,7 @@ const RecommenderSurface = ({
                                             </div>
 
                                             <div className="flex items-center gap-1.5 shrink-0">
-                                                <CopyTitleButton
-                                                    track={rec}
-                                                    copiedKey={copiedKey}
-                                                    rowKey={rowKey}
-                                                    onCopy={handleCopyTrackTitle}
-                                                />
+                                                <TrackCopyButtons track={rec} compact />
                                                 {onPlayTrack && rec.path && (
                                                     <button
                                                         type="button"
@@ -906,7 +817,8 @@ export const RecommenderModal = ({
         const seratoStartSec = payload?.session_context?.serato_session_started_at;
         if (!chrono.manualReset && seratoStartSec && Number.isFinite(Number(seratoStartSec))) {
             const candidateMs = Number(seratoStartSec) * 1000;
-            if (candidateMs > 0 && candidateMs <= Date.now() + 5000) {
+            const maxSessionAgeMs = 18 * 3600 * 1000;
+            if (candidateMs > 0 && candidateMs <= Date.now() + 5000 && (Date.now() - candidateMs) <= maxSessionAgeMs) {
                 return candidateMs;
             }
         }
@@ -1013,8 +925,8 @@ export const RecommenderModal = ({
                     current_track: reqTrack,
                     candidate_tracks: compactCandidates,
                     limit: 10,
-                    session_elapsed_sec: sessionElapsedSec,
-                    session_duration_min: chrono.durationMin,
+                    session_elapsed_sec: Math.min(86400, Math.max(0, Number(sessionElapsedSec) || 0)),
+                    session_duration_min: Math.max(10, Math.min(600, Math.round(Number(chrono.durationMin) || 120))),
                 }),
             });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);

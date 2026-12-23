@@ -4,6 +4,7 @@ import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
 import { getValidCover, resolveLibrary, extractLibraryTracks, countLibraryTracks } from '../data/constants.js';
 import { Phase1FastRecognizer } from '../modules/Phase1FastRecognizer.ts';
+import { TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 const MAX_UPLOAD_BYTES = 45 * 1024 * 1024; // 45 MB íntegros sin truncado destructivo de contenedores
 
@@ -1424,14 +1425,7 @@ export const ShazamWorkspace = ({
                                     <span>Auditoría DJ</span>
                                 </button>
 
-                                <button
-                                    type="button"
-                                    onClick={() => handleCopyToClipboard(identifiedTrack)}
-                                    className="ws-btn ws-btn-ghost"
-                                    title="Copiar texto al portapapeles"
-                                >
-                                    Copiar
-                                </button>
+                                <TrackCopyButtons track={identifiedTrack} />
 
                                 <button
                                     type="button"
@@ -1660,9 +1654,10 @@ export const ShazamWorkspace = ({
                                     <p className="text-xs text-[var(--bw-text-2)] truncate" title={trk.artist}>
                                         {trk.artist}
                                     </p>
-                                    <span className="text-[10px] font-mono text-[var(--bw-text-3)]">
+                                    <span className="text-[10px] font-mono text-[var(--bw-text-3)] block">
                                         {trk.genre || 'Electronic'} {trk.year ? `· ${trk.year}` : ''}
                                     </span>
+                                    <TrackCopyButtons track={trk} compact className="mt-1" />
                                 </div>
                                 <div className="flex flex-col gap-1 shrink-0">
                                     {trk.preview_url && (

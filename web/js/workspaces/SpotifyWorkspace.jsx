@@ -6,6 +6,7 @@ import { DEFAULT_VINYL_SVG, getValidCover, DEFAULT_POOL_COLUMNS, POOL_COLUMN_CAT
 import { useDrawerResize } from '../shell/hooks.js';
 import { SectionTitle } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
+import { InlineCopyButton, TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 // Espacio de Trabajo: Record Pool Ingest
 export const SpotifyWorkspace = ({ 
@@ -2306,6 +2307,7 @@ export const SpotifyWorkspace = ({
                                                             <span className={`text-xs truncate max-w-sm ${isAuditUpgrade ? 'font-bold text-amber-300 drop-shadow-[0_0_8px_rgba(251,191,36,0.35)]' : isTaxonomy ? 'font-bold text-emerald-400 drop-shadow-[0_0_8px_rgba(52,211,153,0.35)]' : 'font-semibold text-djcyan-400'}`} title={row.title}>
                                                                 {row.title}
                                                             </span>
+                                                            <InlineCopyButton value={row.title} kind="título" />
                                                             {isAuditUpgrade && (
                                                                 <span className="text-[8.5px] font-mono font-bold px-1.5 py-0.2 rounded bg-amber-900/90 text-amber-200 border border-amber-600/80 shrink-0">
                                                                     REEMPLAZO HD
@@ -2418,7 +2420,12 @@ export const SpotifyWorkspace = ({
                                         )}
 
                                         {poolVisibleColumns.artist !== false && (
-                                            <td className="py-2 px-3 text-gray-300 text-xs truncate max-w-xs">{row.artist}</td>
+                                            <td className="py-2 px-3 text-gray-300 text-xs max-w-xs" title={row.artist}>
+                                                <div className="flex items-center gap-1 min-w-0">
+                                                    <span className="truncate">{row.artist}</span>
+                                                    <InlineCopyButton value={row.artist} kind="autor" />
+                                                </div>
+                                            </td>
                                         )}
 
                                         {/* GÉNERO */}
@@ -2765,6 +2772,7 @@ export const SpotifyWorkspace = ({
                             <div className="min-w-0">
                                 <h4 className="font-bold text-sm text-djcyan-400 truncate" title={currentTrack.title}>{currentTrack.title || 'Selecciona una pista'}</h4>
                                 <p className="text-xs text-gray-400 truncate">{currentTrack.artist || '--'}</p>
+                                <TrackCopyButtons track={currentTrack} compact className="mt-1" />
                             </div>
                             <button onClick={(e) => handlePlayPreview(currentTrack, e)} className="px-3 py-1 bg-djcyan-500 hover:bg-djcyan-400 text-black font-mono font-bold text-[10px] rounded shadow cursor-pointer shrink-0">
                                 {nowPlayingTrack && (String(nowPlayingTrack.id) === String(currentTrack.id) || nowPlayingTrack.title === currentTrack.title) && isPlaying ? '❚❚ PAUSE' : '▶ PRE-ESCUCHA'}

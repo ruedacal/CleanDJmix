@@ -5,6 +5,7 @@ import { DJ_CURATED_CATALOG, TAXONOMY_TREE, CAMELOT_WHEEL_DATA, AI_PROMPT_CHIPS,
 import { SectionTitle, CamelotKeyBadge } from '../shell/workspace-ui.jsx';
 import { DEFAULT_VINYL_SVG, getValidCover } from '../data/constants.js';
 import { CamelotWheelModal } from '../modals/index.js';
+import { InlineCopyButton } from '../shared/TrackCopyButtons.jsx';
 
 // Espacio de Trabajo: Taxonomía, Buscador Inteligente IA (Estilo Cuenca Music) y Ruteo a Serato Crates
 export const TaxonomyWorkspace = ({ 
@@ -1485,12 +1486,20 @@ export const TaxonomyWorkspace = ({
                                                         <div className="flex items-center gap-3">
                                                             <img loading="lazy" decoding="async" src={getValidCover(trk.displayCover)} alt="Cover" onError={(e) => { e.target.onerror = null; e.target.src = DEFAULT_VINYL_SVG; }} className="w-9 h-9 rounded object-cover border border-djzinc-700 shrink-0 shadow-sm" />
                                                             <div className="flex flex-col min-w-0">
-                                                                <span className="font-semibold text-djcyan-400 text-xs truncate max-w-sm" title={trk.displayTitle}>{trk.displayTitle}</span>
+                                                                <div className="flex items-center gap-1 min-w-0">
+                                                                    <span className="font-semibold text-djcyan-400 text-xs truncate max-w-sm" title={trk.displayTitle}>{trk.displayTitle}</span>
+                                                                    <InlineCopyButton value={trk.displayTitle} kind="título" />
+                                                                </div>
                                                                 <span className="text-[10px] text-gray-500 font-mono truncate max-w-sm" title={trk.displayAlbum}>{trk.displayAlbum || '--'}</span>
                                                             </div>
                                                         </div>
                                                     </td>
-                                                    <td className="py-2 px-3 text-gray-300 text-xs truncate max-w-xs">{trk.displayArtist}</td>
+                                                    <td className="py-2 px-3 text-gray-300 text-xs max-w-xs" title={trk.displayArtist}>
+                                                        <div className="flex items-center gap-1 min-w-0">
+                                                            <span className="truncate">{trk.displayArtist}</span>
+                                                            <InlineCopyButton value={trk.displayArtist} kind="autor" />
+                                                        </div>
+                                                    </td>
                                                     <td className="py-2 px-2.5 font-mono text-[11px] text-gray-300">{trk.displayGenre}</td>
                                                     <td className="py-2 px-2.5 font-mono text-[10px] text-djcyan-400 font-semibold">{trk.displaySubgenre}</td>
                                                     <td className="py-2 px-2 text-center text-xs ws-bpm">{trk.displayBpm}</td>

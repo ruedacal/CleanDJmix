@@ -83,8 +83,8 @@ def api_copilot_jump_cue_router(payload: Dict[str, Any] = Body(default={})):
 @router.post("/api/copilot/toggle_simulation")
 def api_copilot_toggle_simulation_router():
     svc = _get_service()
-    svc.simulation_mode = not svc.simulation_mode
-    return svc.get_live_state()
+    next_mode = not bool(getattr(svc, "simulation_mode", False))
+    return svc.set_platform("simulation" if next_mode else "auto")
 
 
 @router.post("/api/copilot/set_anti_muddy_mode")

@@ -16,7 +16,7 @@ class LiveRecommenderRequest(BaseModel):
     current_track: Optional[Dict[str, Any]] = None
     candidate_tracks: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=2500)
     limit: int = Field(default=DEFAULT_RECOMMENDATION_LIMIT, ge=1, le=MAX_RECOMMENDATION_LIMIT)
-    session_elapsed_sec: Optional[float] = Field(default=None, ge=0.0, le=86400.0)
+    session_elapsed_sec: Optional[float] = Field(default=None, ge=0.0, le=31536000.0)
     session_duration_min: Optional[int] = Field(default=None, ge=10, le=600)
 
 
@@ -30,7 +30,7 @@ async def get_recommender_live_status():
 @router.get("/api/recommender/live")
 async def get_live_recommendations(
     limit: int = Query(default=DEFAULT_RECOMMENDATION_LIMIT, ge=1, le=MAX_RECOMMENDATION_LIMIT),
-    session_elapsed_sec: Optional[float] = Query(default=None, ge=0.0, le=86400.0),
+    session_elapsed_sec: Optional[float] = Query(default=None, ge=0.0, le=31536000.0),
     session_duration_min: Optional[int] = Query(default=None, ge=10, le=600),
 ):
     """Obtiene pista actual en vivo y hasta 10 pistas recomendadas desde fuentes locales."""

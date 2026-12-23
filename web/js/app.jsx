@@ -5,6 +5,7 @@ import { SideRail } from './shell/SideRail.jsx';
 import { TopBar } from './shell/TopBar.jsx';
 import { MobileTabBar, MoreSheet } from './shell/MobileNav.jsx';
 import { WsButton, ToolbarDivider, ExportMenu, AddToCollectionMenu, FilterMenu, IngestDropzone, CamelotKeyBadge, BeatWaveBrandIdentity } from './shell/workspace-ui.jsx';
+import { InlineCopyButton } from './shared/TrackCopyButtons.jsx';
 import { PricingModal } from './shell/pricing-modal.jsx';
 import { RegisterFlowModal } from './shell/register-modal.jsx';
 import { MapCamelotOverlay, MapNavOverlay, MapStatsHud, MapAcousticConsole, MAP_ZOOM_MIN, MAP_ZOOM_MAX } from './shell/map-overlays.jsx';
@@ -2186,11 +2187,15 @@ const App = () => {
                             className="h-11 w-11 shrink-0 rounded-lg object-cover ring-1 ring-white/10"
                         />
                         <div className="flex flex-col min-w-0 flex-1 gap-0.5">
-                            <span className="text-sm font-semibold text-white truncate" title={nowPlayingTrack.t || nowPlayingTrack.title}>
-                                {nowPlayingTrack.t || nowPlayingTrack.title}
-                            </span>
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="text-sm font-semibold text-white truncate" title={nowPlayingTrack.t || nowPlayingTrack.title}>
+                                    {nowPlayingTrack.t || nowPlayingTrack.title}
+                                </span>
+                                <InlineCopyButton value={nowPlayingTrack.t || nowPlayingTrack.title} kind="título" />
+                            </div>
                             <div className="flex items-center gap-2 min-w-0">
                                 <span className="text-xs text-cyan-300 truncate" title={nowPlayingTrack.a || nowPlayingTrack.artist}>{nowPlayingTrack.a || nowPlayingTrack.artist}</span>
+                                <InlineCopyButton value={nowPlayingTrack.a || nowPlayingTrack.artist} kind="autor" />
                                 <span className="font-mono text-xs text-white shrink-0">{nowPlayingTrack.b || nowPlayingTrack.bpm || '--'}<span className="text-zinc-500"> BPM</span></span>
                                 <span className="bw-key-chip shrink-0">{nowPlayingTrack.k || nowPlayingTrack.key || '--'}</span>
                             </div>

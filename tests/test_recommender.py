@@ -226,6 +226,19 @@ def test_recommender_router_endpoints():
     assert body["session_context"]["phase"] == "explosion"
     assert body["session_context"]["duration_min"] == 120
 
+    stale_chrono_post = client.post(
+        "/api/recommender/live",
+        json={
+            "current_track": current,
+            "candidate_tracks": candidates,
+            "limit": 10,
+            "session_elapsed_sec": 96360,
+            "session_duration_min": 120,
+        },
+    )
+    assert stale_chrono_post.status_code == 200
+    assert stale_chrono_post.json()["session_context"]["phase"] == "cierre"
+
 
 def test_recommender_replaces_zero_energy_and_unknown_genre(tmp_path):
     svc = RecommenderService(

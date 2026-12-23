@@ -1280,7 +1280,7 @@ class CopilotEngine:
 
             return {
                 "connected": True,
-                "source": "SERATO_LIVE" if (active_plat == "serato" and is_serato_running) else ("DJLINK_LIVE" if dj_app.get("is_open") else "DJLINK_STANDBY"),
+                "source": "SIMULATION_MODE" if self.simulation_mode else ("SERATO_LIVE" if (active_plat == "serato" and is_serato_running) else ("DJLINK_LIVE" if dj_app.get("is_open") else "DJLINK_STANDBY")),
                 "platform": active_plat,
                 "platform_mode": active_plat,
                 "platform_name": active_name,
@@ -1289,8 +1289,8 @@ class CopilotEngine:
                 "controller_name": self._active_midi_port_name,
                 "controller_profile": perfil_controladora(self._active_midi_port_name),
                 "dj_app": dj_app,
-                "is_app_open": dj_app.get("is_open", False),
-                "is_simulating": False,
+                "is_app_open": bool(dj_app.get("is_open", False) or self.simulation_mode),
+                "is_simulating": bool(self.simulation_mode),
                 "master_deck": self.state.master_deck,
                 "global_bpm": round(self.state.global_bpm, 2),
                 "deck_1": formatted_decks.get(1, {}),

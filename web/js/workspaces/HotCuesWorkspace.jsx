@@ -6,6 +6,7 @@ import { NV2_COLORS, getValidCover, resolveLibrary, extractLibraryTracks, countL
 import { SectionTitle, InfoTip, RotaryKnob, getAudioEQNodes } from '../shell/workspace-ui.jsx';
 import { UnifiedLibraryBrowserModal } from '../modals/index.js';
 import { CollectionTreeSidebar } from '../shell/CollectionTreeSidebar.jsx';
+import { TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 
 // =========================================================================
@@ -1329,6 +1330,7 @@ export const HotCuesWorkspace = ({
                                         <p className="text-xs text-djcyan-400 font-bold truncate" title={currentTrack.artist || currentTrack.a}>
                                             {currentTrack.artist || currentTrack.a || 'Artista'}
                                         </p>
+                                        <TrackCopyButtons track={currentTrack} compact className="mt-1" />
                                         <div className="flex items-center gap-2 mt-1.5 text-xs font-mono font-bold">
                                             <span className="text-djcyan-300 bg-djcyan-950/60 px-2 py-0.5 rounded border border-djcyan-800/40">
                                                 {formatMsToTime(playProgress * durMs)}

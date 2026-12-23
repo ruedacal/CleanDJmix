@@ -7,6 +7,7 @@ import { CopilotCleanMixBanner } from './CopilotCleanMixBanner.jsx';
 import { CopilotCenterMixer } from './CopilotCenterMixer.jsx';
 import { DEFAULT_VINYL_SVG, getValidCover, NV2_COLORS } from '../data/constants.js';
 import { BeatWaveLogoBadge, BeatWaveBrandIdentity } from '../shell/workspace-ui.jsx';
+import { TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 // =======================================================
 // WORKSPACE IN-APP: BEATWAVE LIVE COPILOT (CABINA)
@@ -673,11 +674,14 @@ export const CopilotDeckCard = ({ deck, side, isMaster, antiMuddy = null, partne
                                     <span className="font-mono text-[11px] text-zinc-400 leading-tight truncate mt-0.5" title={deck.artist || 'Artista'}>
                                         {deck.artist || (isEmptyDeck ? 'Conecta Serato o mesa' : 'Mark Broom')}
                                     </span>
-                                    {!isEmptyDeck && deck.genre && (
-                                        <div className="mt-1">
-                                            <span className="inline-block px-1.5 py-0.2 rounded bg-zinc-900/90 border border-zinc-800 text-[9px] font-mono text-zinc-400 truncate max-w-[140px]">
-                                                {deck.genre}
-                                            </span>
+                                    {!isEmptyDeck && (
+                                        <div className="flex items-center gap-1.5 flex-wrap mt-1">
+                                            {deck.genre && (
+                                                <span className="inline-block px-1.5 py-0.2 rounded bg-zinc-900/90 border border-zinc-800 text-[9px] font-mono text-zinc-400 truncate max-w-[140px]">
+                                                    {deck.genre}
+                                                </span>
+                                            )}
+                                            <TrackCopyButtons track={deck} compact />
                                         </div>
                                     )}
                                 </div>
@@ -756,10 +760,11 @@ export const CopilotDeckCard = ({ deck, side, isMaster, antiMuddy = null, partne
                                     <span className="font-mono text-[11.5px] text-zinc-400 leading-tight truncate mt-0.5" title={deck.artist || 'Artista'}>
                                         {deck.artist || (isEmptyDeck ? 'Deck Vacío' : 'Mark Broom')}
                                     </span>
-                                    <div className="mt-1.5">
+                                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
                                         <span className="inline-block px-2 py-0.5 rounded bg-cyan-950/30 border border-cyan-500/35 text-[9.5px] font-mono text-cyan-200 truncate max-w-[160px]">
                                             {!isEmptyDeck && deck.genre ? deck.genre : '-- GÉNERO --'}
                                         </span>
+                                        {!isEmptyDeck && <TrackCopyButtons track={deck} compact />}
                                     </div>
                                 </div>
                             </div>
@@ -1394,7 +1399,9 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                 if (res.ok) {
                     const data = await res.json();
                     setState(data);
-                    if (data.recommendations) setTracksList(data.recommendations);
+                    if (Array.isArray(data.recommendations) && data.recommendations.length > 0) {
+                        setTracksList(data.recommendations);
+                    }
                     return;
                 }
             } catch (e) {}
@@ -1663,6 +1670,21 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                             {clock || state.last_updated}
                         </div>
 
+                        {/* BOTÓN SIMULACIÓN DE CABINA */}
+                        <button
+                            type="button"
+                            onClick={toggleSimulation}
+                            aria-pressed={Boolean(state.is_simulating)}
+                            className={`flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-mono font-bold uppercase transition-all cursor-pointer border ${
+                                state.is_simulating
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/60 shadow-[0_0_10px_rgba(245,158,11,0.28)]'
+                                    : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border-zinc-700/60'
+                            }`}
+                            title="Alternar modo simulación de cabina con pistas de prueba"
+                        >
+                            {state.is_simulating ? 'Simulando' : 'Simular'}
+                        </button>
+
                         {/* BOTÓN POP-OUT */}
                         {onOpenPopOut && (
                             <button
@@ -1897,9 +1919,12 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                                                 </div>
                                             </div>
                                         </div>
-                                        <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400 pt-1.5 border-t border-zinc-800/60">
-                                            <span className="text-djcyan-400 font-semibold truncate max-w-[130px]">{rec.strategy}</span>
-                                            <span className="text-zinc-500 shrink-0">Sub: {rec.low_ratio}%</span>
+                                        <div className="flex items-center justify-between gap-1.5 text-[10px] font-mono text-zinc-400 pt-1.5 border-t border-zinc-800/60">
+                                            <span className="text-djcyan-400 font-semibold truncate max-w-[115px]">{rec.strategy}</span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <TrackCopyButtons track={rec} compact />
+                                                <span className="text-zinc-500 shrink-0">Sub: {rec.low_ratio}%</span>
+                                            </div>
                                         </div>
                                         <p className="text-[10px] text-zinc-400 mt-1 line-clamp-2 leading-relaxed">{rec.reason}</p>
                                     </div>
@@ -1967,20 +1992,23 @@ export const CopilotWorkspace = ({ onOpenPopOut, onOpenQr }) => {
                                                 </div>
                                             </div>
 
-                                            <button
-                                                type="button"
-                                                disabled={isAlreadyAdded || tracksList.length >= 8}
-                                                onClick={() => handleAddManualTrack(t)}
-                                                className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all shrink-0 cursor-pointer ${
-                                                    isAlreadyAdded
-                                                    ? 'bg-zinc-900 text-zinc-600 border border-zinc-800 cursor-not-allowed'
-                                                    : tracksList.length >= 8
-                                                    ? 'bg-zinc-900 text-zinc-500 border border-zinc-800 cursor-not-allowed'
-                                                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
-                                                }`}
-                                            >
-                                                {isAlreadyAdded ? 'En cola ✓' : tracksList.length >= 8 ? 'Cola llena (8 máx)' : '+ Añadir'}
-                                            </button>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <TrackCopyButtons track={t} compact />
+                                                <button
+                                                    type="button"
+                                                    disabled={isAlreadyAdded || tracksList.length >= 8}
+                                                    onClick={() => handleAddManualTrack(t)}
+                                                    className={`px-3 py-1 rounded-lg text-xs font-mono font-bold transition-all shrink-0 cursor-pointer ${
+                                                        isAlreadyAdded
+                                                        ? 'bg-zinc-900 text-zinc-600 border border-zinc-800 cursor-not-allowed'
+                                                        : tracksList.length >= 8
+                                                        ? 'bg-zinc-900 text-zinc-500 border border-zinc-800 cursor-not-allowed'
+                                                        : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
+                                                    }`}
+                                                >
+                                                    {isAlreadyAdded ? 'En cola ✓' : tracksList.length >= 8 ? 'Cola llena (8 máx)' : '+ Añadir'}
+                                                </button>
+                                            </div>
                                         </div>
                                     );
                                 })}

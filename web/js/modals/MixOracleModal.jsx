@@ -1,6 +1,7 @@
 const { useState, useEffect, useMemo } = React;
 import { Icons } from '../shell/icons.jsx';
 import { CAMELOT_WHEEL_DATA } from '../data/djCatalog.js';
+import { TrackCopyButtons } from '../shared/TrackCopyButtons.jsx';
 
 
 export const MixOracleModal = ({ isOpen, onClose, currentTrack, allTracks = [], onPlayTrack, onSelectTrack }) => {
@@ -210,7 +211,8 @@ export const MixOracleModal = ({ isOpen, onClose, currentTrack, allTracks = [], 
                                         <span className="text-sm font-black text-emerald-400">{c.totalScore}%</span>
                                     </div>
 
-                                    {/* Botón de Preescucha / Seleccionar */}
+                                    {/* Botones de copia separada + Preescucha / Seleccionar */}
+                                    <TrackCopyButtons track={c.track} compact />
                                     <button
                                         type="button"
                                         onClick={() => {
