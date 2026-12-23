@@ -143,9 +143,9 @@ export function RegisterFlowModal({
 
     const triggerSuccessRegistration = (details) => {
         const newProfile = {
-            alias: alias || 'DJ Alex BeatWave',
-            fullName: fullName || alias || 'DJ Alex',
-            email: email || 'dj@beatwave.pro',
+            alias: alias || 'Victor Rueda Calderon',
+            fullName: fullName || alias || 'Victor Rueda Calderon',
+            email: email || 'victor.rueda@beatwave.pro',
             djSoftware: software === 'serato' ? 'Serato DJ Pro' : software === 'rekordbox' ? 'Rekordbox' : software === 'traktor' ? 'Traktor Pro' : 'VirtualDJ Pro',
             plan: details.planId === 'free' ? 'FREE STARTER' : details.planId === 'lifetime' ? 'FOUNDER LIFETIME' : 'DJ PRO CLUB VIP',
             billingCycle: details.billingCycle,
@@ -246,7 +246,7 @@ export function RegisterFlowModal({
                                     <input 
                                         type="text" 
                                         required
-                                        placeholder="Ej. DJ Alex BeatWave"
+                                        placeholder="Ej. Victor Rueda Calderon"
                                         value={alias}
                                         onChange={(e) => setAlias(e.target.value)}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-zinc-700/80 focus:border-cyan-400 text-white font-mono text-xs outline-none transition-colors"
@@ -259,7 +259,7 @@ export function RegisterFlowModal({
                                     </label>
                                     <input 
                                         type="text" 
-                                        placeholder="Ej. Alejandro Rueda"
+                                        placeholder="Ej. Victor Rueda Calderon"
                                         value={fullName}
                                         onChange={(e) => setFullName(e.target.value)}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-zinc-700/80 focus:border-cyan-400 text-white font-mono text-xs outline-none transition-colors"
@@ -275,7 +275,7 @@ export function RegisterFlowModal({
                                     <input 
                                         type="email" 
                                         required
-                                        placeholder="alex@beatwave.pro"
+                                        placeholder="victor.rueda@beatwave.pro"
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-zinc-700/80 focus:border-cyan-400 text-white font-mono text-xs outline-none transition-colors"

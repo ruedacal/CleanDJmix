@@ -2674,6 +2674,13 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
         }
     }, []);
 
+    const persistIntroSeen = () => {
+        try {
+            localStorage.setItem('bw_intro_seen', '1');
+            localStorage.setItem('bw_intro_viewed', 'true');
+        } catch (e) {}
+    };
+
     // SEGUIMIENTO DE TIEMPO Y DISOLUCIÓN ULTRA-SUAVE
     const handleTimeUpdate = () => {
         const vid = videoRef.current;
@@ -2694,6 +2701,7 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
         if (timeLeft <= 1.8 && !isTransitioning) {
             setIsTransitioning(true);
             setVideoOpacity(0.0);
+            persistIntroSeen();
             setTimeout(() => {
                 setPhase('portal');
             }, 1100);
@@ -2703,6 +2711,7 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
     const handleVideoEnded = () => {
         setIsTransitioning(true);
         setVideoOpacity(0.0);
+        persistIntroSeen();
         setTimeout(() => {
             setPhase('portal');
         }, 1000);
@@ -2711,6 +2720,7 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
     const handleSkip = () => {
         setIsTransitioning(true);
         setVideoOpacity(0.0);
+        persistIntroSeen();
         setTimeout(() => {
             setPhase('portal');
         }, 900);
@@ -2718,6 +2728,7 @@ export const AppCinematicIntro = ({ isOpen, onClose, onOpenLogin, onOpenRegister
 
     // Acciones al pulsar los botones del portal
     const handleAction = (action) => {
+        persistIntroSeen();
         if (action === 'login') {
             onClose();
             if (onOpenLogin) onOpenLogin();

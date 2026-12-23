@@ -304,10 +304,10 @@ const LibraryFolderSidebar = ({
                                         ) : (
                                             <span 
                                                 onDoubleClick={(e) => startEditing(f, e)}
-                                                className="truncate font-bold text-[11px]" 
-                                                title={`${f.name} (Doble clic para renombrar)`}
+                                                className="font-bold text-xs text-zinc-100 leading-snug break-words whitespace-normal flex-1" 
+                                                title={`${f.name || 'Carpeta'} (Doble clic para renombrar)`}
                                             >
-                                                {f.name}
+                                                {f.name || f.title || 'Carpeta sin nombre'}
                                             </span>
                                         )}
                                     </div>
@@ -1972,25 +1972,25 @@ export const LibraryWorkspace = ({
                                                         : (isSelected ? 'rgba(6, 182, 212, 0.8)' : 'rgba(255, 255, 255, 0.08)'),
                                                     boxShadow: isDropOver ? '0 0 16px rgba(6, 182, 212, 0.45)' : undefined
                                                 }}
-                                                className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                                                    isSelected ? 'text-white shadow-md' : 'text-gray-300 hover:border-zinc-600'
+                                                className={`p-2.5 rounded-xl border flex flex-col gap-1.5 cursor-pointer transition-all ${
+                                                    isSelected ? 'text-white shadow-md' : 'text-gray-200 hover:border-zinc-600'
                                                 }`}
-                                                title="Arrastra pistas (o varias con Shift/Cmd) aquí, arrastra sobre otra carpeta para anidar o Shift+arrastra para reordenar"
+                                                title={`${fld.name || 'Carpeta'} — Arrastra pistas aquí, arrastra sobre otra carpeta para anidar o Shift+arrastra para reordenar`}
                                             >
-                                                <div className="flex items-center gap-2 min-w-0 flex-1">
+                                                <div className="flex items-start gap-2 min-w-0 w-full">
                                                     <button
                                                         type="button"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             setCollapsedTrackFolders(prev => ({ ...prev, [fld.id]: !prev[fld.id] }));
                                                         }}
-                                                        className="w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-cyan-500/20 text-[11px] font-mono text-cyan-400 border border-zinc-700/70 shrink-0 cursor-pointer transition-colors"
+                                                        className="w-5 h-5 mt-0.5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-cyan-500/20 text-[11px] font-mono text-cyan-400 border border-zinc-700/70 shrink-0 cursor-pointer transition-colors"
                                                         title={collapsedTrackFolders[fld.id] ? "Desplegar pistas" : "Ocultar pistas"}
                                                     >
                                                         {collapsedTrackFolders[fld.id] ? '▸' : '▾'}
                                                     </button>
-                                                    <Icons.Folder size={15} className={`shrink-0 ${isDropOver || isSelected ? 'text-cyan-400' : 'text-cyan-500/70'}`} />
-                                                    <div className="truncate flex-1" onDoubleClick={(e) => {
+                                                    <Icons.Folder size={15} className={`mt-1 shrink-0 ${isDropOver || isSelected ? 'text-cyan-400' : 'text-cyan-400/85'}`} />
+                                                    <div className="min-w-0 flex-1" onDoubleClick={(e) => {
                                                         e.stopPropagation();
                                                         setEditingFolderId(fld.id);
                                                         setEditingFolderName(fld.name || '');
@@ -2010,13 +2010,21 @@ export const LibraryWorkspace = ({
                                                                 className="w-full px-1.5 py-0.5 rounded bg-zinc-950 border border-cyan-400 text-xs font-mono text-white outline-none"
                                                             />
                                                         ) : (
-                                                            <span className="text-xs font-mono font-bold block truncate">{fld.name}</span>
+                                                            <span
+                                                                className={`text-xs sm:text-[13px] font-mono font-bold block whitespace-normal break-words leading-snug ${isSelected ? 'text-cyan-200' : 'text-white'}`}
+                                                                title={fld.name || fld.title || 'Carpeta sin nombre'}
+                                                            >
+                                                                {fld.name || fld.title || 'Carpeta sin nombre'}
+                                                            </span>
                                                         )}
-                                                        <span className="text-[10px] text-gray-400 font-mono">{trCount} pista(s) asignadas</span>
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                                                <div className="flex items-center justify-between gap-2 pl-7 w-full">
+                                                    <span className="text-[10.5px] text-zinc-400 font-mono">
+                                                        {trCount} pista(s) asignadas
+                                                    </span>
+                                                    <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
                                                     <button
                                                         type="button"
                                                         onClick={(e) => {
@@ -2064,6 +2072,7 @@ export const LibraryWorkspace = ({
                                                     >
                                                         <Icons.Close size={14} className="inline-block align-[-2px]" />
                                                     </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                             {/* LISTADO INLINE DE PISTAS (COVER, TÍTULO, AUTOR) CON DRAG & DROP */}

@@ -126,11 +126,19 @@ const App = () => {
             const p = new URLSearchParams(window.location.search);
             if (p.get('intro') === '1' || p.get('portal') === '1') return true;
             if (p.get('skipintro') === '1' || p.get('nointro') === '1') return false;
-            return !sessionStorage.getItem('bw_intro_viewed');
+            return !(localStorage.getItem('bw_intro_seen') === '1' || localStorage.getItem('bw_intro_viewed') === 'true');
         } catch (e) {
             return false;
         }
     });
+
+    const closeIntroPersistently = () => {
+        setCinematicIntroOpen(false);
+        try {
+            localStorage.setItem('bw_intro_seen', '1');
+            localStorage.setItem('bw_intro_viewed', 'true');
+        } catch (e) {}
+    };
 
     const [lang, setLang] = useState(() => {
         try {
@@ -683,11 +691,32 @@ const App = () => {
     const [userProfile, setUserProfile] = useState(() => {
         try {
             const saved = localStorage.getItem('bw_user_profile');
-            if (saved) return JSON.parse(saved);
+            if (saved) {
+                const parsed = JSON.parse(saved);
+                if (parsed && typeof parsed === 'object') {
+                    const isLegacyMock =
+                        parsed.alias === 'DJ Alex BeatWave' ||
+                        parsed.alias === 'DJ Alex' ||
+                        parsed.fullName === 'Alejandro Rueda' ||
+                        parsed.email === 'alex.dj@beatwave.pro';
+                    if (isLegacyMock) {
+                        const migrated = {
+                            ...parsed,
+                            alias: 'Victor Rueda Calderon',
+                            fullName: 'Victor Rueda Calderon',
+                            email: (!parsed.email || parsed.email === 'alex.dj@beatwave.pro') ? 'victor.rueda@beatwave.pro' : parsed.email,
+                        };
+                        try { localStorage.setItem('bw_user_profile', JSON.stringify(migrated)); } catch (_) {}
+                        return migrated;
+                    }
+                    return parsed;
+                }
+            }
         } catch (e) {}
         return {
-            alias: 'DJ Alex BeatWave',
-            email: 'alex.dj@beatwave.pro',
+            alias: 'Victor Rueda Calderon',
+            fullName: 'Victor Rueda Calderon',
+            email: 'victor.rueda@beatwave.pro',
             plan: 'PRO CABINA VIP',
             djSoftware: 'Serato DJ Pro',
             audioInterface: 'Focusrite Scarlett 2i2 / Serato Club Kit',
@@ -1714,27 +1743,20 @@ const App = () => {
             <AppCinematicIntro
                 isOpen={true}
                 onOpenPricing={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     setPricingOpen(true);
                 }}
-                onClose={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
-                }}
+                onClose={closeIntroPersistently}
                 onOpenLogin={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     setUserModalOpen(true);
                 }}
                 onOpenRegister={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     setRegisterModalOpen(true);
                 }}
                 onOpenTour={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     handleOpenManual('audit');
                 }}
             />
@@ -2388,39 +2410,33 @@ const App = () => {
             {/* PRESENTACIÓN CINEMÁTICA A PANTALLA COMPLETA CON VÍDEO DE FONDO */}
             <AppCinematicIntro
                 isOpen={cinematicIntroOpen}
-                onOpenPricing={() => setPricingOpen(true)}
-                onClose={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                onOpenPricing={() => {
+                    closeIntroPersistently();
+                    setPricingOpen(true);
                 }}
+                onClose={closeIntroPersistently}
                 onOpenFolder={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     handleCargarDirectorioGlobal();
                 }}
                 onOpenDemo={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     setActiveTab('map');
                 }}
                 onOpenManual={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     handleOpenManual('audit');
                 }}
                 onOpenLogin={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     setUserModalOpen(true);
                 }}
                 onOpenRegister={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     setRegisterModalOpen(true);
                 }}
                 onOpenTour={() => {
-                    setCinematicIntroOpen(false);
-                    try { sessionStorage.setItem('bw_intro_viewed', 'true'); } catch (e) {}
+                    closeIntroPersistently();
                     handleOpenManual('copilot');
                 }}
             />

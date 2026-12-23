@@ -5,7 +5,7 @@ import React from 'react';
  * Identificador Figma: Component 1 (Node 32:45806)
  */
 export const UserChip = ({
-    user = 'DJ Alex',
+    user = 'Victor Rueda Calderon',
     subtitle = 'BeatWave',
     isPro = true,
     avatarIcon = '🎧',
@@ -22,7 +22,7 @@ export const UserChip = ({
             </div>
             <div className="flex flex-col min-w-0 pr-1">
                 <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-mono font-bold text-white truncate max-w-[110px]">
+                    <span className="text-xs font-mono font-bold text-white truncate max-w-[195px]">
                         {user}
                     </span>
                     {isPro && (

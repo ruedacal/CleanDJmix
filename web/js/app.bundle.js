@@ -520,7 +520,7 @@
     onToggleLang
   }) => {
     const current = findNavItem(activeTab);
-    const alias = userProfile && userProfile.alias || "DJ";
+    const alias = userProfile && userProfile.alias || "Victor Rueda Calderon";
     return /* @__PURE__ */ React.createElement(
       "header",
       {
@@ -584,7 +584,7 @@
         },
         /* @__PURE__ */ React.createElement(ShellIcons.Globe, { size: 16 }),
         /* @__PURE__ */ React.createElement("span", { className: "uppercase" }, lang)
-      ), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onOpenUser, className: "bw-user-chip shrink-0", title: "Centro de control DJ: perfil, sesiones y preferencias" }, /* @__PURE__ */ React.createElement("span", { className: "flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-zinc-800 ring-1 ring-white/15" }, userProfile && userProfile.avatarUrl ? /* @__PURE__ */ React.createElement("img", { loading: "lazy", decoding: "async", src: userProfile.avatarUrl, alt: "", className: "h-full w-full object-cover" }) : /* @__PURE__ */ React.createElement(ShellIcons.User, { size: 14, className: "text-zinc-300" })), /* @__PURE__ */ React.createElement("span", { className: "hidden xl:inline max-w-[110px] truncate text-sm text-white" }, alias), /* @__PURE__ */ React.createElement("span", { className: "hidden xl:inline bw-pro-tag" }, "PRO")))
+      ), /* @__PURE__ */ React.createElement("button", { type: "button", onClick: onOpenUser, className: "bw-user-chip shrink-0", title: "Centro de control DJ: perfil, sesiones y preferencias" }, /* @__PURE__ */ React.createElement("span", { className: "flex h-7 w-7 items-center justify-center overflow-hidden rounded-full bg-zinc-800 ring-1 ring-white/15" }, userProfile && userProfile.avatarUrl ? /* @__PURE__ */ React.createElement("img", { loading: "lazy", decoding: "async", src: userProfile.avatarUrl, alt: "", className: "h-full w-full object-cover" }) : /* @__PURE__ */ React.createElement(ShellIcons.User, { size: 14, className: "text-zinc-300" })), /* @__PURE__ */ React.createElement("span", { className: "hidden xl:inline max-w-[195px] truncate text-sm text-white" }, alias), /* @__PURE__ */ React.createElement("span", { className: "hidden xl:inline bw-pro-tag" }, "PRO")))
     );
   };
 
@@ -1915,9 +1915,9 @@
     };
     const triggerSuccessRegistration = (details) => {
       const newProfile = {
-        alias: alias || "DJ Alex BeatWave",
-        fullName: fullName || alias || "DJ Alex",
-        email: email || "dj@beatwave.pro",
+        alias: alias || "Victor Rueda Calderon",
+        fullName: fullName || alias || "Victor Rueda Calderon",
+        email: email || "victor.rueda@beatwave.pro",
         djSoftware: software === "serato" ? "Serato DJ Pro" : software === "rekordbox" ? "Rekordbox" : software === "traktor" ? "Traktor Pro" : "VirtualDJ Pro",
         plan: details.planId === "free" ? "FREE STARTER" : details.planId === "lifetime" ? "FOUNDER LIFETIME" : "DJ PRO CLUB VIP",
         billingCycle: details.billingCycle,
@@ -1977,7 +1977,7 @@
           {
             type: "text",
             required: true,
-            placeholder: "Ej. DJ Alex BeatWave",
+            placeholder: "Ej. Victor Rueda Calderon",
             value: alias,
             onChange: (e) => setAlias(e.target.value),
             className: "w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-zinc-700/80 focus:border-cyan-400 text-white font-mono text-xs outline-none transition-colors"
@@ -1986,7 +1986,7 @@
           "input",
           {
             type: "text",
-            placeholder: "Ej. Alejandro Rueda",
+            placeholder: "Ej. Victor Rueda Calderon",
             value: fullName,
             onChange: (e) => setFullName(e.target.value),
             className: "w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-zinc-700/80 focus:border-cyan-400 text-white font-mono text-xs outline-none transition-colors"
@@ -1996,7 +1996,7 @@
           {
             type: "email",
             required: true,
-            placeholder: "alex@beatwave.pro",
+            placeholder: "victor.rueda@beatwave.pro",
             value: email,
             onChange: (e) => setEmail(e.target.value),
             className: "w-full px-3.5 py-2.5 rounded-xl bg-zinc-950/90 border border-zinc-700/80 focus:border-cyan-400 text-white font-mono text-xs outline-none transition-colors"
@@ -7460,10 +7460,10 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
                 borderColor: isDropOver ? "#06b6d4" : isSelected ? "rgba(6, 182, 212, 0.8)" : "rgba(255, 255, 255, 0.08)",
                 boxShadow: isDropOver ? "0 0 16px rgba(6, 182, 212, 0.45)" : void 0
               },
-              className: `p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all ${isSelected ? "text-white shadow-md" : "text-gray-300 hover:border-zinc-600"}`,
-              title: "Arrastra pistas (o varias con Shift/Cmd) aqu\xED, arrastra sobre otra carpeta para anidar o Shift+arrastra para reordenar"
+              className: `p-2.5 rounded-xl border flex flex-col gap-1.5 cursor-pointer transition-all ${isSelected ? "text-white shadow-md" : "text-gray-200 hover:border-zinc-600"}`,
+              title: `${fld.name || "Carpeta"} \u2014 Arrastra pistas aqu\xED, arrastra sobre otra carpeta para anidar o Shift+arrastra para reordenar`
             },
-            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-2 min-w-0 flex-1" }, /* @__PURE__ */ React.createElement(
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-start gap-2 min-w-0 w-full" }, /* @__PURE__ */ React.createElement(
               "button",
               {
                 type: "button",
@@ -7471,11 +7471,11 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
                   e.stopPropagation();
                   setCollapsedTrackFolders((prev) => ({ ...prev, [fld.id]: !prev[fld.id] }));
                 },
-                className: "w-5 h-5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-cyan-500/20 text-[11px] font-mono text-cyan-400 border border-zinc-700/70 shrink-0 cursor-pointer transition-colors",
+                className: "w-5 h-5 mt-0.5 flex items-center justify-center rounded bg-zinc-900/80 hover:bg-cyan-500/20 text-[11px] font-mono text-cyan-400 border border-zinc-700/70 shrink-0 cursor-pointer transition-colors",
                 title: collapsedTrackFolders[fld.id] ? "Desplegar pistas" : "Ocultar pistas"
               },
               collapsedTrackFolders[fld.id] ? "\u25B8" : "\u25BE"
-            ), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 15, className: `shrink-0 ${isDropOver || isSelected ? "text-cyan-400" : "text-cyan-500/70"}` }), /* @__PURE__ */ React.createElement("div", { className: "truncate flex-1", onDoubleClick: (e) => {
+            ), /* @__PURE__ */ React.createElement(Icons.Folder, { size: 15, className: `mt-1 shrink-0 ${isDropOver || isSelected ? "text-cyan-400" : "text-cyan-400/85"}` }), /* @__PURE__ */ React.createElement("div", { className: "min-w-0 flex-1", onDoubleClick: (e) => {
               e.stopPropagation();
               setEditingFolderId(fld.id);
               setEditingFolderName(fld.name || "");
@@ -7499,8 +7499,15 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
                 },
                 className: "w-full px-1.5 py-0.5 rounded bg-zinc-950 border border-cyan-400 text-xs font-mono text-white outline-none"
               }
-            ) : /* @__PURE__ */ React.createElement("span", { className: "text-xs font-mono font-bold block truncate" }, fld.name), /* @__PURE__ */ React.createElement("span", { className: "text-[10px] text-gray-400 font-mono" }, trCount, " pista(s) asignadas"))),
-            /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 shrink-0", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React.createElement(
+            ) : /* @__PURE__ */ React.createElement(
+              "span",
+              {
+                className: `text-xs sm:text-[13px] font-mono font-bold block whitespace-normal break-words leading-snug ${isSelected ? "text-cyan-200" : "text-white"}`,
+                title: fld.name || fld.title || "Carpeta sin nombre"
+              },
+              fld.name || fld.title || "Carpeta sin nombre"
+            ))),
+            /* @__PURE__ */ React.createElement("div", { className: "flex items-center justify-between gap-2 pl-7 w-full" }, /* @__PURE__ */ React.createElement("span", { className: "text-[10.5px] text-zinc-400 font-mono" }, trCount, " pista(s) asignadas"), /* @__PURE__ */ React.createElement("div", { className: "flex items-center gap-1 shrink-0", onClick: (e) => e.stopPropagation() }, /* @__PURE__ */ React.createElement(
               "button",
               {
                 type: "button",
@@ -7548,7 +7555,7 @@ Se eliminar\xE1n todas sus ${total} pista(s) y ${((_a2 = currentLib2.folders) ==
                 title: "Eliminar carpeta"
               },
               /* @__PURE__ */ React.createElement(Icons.Close, { size: 14, className: "inline-block align-[-2px]" })
-            ))
+            )))
           ), !collapsedTrackFolders[fld.id] && /* @__PURE__ */ React.createElement("div", { className: "ml-3 pl-2 border-l border-zinc-800/90 space-y-1 py-1" }, (fld.tracks || []).length === 0 ? /* @__PURE__ */ React.createElement("div", { className: "px-2 py-1 text-[10px] font-mono text-gray-500 italic" }, "Carpeta vac\xEDa") : (fld.tracks || []).map((trk, tIdx) => {
             var _a3;
             const coverUrl = getValidCover(
@@ -8929,9 +8936,9 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
     if (!isOpen) return null;
     const { width: drawerWidth, onPointerDown: onResizeDown, resetWidth: onResetWidth } = useDrawerResize("bw_account_drawer_width", 540);
     const [activeTab, setActiveTab] = useState14("profile");
-    const [alias, setAlias] = useState14(userProfile && userProfile.alias || "DJ Alex BeatWave");
-    const [fullName, setFullName] = useState14(userProfile && userProfile.fullName || "Alejandro Rueda");
-    const [email, setEmail] = useState14(userProfile && userProfile.email || "alex.dj@beatwave.pro");
+    const [alias, setAlias] = useState14(userProfile && userProfile.alias || "Victor Rueda Calderon");
+    const [fullName, setFullName] = useState14(userProfile && userProfile.fullName || "Victor Rueda Calderon");
+    const [email, setEmail] = useState14(userProfile && userProfile.email || "victor.rueda@beatwave.pro");
     const [address, setAddress] = useState14(userProfile && userProfile.address || "Gran V\xEDa 28, 4\xBA B");
     const [city, setCity] = useState14(userProfile && userProfile.city || "Madrid");
     const [country, setCountry] = useState14(userProfile && userProfile.country || "Espa\xF1a");
@@ -8948,7 +8955,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
     const [sessionNameInput, setSessionNameInput] = useState14("");
     const [saveSuccessMsg, setSaveSuccessMsg] = useState14("");
     const [savedPaymentMethods, setSavedPaymentMethods] = useState14([
-      { id: "pm_card_main", type: "card", brand: "Mastercard", last4: "4242", exp: "08/29", holder: "Alejandro Rueda", isDefault: true },
+      { id: "pm_card_main", type: "card", brand: "Mastercard", last4: "4242", exp: "08/29", holder: "Victor Rueda Calderon", isDefault: true },
       { id: "pm_applepay", type: "applepay", label: "Apple Pay (Wallet)", isDefault: false }
     ]);
     const [showAddPaymentForm, setShowAddPaymentForm] = useState14(false);
@@ -8956,11 +8963,11 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
     const [newCardNumber, setNewCardNumber] = useState14("");
     const [newCardExpiry, setNewCardExpiry] = useState14("");
     const [newCardCvc, setNewCardCvc] = useState14("");
-    const [newCardHolder, setNewCardHolder] = useState14("Alejandro Rueda");
+    const [newCardHolder, setNewCardHolder] = useState14("Victor Rueda Calderon");
     const [paypalEmail, setPaypalEmail] = useState14("");
     const [demoFilled, setDemoFilled] = useState14(false);
     const [billingMsg, setBillingMsg] = useState14({ text: "", type: "" });
-    const [fiscalName, setFiscalName] = useState14(userProfile && userProfile.fiscalName || "Alejandro Rueda / BeatWave DJ");
+    const [fiscalName, setFiscalName] = useState14(userProfile && userProfile.fiscalName || "Victor Rueda Calderon / BeatWave DJ");
     const [fiscalTaxId, setFiscalTaxId] = useState14(userProfile && userProfile.taxId || "ES-48765432-W");
     const [fiscalAddress, setFiscalAddress] = useState14(userProfile && userProfile.fiscalAddress || "Gran V\xEDa 28, 4\xBA B");
     const [fiscalCity, setFiscalCity] = useState14(userProfile && userProfile.fiscalCity || "Madrid");
@@ -9236,7 +9243,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
             value: alias,
             onChange: (e) => setAlias(e.target.value),
             className: "w-full px-3 py-2 rounded-xl bg-djzinc-950 border border-djzinc-750 text-xs font-mono text-white focus:border-cyan-400 outline-none",
-            placeholder: "DJ Alex"
+            placeholder: "Victor Rueda Calderon"
           }
         )), /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, /* @__PURE__ */ React.createElement("label", { className: "text-[10.5px] font-mono text-gray-400 uppercase font-bold block" }, "Nombre Completo"), /* @__PURE__ */ React.createElement(
           "input",
@@ -9245,7 +9252,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
             value: fullName,
             onChange: (e) => setFullName(e.target.value),
             className: "w-full px-3 py-2 rounded-xl bg-djzinc-950 border border-djzinc-750 text-xs font-mono text-white focus:border-cyan-400 outline-none",
-            placeholder: "Alejandro Rueda"
+            placeholder: "Victor Rueda Calderon"
           }
         ))), /* @__PURE__ */ React.createElement("div", { className: "grid grid-cols-1 sm:grid-cols-2 gap-3" }, /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, /* @__PURE__ */ React.createElement("label", { className: "text-[10.5px] font-mono text-gray-400 uppercase font-bold block" }, "Correo Electr\xF3nico"), /* @__PURE__ */ React.createElement(
           "input",
@@ -9254,7 +9261,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
             value: email,
             onChange: (e) => setEmail(e.target.value),
             className: "w-full px-3 py-2 rounded-xl bg-djzinc-950 border border-djzinc-750 text-xs font-mono text-white focus:border-cyan-400 outline-none",
-            placeholder: "alex.dj@beatwave.pro"
+            placeholder: "victor.rueda@beatwave.pro"
           }
         )), /* @__PURE__ */ React.createElement("div", { className: "space-y-1" }, /* @__PURE__ */ React.createElement("label", { className: "text-[10.5px] font-mono text-gray-400 uppercase font-bold block" }, "Tel\xE9fono / M\xF3vil"), /* @__PURE__ */ React.createElement(
           "input",
@@ -9518,7 +9525,7 @@ Esta acci\xF3n mover\xE1 los archivos a la papelera o los eliminar\xE1 de forma 
               setNewCardNumber("");
               setNewCardExpiry("");
               setNewCardCvc("");
-              setNewCardHolder("Alejandro Rueda");
+              setNewCardHolder("Victor Rueda Calderon");
               setDemoFilled(false);
             },
             className: "text-[10px] text-zinc-400 hover:text-white underline cursor-pointer ml-2"
@@ -32135,6 +32142,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
         });
       }
     }, []);
+    const persistIntroSeen = () => {
+      try {
+        localStorage.setItem("bw_intro_seen", "1");
+        localStorage.setItem("bw_intro_viewed", "true");
+      } catch (e) {
+      }
+    };
     const handleTimeUpdate = () => {
       const vid = videoRef.current;
       if (!vid || !vid.duration) return;
@@ -32148,6 +32162,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
       if (timeLeft <= 1.8 && !isTransitioning) {
         setIsTransitioning(true);
         setVideoOpacity(0);
+        persistIntroSeen();
         setTimeout(() => {
           setPhase("portal");
         }, 1100);
@@ -32156,6 +32171,7 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const handleVideoEnded = () => {
       setIsTransitioning(true);
       setVideoOpacity(0);
+      persistIntroSeen();
       setTimeout(() => {
         setPhase("portal");
       }, 1e3);
@@ -32163,11 +32179,13 @@ Respuesta: ${qa.a}`).join("\n\n"),
     const handleSkip = () => {
       setIsTransitioning(true);
       setVideoOpacity(0);
+      persistIntroSeen();
       setTimeout(() => {
         setPhase("portal");
       }, 900);
     };
     const handleAction = (action) => {
+      persistIntroSeen();
       if (action === "login") {
         onClose();
         if (onOpenLogin) onOpenLogin();
@@ -35292,11 +35310,19 @@ Respuesta: ${qa.a}`).join("\n\n"),
         const p = new URLSearchParams(window.location.search);
         if (p.get("intro") === "1" || p.get("portal") === "1") return true;
         if (p.get("skipintro") === "1" || p.get("nointro") === "1") return false;
-        return !sessionStorage.getItem("bw_intro_viewed");
+        return !(localStorage.getItem("bw_intro_seen") === "1" || localStorage.getItem("bw_intro_viewed") === "true");
       } catch (e) {
         return false;
       }
     });
+    const closeIntroPersistently = () => {
+      setCinematicIntroOpen(false);
+      try {
+        localStorage.setItem("bw_intro_seen", "1");
+        localStorage.setItem("bw_intro_viewed", "true");
+      } catch (e) {
+      }
+    };
     const [lang, setLang] = useState35(() => {
       try {
         return localStorage.getItem("beatwave_lang") || "es";
@@ -35818,12 +35844,32 @@ ${res.path}`);
     const [userProfile, setUserProfile] = useState35(() => {
       try {
         const saved = localStorage.getItem("bw_user_profile");
-        if (saved) return JSON.parse(saved);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === "object") {
+            const isLegacyMock = parsed.alias === "DJ Alex BeatWave" || parsed.alias === "DJ Alex" || parsed.fullName === "Alejandro Rueda" || parsed.email === "alex.dj@beatwave.pro";
+            if (isLegacyMock) {
+              const migrated = {
+                ...parsed,
+                alias: "Victor Rueda Calderon",
+                fullName: "Victor Rueda Calderon",
+                email: !parsed.email || parsed.email === "alex.dj@beatwave.pro" ? "victor.rueda@beatwave.pro" : parsed.email
+              };
+              try {
+                localStorage.setItem("bw_user_profile", JSON.stringify(migrated));
+              } catch (_) {
+              }
+              return migrated;
+            }
+            return parsed;
+          }
+        }
       } catch (e) {
       }
       return {
-        alias: "DJ Alex BeatWave",
-        email: "alex.dj@beatwave.pro",
+        alias: "Victor Rueda Calderon",
+        fullName: "Victor Rueda Calderon",
+        email: "victor.rueda@beatwave.pro",
         plan: "PRO CABINA VIP",
         djSoftware: "Serato DJ Pro",
         audioInterface: "Focusrite Scarlett 2i2 / Serato Club Kit",
@@ -36777,42 +36823,20 @@ ${res.path}`);
         {
           isOpen: true,
           onOpenPricing: () => {
-            setCinematicIntroOpen(false);
-            try {
-              sessionStorage.setItem("bw_intro_viewed", "true");
-            } catch (e) {
-            }
+            closeIntroPersistently();
             setPricingOpen(true);
           },
-          onClose: () => {
-            setCinematicIntroOpen(false);
-            try {
-              sessionStorage.setItem("bw_intro_viewed", "true");
-            } catch (e) {
-            }
-          },
+          onClose: closeIntroPersistently,
           onOpenLogin: () => {
-            setCinematicIntroOpen(false);
-            try {
-              sessionStorage.setItem("bw_intro_viewed", "true");
-            } catch (e) {
-            }
+            closeIntroPersistently();
             setUserModalOpen(true);
           },
           onOpenRegister: () => {
-            setCinematicIntroOpen(false);
-            try {
-              sessionStorage.setItem("bw_intro_viewed", "true");
-            } catch (e) {
-            }
+            closeIntroPersistently();
             setRegisterModalOpen(true);
           },
           onOpenTour: () => {
-            setCinematicIntroOpen(false);
-            try {
-              sessionStorage.setItem("bw_intro_viewed", "true");
-            } catch (e) {
-            }
+            closeIntroPersistently();
             handleOpenManual("audit");
           }
         }
@@ -37372,60 +37396,33 @@ ${res.path}`);
       AppCinematicIntro,
       {
         isOpen: cinematicIntroOpen,
-        onOpenPricing: () => setPricingOpen(true),
-        onClose: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+        onOpenPricing: () => {
+          closeIntroPersistently();
+          setPricingOpen(true);
         },
+        onClose: closeIntroPersistently,
         onOpenFolder: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+          closeIntroPersistently();
           handleCargarDirectorioGlobal();
         },
         onOpenDemo: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+          closeIntroPersistently();
           setActiveTab("map");
         },
         onOpenManual: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+          closeIntroPersistently();
           handleOpenManual("audit");
         },
         onOpenLogin: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+          closeIntroPersistently();
           setUserModalOpen(true);
         },
         onOpenRegister: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+          closeIntroPersistently();
           setRegisterModalOpen(true);
         },
         onOpenTour: () => {
-          setCinematicIntroOpen(false);
-          try {
-            sessionStorage.setItem("bw_intro_viewed", "true");
-          } catch (e) {
-          }
+          closeIntroPersistently();
           handleOpenManual("copilot");
         }
       }

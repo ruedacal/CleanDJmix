@@ -23,9 +23,9 @@ export const UserAccountModal = ({
     const { width: drawerWidth, onPointerDown: onResizeDown, resetWidth: onResetWidth } = useDrawerResize('bw_account_drawer_width', 540);
 
     const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'sessions' | 'preferences' | 'billing'
-    const [alias, setAlias] = useState((userProfile && userProfile.alias) || 'DJ Alex BeatWave');
-    const [fullName, setFullName] = useState((userProfile && userProfile.fullName) || 'Alejandro Rueda');
-    const [email, setEmail] = useState((userProfile && userProfile.email) || 'alex.dj@beatwave.pro');
+    const [alias, setAlias] = useState((userProfile && userProfile.alias) || 'Victor Rueda Calderon');
+    const [fullName, setFullName] = useState((userProfile && userProfile.fullName) || 'Victor Rueda Calderon');
+    const [email, setEmail] = useState((userProfile && userProfile.email) || 'victor.rueda@beatwave.pro');
     const [address, setAddress] = useState((userProfile && userProfile.address) || 'Gran Vía 28, 4º B');
     const [city, setCity] = useState((userProfile && userProfile.city) || 'Madrid');
     const [country, setCountry] = useState((userProfile && userProfile.country) || 'España');
@@ -50,7 +50,7 @@ export const UserAccountModal = ({
 
     // Facturación, Métodos de Pago & Pasarelas
     const [savedPaymentMethods, setSavedPaymentMethods] = useState([
-        { id: 'pm_card_main', type: 'card', brand: 'Mastercard', last4: '4242', exp: '08/29', holder: 'Alejandro Rueda', isDefault: true },
+        { id: 'pm_card_main', type: 'card', brand: 'Mastercard', last4: '4242', exp: '08/29', holder: 'Victor Rueda Calderon', isDefault: true },
         { id: 'pm_applepay', type: 'applepay', label: 'Apple Pay (Wallet)', isDefault: false }
     ]);
     const [showAddPaymentForm, setShowAddPaymentForm] = useState(false);
@@ -58,13 +58,13 @@ export const UserAccountModal = ({
     const [newCardNumber, setNewCardNumber] = useState('');
     const [newCardExpiry, setNewCardExpiry] = useState('');
     const [newCardCvc, setNewCardCvc] = useState('');
-    const [newCardHolder, setNewCardHolder] = useState('Alejandro Rueda');
+    const [newCardHolder, setNewCardHolder] = useState('Victor Rueda Calderon');
     const [paypalEmail, setPaypalEmail] = useState('');
     const [demoFilled, setDemoFilled] = useState(false);
     const [billingMsg, setBillingMsg] = useState({ text: '', type: '' });
 
     // Datos Fiscales
-    const [fiscalName, setFiscalName] = useState((userProfile && userProfile.fiscalName) || 'Alejandro Rueda / BeatWave DJ');
+    const [fiscalName, setFiscalName] = useState((userProfile && userProfile.fiscalName) || 'Victor Rueda Calderon / BeatWave DJ');
     const [fiscalTaxId, setFiscalTaxId] = useState((userProfile && userProfile.taxId) || 'ES-48765432-W');
     const [fiscalAddress, setFiscalAddress] = useState((userProfile && userProfile.fiscalAddress) || 'Gran Vía 28, 4º B');
     const [fiscalCity, setFiscalCity] = useState((userProfile && userProfile.fiscalCity) || 'Madrid');
@@ -442,7 +442,7 @@ export const UserAccountModal = ({
                                             value={alias}
                                             onChange={(e) => setAlias(e.target.value)}
                                             className="w-full px-3 py-2 rounded-xl bg-djzinc-950 border border-djzinc-750 text-xs font-mono text-white focus:border-cyan-400 outline-none"
-                                            placeholder="DJ Alex"
+                                            placeholder="Victor Rueda Calderon"
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -452,7 +452,7 @@ export const UserAccountModal = ({
                                             value={fullName}
                                             onChange={(e) => setFullName(e.target.value)}
                                             className="w-full px-3 py-2 rounded-xl bg-djzinc-950 border border-djzinc-750 text-xs font-mono text-white focus:border-cyan-400 outline-none"
-                                            placeholder="Alejandro Rueda"
+                                            placeholder="Victor Rueda Calderon"
                                         />
                                     </div>
                                 </div>
@@ -465,7 +465,7 @@ export const UserAccountModal = ({
                                             value={email}
                                             onChange={(e) => setEmail(e.target.value)}
                                             className="w-full px-3 py-2 rounded-xl bg-djzinc-950 border border-djzinc-750 text-xs font-mono text-white focus:border-cyan-400 outline-none"
-                                            placeholder="alex.dj@beatwave.pro"
+                                            placeholder="victor.rueda@beatwave.pro"
                                         />
                                     </div>
                                     <div className="space-y-1">
@@ -945,7 +945,7 @@ export const UserAccountModal = ({
                                                                     setNewCardNumber('');
                                                                     setNewCardExpiry('');
                                                                     setNewCardCvc('');
-                                                                    setNewCardHolder('Alejandro Rueda');
+                                                                    setNewCardHolder('Victor Rueda Calderon');
                                                                     setDemoFilled(false);
                                                                 }}
                                                                 className="text-[10px] text-zinc-400 hover:text-white underline cursor-pointer ml-2"

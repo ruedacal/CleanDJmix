@@ -98,7 +98,7 @@ export const TopBar = ({
     onToggleLang,
 }) => {
     const current = findNavItem(activeTab);
-    const alias = (userProfile && userProfile.alias) || 'DJ';
+    const alias = (userProfile && userProfile.alias) || 'Victor Rueda Calderon';
 
     return (
         <header
@@ -205,7 +205,7 @@ export const TopBar = ({
                             <ShellIcons.User size={14} className="text-zinc-300" />
                         )}
                     </span>
-                    <span className="hidden xl:inline max-w-[110px] truncate text-sm text-white">{alias}</span>
+                    <span className="hidden xl:inline max-w-[195px] truncate text-sm text-white">{alias}</span>
                     <span className="hidden xl:inline bw-pro-tag">PRO</span>
                 </button>
             </div>
